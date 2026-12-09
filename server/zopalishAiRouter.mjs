@@ -105,6 +105,62 @@ export const PROVIDER_REGISTRY = {
     timeoutMs: 14_000,
     statusDefault: 'READY_WHEN_KEY_CONFIGURED',
   },
+  kilo_nemotron_lightning_free: {
+    id: 'kilo_nemotron_lightning_free',
+    displayName: 'Kilo Free Gateway — Nemotron 3.5 Lightning (:free)',
+    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
+    modelId: 'nvidia/nemotron-3.5-lightning:free',
+    envKeys: ['KILO_API_KEY'],
+    anonymousAuth: 'anonymous',
+    disableReasoning: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 20,
+    timeoutMs: 12_000,
+    statusDefault: 'READY_KEYLESS',
+  },
+  kilo_nemotron_ultra_free: {
+    id: 'kilo_nemotron_ultra_free',
+    displayName: 'Kilo Free Gateway — Nemotron 3 Ultra 550B (:free)',
+    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
+    modelId: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+    envKeys: ['KILO_API_KEY'],
+    anonymousAuth: 'anonymous',
+    disableReasoning: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 12,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_KEYLESS',
+  },
+  kilo_gemma4_free: {
+    id: 'kilo_gemma4_free',
+    displayName: 'Kilo Free Gateway — Gemma 4 31B (:free)',
+    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
+    modelId: 'google/gemma-4-31b-it:free',
+    envKeys: ['KILO_API_KEY'],
+    anonymousAuth: 'anonymous',
+    disableReasoning: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 12,
+    timeoutMs: 12_000,
+    statusDefault: 'READY_KEYLESS',
+  },
+  pollinations_free: {
+    id: 'pollinations_free',
+    displayName: 'Pollinations Free — OpenAI Route',
+    endpoint: 'https://text.pollinations.ai/openai',
+    modelId: 'openai',
+    envKeys: [],
+    anonymousAuth: '',
+    noAuthHeader: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 8,
+    timeoutMs: 12_000,
+    statusDefault: 'READY_KEYLESS',
+  },
   tiemmo_local_rag: {
     id: 'tiemmo_local_rag',
     displayName: 'Tiệm Mơ Catalog RAG (Zopalish Local Engine)',
@@ -124,6 +180,10 @@ export const ROUTING_PRIORITY = [
   'openrouter_nemotron_free',
   'groq_free',
   'gemini_free',
+  'kilo_nemotron_lightning_free',
+  'kilo_nemotron_ultra_free',
+  'kilo_gemma4_free',
+  'pollinations_free',
   'hf_free',
   'tiemmo_local_rag',
 ];
@@ -337,6 +397,9 @@ export class ZopalishAiRouter {
     if (!endpoint || !modelId) {
       return { ok: false, reason: spec.statusDefault };
     }
+    if (spec.anonymousAuth !== undefined || spec.noAuthHeader === true) {
+      return { ok: true, reason: 'ready_keyless' };
+    }
     if (!this._resolveApiKey(spec)) {
       return { ok: false, reason: 'unconfigured_api_key' };
     }
@@ -392,14 +455,28 @@ export class ZopalishAiRouter {
 
   async _invokeOpenAiCompat(spec, systemPrompt, userPrompt, maxTokens, temperature) {
     const { endpoint, modelId } = this._effectiveEndpointAndModel(spec);
-    const apiKey = this._resolveApiKey(spec);
+    const apiKey = this._resolveApiKey(spec) || spec.anonymousAuth || '';
     const headers = {
-      Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     };
+    if (!spec.noAuthHeader && apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
     if (spec.id === 'openrouter_nemotron_free') {
       headers['HTTP-Referer'] = 'https://zopalish.id.vn';
       headers['X-Title'] = 'TiemMoShop';
+    }
+    const payload = {
+      model: modelId,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+      temperature,
+    };
+    if (spec.disableReasoning) {
+      payload.reasoning = { enabled: false };
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), spec.timeoutMs);
@@ -408,15 +485,7 @@ export class ZopalishAiRouter {
         method: 'POST',
         headers,
         signal: controller.signal,
-        body: JSON.stringify({
-          model: modelId,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          max_tokens: maxTokens,
-          temperature,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!resp.ok) {
         const errTxt = await resp.text();

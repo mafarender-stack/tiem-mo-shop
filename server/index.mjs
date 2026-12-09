@@ -45,6 +45,16 @@ function buildCatalogPromptBlock(products) {
     .join('\n');
 }
 
+function normalizeAscii(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 function extractProductIdsFromText(text, products) {
   const matched = [];
   const raw = String(text || '');
@@ -55,17 +65,34 @@ function extractProductIdsFromText(text, products) {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    for (const id of tokens) {
-      if (products.some((p) => p.id === id) && !matched.includes(id)) {
-        matched.push(id);
+    for (const tok of tokens) {
+      const exact = products.find((p) => p.id === tok);
+      if (exact && !matched.includes(exact.id)) {
+        matched.push(exact.id);
+        continue;
+      }
+      const normTok = normalizeAscii(tok);
+      const fuzzy = products.find(
+        (p) =>
+          normalizeAscii(p.id).includes(normTok) ||
+          normTok.includes(normalizeAscii(p.name)) ||
+          normalizeAscii(p.name).includes(normTok),
+      );
+      if (fuzzy && !matched.includes(fuzzy.id)) {
+        matched.push(fuzzy.id);
       }
     }
   }
 
   const lower = raw.toLowerCase();
+  const normRaw = normalizeAscii(raw);
   for (const p of products) {
     if (matched.length >= 4) break;
-    if (lower.includes(p.id.toLowerCase()) || lower.includes(p.name.toLowerCase())) {
+    if (
+      lower.includes(p.id.toLowerCase()) ||
+      lower.includes(p.name.toLowerCase()) ||
+      normRaw.includes(normalizeAscii(p.name))
+    ) {
       if (!matched.includes(p.id)) matched.push(p.id);
     }
   }
