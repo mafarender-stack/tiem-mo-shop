@@ -1023,6 +1023,17 @@ function stripProductTag(text) {
 }
 
 const app = express();
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').toLowerCase().split(':')[0];
+  if (
+    host === 'tiem-mo-shop.onrender.com' &&
+    req.path !== '/health/ready' &&
+    req.path !== '/api/health'
+  ) {
+    return res.redirect(301, `https://ain-korea.onrender.com${req.originalUrl}`);
+  }
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '3mb' }));
 
