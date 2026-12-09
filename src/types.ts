@@ -1,12 +1,18 @@
 export interface ShopInfo {
   name: string;
+  handle?: string;
   tagline: string;
   zaloPhone: string;
   zaloDisplay: string;
   hours: string;
+  hoursWeekday?: string;
+  hoursWeekend?: string;
   location: string;
   greeting: string;
 }
+
+export type SeasonId = 'christmas' | 'new_year' | 'spring' | 'summer' | 'autumn';
+export type SeasonMode = 'auto' | SeasonId;
 
 export interface CategoryItem {
   id: string;

@@ -1,12 +1,15 @@
 {
   "shop": {
-    "name": "Tiệm Mơ",
-    "tagline": "Góc nhỏ đồ lưu niệm, hoa quả tươi & trang sức xinh",
+    "name": "AIN",
+    "handle": "@rookie_club26",
+    "tagline": "From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu & trưng bày đồ lưu niệm, hoa quả, trang sức chính hãng 100%",
     "zaloPhone": "0900000000",
     "zaloDisplay": "0900 000 000",
-    "hours": "08:30 – 21:30 mỗi ngày",
-    "location": "Giao nhanh nội thành & gói quà theo yêu cầu",
-    "greeting": "Chào bạn! Mình muốn hỏi mua đồ xinh tại Tiệm Mơ nhé."
+    "hours": "Ngày thường 9h–2h · Cuối tuần 9h–3h",
+    "hoursWeekday": "9h – 2h",
+    "hoursWeekend": "9h – 3h",
+    "location": "Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store",
+    "greeting": "Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ xinh qua Zalo nhé!"
   },
   "categories": [
     { "id": "all", "label": "Tất cả" },
@@ -205,13 +208,13 @@
     },
     {
       "id": "hop-qua-mo-ngot-ngao",
-      "name": "Hộp Quà Tiệm Mơ Ngọt Ngào",
+      "name": "Hộp Quà AIN Ngọt Ngào",
       "category": "combo",
       "price": 360000,
       "unit": "set",
       "badge": "Gói sẵn quà",
       "shortDesc": "Combo nến thơm đào sữa, gấu móc len & hoa khô.",
-      "description": "Hộp quà hồng phấn thiết kế riêng bởi Tiệm Mơ gồm 1 hũ nến thơm gốm đào sữa, 1 móc khóa gấu bông móc tay, bó hoa bi khô nhỏ và thiệp chúc mừng thắt nơ lụa kem.",
+      "description": "Hộp quà hồng phấn thiết kế riêng bởi AIN gồm 1 hũ nến thơm gốm đào sữa, 1 móc khóa gấu bông móc tay, bó hoa bi khô nhỏ và thiệp chúc mừng thắt nơ lụa kem.",
       "details": [
         "Tiết kiệm hơn mua lẻ và được gói hộp cứng cao cấp",
         "Tặng kèm thiệp viết tay theo nội dung bạn gửi Zalo",

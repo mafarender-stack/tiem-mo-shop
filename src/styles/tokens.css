@@ -7,12 +7,16 @@
   --tint-butter: #fff8e6;
   --tint-lavender: #f4f1ff;
 
+  --ain-burgundy: #7a1120;
+  --ain-burgundy-deep: #5b0a16;
+  --ain-cream-pink: #f9e1e5;
+
   --ink-cocoa: #3b2f2f;
   --ink-muted: #7c6b6b;
   --ink-soft: #a08f8f;
 
-  --accent-berry: #e86a8c;
-  --accent-berry-hover: #d85579;
+  --accent-berry: #c94764;
+  --accent-berry-hover: #ad3450;
   --accent-zalo: #0068ff;
   --accent-zalo-hover: #0055d4;
   --accent-sage: #4a8f63;
@@ -31,4 +35,63 @@
 
   --font-display: 'Quicksand', 'Be Vietnam Pro', system-ui, sans-serif;
   --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+
+  /* Seasonal Ambient Defaults */
+  --season-bg-glow: radial-gradient(circle at 14% 8%, rgba(255, 232, 238, 0.72), transparent 44%),
+    radial-gradient(circle at 86% 12%, rgba(235, 246, 255, 0.65), transparent 40%);
+  --season-ribbon: linear-gradient(90deg, #7a1120 0%, #e86a8c 48%, #f3c86a 100%);
+  --season-pill-bg: #fff1f4;
+  --season-pill-ink: #7a1120;
+  --season-card-glow: rgba(232, 106, 140, 0.16);
+}
+
+[data-season='christmas'] {
+  --bg-milk: #fcfcff;
+  --season-bg-glow: radial-gradient(circle at 12% 6%, rgba(220, 238, 255, 0.78), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(255, 229, 236, 0.65), transparent 40%),
+    radial-gradient(circle at 50% 96%, rgba(228, 245, 234, 0.45), transparent 42%);
+  --season-ribbon: linear-gradient(90deg, #7a1120 0%, #2f7d57 50%, #e7be62 100%);
+  --season-pill-bg: #eef6ff;
+  --season-pill-ink: #24578a;
+  --season-card-glow: rgba(137, 190, 238, 0.22);
+}
+
+[data-season='new_year'] {
+  --bg-milk: #fffcf6;
+  --season-bg-glow: radial-gradient(circle at 14% 8%, rgba(255, 236, 190, 0.75), transparent 44%),
+    radial-gradient(circle at 86% 10%, rgba(255, 222, 232, 0.65), transparent 42%);
+  --season-ribbon: linear-gradient(90deg, #7a1120 0%, #f0b849 52%, #e86a8c 100%);
+  --season-pill-bg: #fff5dd;
+  --season-pill-ink: #8f5c00;
+  --season-card-glow: rgba(240, 184, 73, 0.24);
+}
+
+[data-season='spring'] {
+  --bg-milk: #fffcfd;
+  --season-bg-glow: radial-gradient(circle at 15% 8%, rgba(255, 224, 236, 0.8), transparent 46%),
+    radial-gradient(circle at 88% 12%, rgba(232, 247, 236, 0.72), transparent 42%);
+  --season-ribbon: linear-gradient(90deg, #e86a8c 0%, #f7b2c6 50%, #7ec296 100%);
+  --season-pill-bg: #ffecf2;
+  --season-pill-ink: #a23958;
+  --season-card-glow: rgba(244, 151, 176, 0.22);
+}
+
+[data-season='summer'] {
+  --bg-milk: #fffef9;
+  --season-bg-glow: radial-gradient(circle at 16% 6%, rgba(255, 242, 198, 0.78), transparent 46%),
+    radial-gradient(circle at 86% 12%, rgba(218, 244, 255, 0.62), transparent 42%);
+  --season-ribbon: linear-gradient(90deg, #f3b551 0%, #f58c7a 52%, #6ec3c9 100%);
+  --season-pill-bg: #fff7dc;
+  --season-pill-ink: #945d14;
+  --season-card-glow: rgba(243, 181, 81, 0.22);
+}
+
+[data-season='autumn'] {
+  --bg-milk: #fffaf5;
+  --season-bg-glow: radial-gradient(circle at 14% 8%, rgba(255, 226, 200, 0.76), transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(249, 234, 212, 0.74), transparent 42%);
+  --season-ribbon: linear-gradient(90deg, #7a1120 0%, #d97943 52%, #e8a855 100%);
+  --season-pill-bg: #fff0e2;
+  --season-pill-ink: #964920;
+  --season-card-glow: rgba(217, 121, 67, 0.2);
 }

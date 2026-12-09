@@ -13,11 +13,21 @@ html {
 body {
   margin: 0;
   background-color: var(--bg-milk);
+  background-image: var(--season-bg-glow);
+  background-attachment: fixed;
   color: var(--ink-cocoa);
   font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease;
+}
+
+.seasonal-canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
 }
 
 img {
@@ -68,17 +78,23 @@ a {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(255, 253, 249, 0.88);
+  background: rgba(255, 253, 249, 0.9);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-soft);
+}
+
+.season-ribbon-bar {
+  height: 3px;
+  width: 100%;
+  background: var(--season-ribbon);
 }
 
 .navbar-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 70px;
+  gap: 14px;
+  min-height: 68px;
 }
 
 .brand {
@@ -93,14 +109,133 @@ a {
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 13px;
-  background: var(--tint-blush);
-  border: 1px solid var(--border-soft);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #991a2c 0%, var(--ain-burgundy) 68%, var(--ain-burgundy-deep) 100%);
+  border: 2px solid var(--ain-cream-pink);
+  box-shadow: 0 6px 16px -6px rgba(122, 17, 32, 0.45);
   display: grid;
   place-items: center;
   flex-shrink: 0;
+}
+
+.brand-handle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(122, 17, 32, 0.06);
+}
+
+.nav-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.season-switcher-wrap {
+  position: relative;
+}
+
+.season-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-soft);
+  background: var(--season-pill-bg);
+  color: var(--season-pill-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.season-pill-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-card);
+}
+
+.season-auto-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38b26b;
+}
+
+.season-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 288px;
+  background: var(--surface-cloud);
+  border: 1px solid var(--border-soft);
+  border-radius: 20px;
+  box-shadow: var(--shadow-float);
+  padding: 14px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.season-popover-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.season-options {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.season-opt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: var(--bg-milk);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.season-opt-btn:hover {
+  border-color: var(--border-soft);
+}
+
+.season-opt-btn.active {
+  background: var(--season-pill-bg);
+  color: var(--season-pill-ink);
+  border-color: rgba(122, 17, 32, 0.16);
+  font-weight: 600;
+}
+
+.season-opt-sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.season-effect-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-warm);
+  background: var(--surface-cream);
+  font-size: 12.5px;
+  color: var(--ink-cocoa);
 }
 
 .nav-links {
@@ -174,8 +309,9 @@ a {
   gap: 8px;
   padding: 7px 14px;
   border-radius: var(--radius-pill);
-  background: var(--tint-blush);
-  color: #9e435d;
+  background: var(--season-pill-bg);
+  color: var(--season-pill-ink);
+  border: 1px solid rgba(122, 17, 32, 0.09);
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 18px;
@@ -269,7 +405,7 @@ a {
   overflow: hidden;
   border: 1px solid var(--border-soft);
   background: var(--surface-cream);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 22px 48px -18px var(--season-card-glow), var(--shadow-card);
   aspect-ratio: 4 / 3;
 }
 
@@ -1100,6 +1236,83 @@ a {
   flex-wrap: wrap;
 }
 
+.how-to-buy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.how-step-card {
+  background: var(--surface-cloud);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.how-step-card:hover {
+  transform: translateY(-2px);
+  border-color: #e4c4cd;
+}
+
+.how-step-card h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+.how-step-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.faq-card {
+  background: var(--surface-cloud);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  padding: 26px;
+  box-shadow: var(--shadow-card);
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.faq-item {
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  background: var(--bg-milk);
+  overflow: hidden;
+}
+
+.faq-trigger {
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--ink-cocoa);
+}
+
+.faq-answer {
+  padding: 0 16px 15px;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1121,7 +1334,8 @@ a {
     grid-template-columns: 1fr;
   }
 
-  .product-grid {
+  .product-grid,
+  .how-to-buy-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1144,7 +1358,9 @@ a {
 }
 
 @media (max-width: 640px) {
-  .nav-links {
+  .nav-links,
+  .brand-handle,
+  .season-pill-label {
     display: none;
   }
 
@@ -1158,17 +1374,23 @@ a {
     height: 32px;
   }
 
+  .season-pill-btn {
+    padding: 7px 10px;
+  }
+
   .nav-zalo-btn {
     padding: 8px 11px;
     font-size: 12.5px;
     gap: 6px;
   }
 
-  .product-grid {
+  .product-grid,
+  .how-to-buy-grid {
     grid-template-columns: 1fr;
   }
 
-  .ai-studio-card {
+  .ai-studio-card,
+  .faq-card {
     padding: 20px;
   }
 

@@ -190,16 +190,16 @@ app.post('/api/ai/chat', async (req, res) => {
     const historySnippet = Array.isArray(history)
       ? history
           .slice(-4)
-          .map((m) => `${m.role === 'user' ? 'Khách' : 'Bé Mơ'}: ${String(m.text || '').slice(0, 180)}`)
+          .map((m) => `${m.role === 'user' ? 'Khách' : 'AIN AI'}: ${String(m.text || '').slice(0, 180)}`)
           .join('\n')
       : '';
 
     const systemPrompt = [
-      `Bạn là Bé Mơ — trợ lý AI dễ thương, ấm áp và gọn gàng của cửa hàng "${data.shop.name}".`,
-      'Cửa hàng bán đồ lưu niệm, hoa quả tươi, trang sức và hộp quà.',
+      `Bạn là trợ lý AI dễ thương, nhiệt tình của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — "From Korea, with love".`,
+      'Shop chuyên trưng bày đồ lưu niệm, hoa quả tươi, trang sức, hộp quà và nhận pick đồ chính hãng 100% từ Hàn Quốc (mỹ phẩm, quần áo, đồ lưu niệm...), hỗ trợ liên tục (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng).',
       'Quy tắc bắt buộc:',
-      '1. Chỉ tư vấn các sản phẩm có trong danh mục bên dưới và ghi đúng mệnh giá VND.',
-      '2. Cửa hàng KHÔNG thanh toán trên web mà đặt mua trực tiếp qua Zalo; nhắc khách bấm nút "Chuyển sang Zalo" hoặc "Mua qua Zalo" khi chốt món.',
+      '1. Chỉ tư vấn các sản phẩm có trong danh mục bên dưới với đúng mệnh giá VND; nếu khách hỏi pick món Hàn riêng thì hướng dẫn bấm "Chuyển sang Zalo" để shop tìm mẫu, gửi ảnh bill store và báo giá.',
+      '2. Shop KHÔNG thanh toán trên web mà đặt mua trực tiếp qua Zalo; hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo, hỗ trợ ảnh bill store gốc.',
       '3. Trả lời bằng tiếng Việt tự nhiên, nhẹ nhàng, dễ thương, tối đa 4-5 câu ngắn gọn.',
       '4. Cuối câu trả lời, thêm 1 dòng duy nhất dạng [PRODUCTS: id1, id2] liệt kê tối đa 3 mã sản phẩm phù hợp nhất.',
       '',
@@ -302,7 +302,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     const pickedText = picked.map((p) => `${p.name} (${formatVnd(p.price)})`).join(' + ');
 
     const systemPrompt = [
-      `Bạn là Bé Mơ của cửa hàng "${data.shop.name}".`,
+      `Bạn là trợ lý AI của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — From Korea, with love.`,
       'Hãy viết 1 lời tư vấn combo ngắn gọn (2-3 câu tiếng Việt dễ thương) lý giải vì sao các món được chọn rất hợp với người nhận, và 1 câu lời chúc ghi thiệp ngắn gọn.',
       'Trả về đúng định dạng 2 dòng:',
       'GOI_Y: <2-3 câu tư vấn>',

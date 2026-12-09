@@ -26,7 +26,7 @@ interface RecommendResult {
 }
 
 export function AiGiftStudio({
-  shopName = 'Tiệm Mơ',
+  shopName = 'AIN',
   aiStatus,
   onSendComboToZalo,
   onInspectProduct,
@@ -89,7 +89,7 @@ export function AiGiftStudio({
       <div className="container">
         <div className="section-head">
           <div>
-            <h2 className="section-title">Nhờ Bé Mơ AI phối quà theo gu</h2>
+            <h2 className="section-title">Nhờ AI nhà {shopName} phối quà theo gu</h2>
             <p className="section-desc">
               Chọn người nhận và tầm ngân sách, trợ lý AI dùng bộ định tuyến model miễn phí của
               Zopalish sẽ phối combo kèm lời chúc sẵn sàng gửi qua Zalo.
@@ -175,7 +175,7 @@ export function AiGiftStudio({
               style={{ alignSelf: 'flex-start' }}
             >
               <Sparkles size={16} />
-              <span>{loading ? 'Bé Mơ đang chọn đồ...' : 'Nhờ AI Tiệm Mơ chọn giúp'}</span>
+              <span>{loading ? 'AI đang chọn đồ...' : `Nhờ AI ${shopName} chọn giúp`}</span>
             </button>
           </div>
 
@@ -188,9 +188,9 @@ export function AiGiftStudio({
                   Góc phối quà sẵn sàng phục vụ
                 </p>
                 <p style={{ margin: 0 }}>
-                  Bạn bấm nút <strong>“Nhờ AI Tiệm Mơ chọn giúp”</strong> bên cạnh, Bé Mơ sẽ lọc
-                  đúng món trong kệ hàng kèm mệnh giá chính xác và viết sẵn một câu chúc xinh để bạn
-                  chuyển thẳng sang Zalo hỏi tiệm.
+                  Bạn bấm nút <strong>“Nhờ AI {shopName} chọn giúp”</strong> bên cạnh, trợ lý AI sẽ
+                  lọc đúng món trong kệ hàng kèm mệnh giá chính xác và viết sẵn một câu chúc xinh để
+                  bạn chuyển thẳng sang Zalo hỏi tiệm.
                 </p>
               </div>
             )}

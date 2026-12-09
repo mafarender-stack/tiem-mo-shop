@@ -4,27 +4,38 @@ import { AiGiftStudio } from './components/AiGiftStudio';
 import { CatalogSection, type BudgetFilter } from './components/CatalogSection';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { Hero } from './components/Hero';
+import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
+import { SeasonalCanvas } from './components/SeasonalCanvas';
 import type {
   AiStatusResponse,
   InquiryItem,
   Product,
+  SeasonId,
+  SeasonMode,
   ShopData,
   ShopInfo,
 } from './types';
+import { getAutoSeason, SEASON_META } from './utils/seasonalTheme';
 import { buildZaloOrderMessage, openZaloWithMessage } from './utils/zalo';
 
 const DEFAULT_SHOP: ShopInfo = {
-  name: 'Tiệm Mơ',
-  tagline: 'Góc nhỏ đồ lưu niệm, hoa quả tươi & trang sức xinh',
+  name: 'AIN',
+  handle: '@rookie_club26',
+  tagline:
+    'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu & trưng bày đồ lưu niệm, hoa quả, trang sức chính hãng 100%',
   zaloPhone: '0900000000',
   zaloDisplay: '0900 000 000',
-  hours: '08:30 – 21:30 mỗi ngày',
-  location: 'Giao nhanh nội thành & gói quà theo yêu cầu',
-  greeting: 'Chào bạn! Mình muốn hỏi mua đồ xinh tại Tiệm Mơ nhé.',
+  hours: 'Ngày thường 9h–2h · Cuối tuần 9h–3h',
+  hoursWeekday: '9h – 2h',
+  hoursWeekend: '9h – 3h',
+  location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
+  greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ xinh qua Zalo nhé!',
 };
+
+const VALID_SEASONS: SeasonId[] = ['christmas', 'new_year', 'spring', 'summer', 'autumn'];
 
 export function App() {
   const [shopData, setShopData] = useState<ShopData>({
@@ -47,6 +58,61 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  const [seasonMode, setSeasonMode] = useState<SeasonMode>(() => {
+    try {
+      const saved = localStorage.getItem('ain_season_mode');
+      if (saved === 'auto' || (saved && VALID_SEASONS.includes(saved as SeasonId))) {
+        return saved as SeasonMode;
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return 'auto';
+  });
+
+  const [effectsEnabled, setEffectsEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('ain_season_effects');
+      if (saved === 'false') return false;
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+
+  const resolvedSeason: SeasonId = useMemo(
+    () => (seasonMode === 'auto' ? getAutoSeason() : seasonMode),
+    [seasonMode],
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.season = resolvedSeason;
+  }, [resolvedSeason]);
+
+  function handleSeasonModeChange(mode: SeasonMode) {
+    setSeasonMode(mode);
+    try {
+      localStorage.setItem('ain_season_mode', mode);
+    } catch {
+      // ignore
+    }
+    if (mode === 'auto') {
+      const autoS = getAutoSeason();
+      showToast(`Đã bật chế độ tự động theo mùa (${SEASON_META[autoS].shortLabel})`);
+    } else {
+      showToast(`Đang xem hiệu ứng ${SEASON_META[mode].name}`);
+    }
+  }
+
+  function handleEffectsToggle(enabled: boolean) {
+    setEffectsEnabled(enabled);
+    try {
+      localStorage.setItem('ain_season_effects', String(enabled));
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     fetch('/api/shop')
@@ -156,11 +222,28 @@ export function App() {
     showToast('Đã chuẩn bị sẵn combo quà trong khung gửi Zalo!');
   }
 
+  function handleOpenCustomPick() {
+    setDraftNote(
+      `Chào ${shopData.shop.name} (${shopData.shop.handle || '@rookie_club26'}), mình muốn nhờ pick đồ Hàn Quốc (tên món / link / ảnh): ...\nNhờ shop kiểm tra hàng, gửi ảnh xác nhận và báo giá giúp mình nha!`,
+    );
+    setChatTab('zalo');
+    setChatOpen(true);
+    showToast('Đã mở khung gửi yêu cầu pick đồ Hàn qua Zalo!');
+  }
+
   return (
     <>
+      <SeasonalCanvas season={resolvedSeason} enabled={effectsEnabled} />
+
       <Navbar
         shopName={shopData.shop.name}
+        shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
+        seasonMode={seasonMode}
+        resolvedSeason={resolvedSeason}
+        effectsEnabled={effectsEnabled}
+        onSeasonModeChange={handleSeasonModeChange}
+        onEffectsToggle={handleEffectsToggle}
         onOpenZalo={() => {
           setChatTab('zalo');
           setChatOpen(true);
@@ -170,10 +253,12 @@ export function App() {
       <main>
         <Hero
           shop={shopData.shop}
+          resolvedSeason={resolvedSeason}
           onOpenAiChat={() => {
             setChatTab('ai');
             setChatOpen(true);
           }}
+          onOpenCustomPick={handleOpenCustomPick}
         />
 
         <CatalogSection
@@ -198,55 +283,17 @@ export function App() {
           onInspectProduct={setInspectProduct}
         />
 
-        <section id="cach-dat" className="section">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <h2 className="section-title">Mua đồ tại {shopData.shop.name} thật nhẹ nhàng</h2>
-                <p className="section-desc">
-                  Web chỉ trưng bày sản phẩm và mệnh giá rõ ràng, mọi đơn hàng đều được chốt trực
-                  tiếp qua Zalo để bạn xem ảnh thật trước khi gửi.
-                </p>
-              </div>
-            </div>
-
-            <div className="steps-strip">
-              <div className="step-card">
-                <div className="step-badge">1</div>
-                <h3>Xem giá &amp; chọn món ưng</h3>
-                <p>
-                  Lọc theo đồ lưu niệm, hoa quả tươi, trang sức hoặc nhờ Bé Mơ AI phối sẵn một hộp
-                  quà vừa túi tiền.
-                </p>
-              </div>
-
-              <div className="step-card">
-                <div className="step-badge">2</div>
-                <h3>Gửi thẳng qua khung chat Zalo</h3>
-                <p>
-                  Bấm “Mua qua Zalo” hoặc mở ô chat bên góc phải, tin nhắn kèm tên món và giá sẽ tự
-                  soạn gọn gàng.
-                </p>
-              </div>
-
-              <div className="step-card">
-                <div className="step-badge">3</div>
-                <h3>Nhận ảnh thật &amp; gói quà xinh</h3>
-                <p>
-                  Tiệm kiểm tra hàng tươi mới, chụp ảnh xác nhận rồi gói nơ kèm thiệp viết tay gửi
-                  tới bạn.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
+        <HowToBuyAndFaq
+          shopName={shopData.shop.name}
+          onOpenCustomPick={handleOpenCustomPick}
+        />
       </main>
 
       <footer className="footer">
         <div className="container footer-inner">
           <div>
-            <strong>{shopData.shop.name}</strong> · {shopData.shop.hours} · Zalo{' '}
-            {shopData.shop.zaloDisplay}
+            <strong>{shopData.shop.name}</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
+            {shopData.shop.hours} · Zalo {shopData.shop.zaloDisplay}
           </div>
 
           <button

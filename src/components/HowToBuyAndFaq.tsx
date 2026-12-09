@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
+
+interface HowToBuyAndFaqProps {
+  shopName: string;
+  onOpenCustomPick: () => void;
+}
+
+const BUY_STEPS = [
+  {
+    num: '1',
+    title: 'Nhắn gửi món bạn muốn mua',
+    desc: 'Chọn đồ trưng bày có sẵn giá trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô chat Zalo của shop.',
+  },
+  {
+    num: '2',
+    title: 'Shop tìm hàng, gửi ảnh & báo giá',
+    desc: 'AIN kiểm tra trực tiếp tại store Hàn Quốc, gửi ảnh xác nhận mẫu và báo giá trọn gói rõ ràng.',
+  },
+  {
+    num: '3',
+    title: 'Chốt đơn & lên đơn ngay',
+    desc: 'Sau khi ưng ý, bạn chuyển khoản cọc hoặc full qua hướng dẫn trên Zalo để shop tiến hành lên đơn.',
+  },
+  {
+    num: '4',
+    title: 'Nhận hàng & kiểm tra (7–14 ngày)',
+    desc: 'Hàng về Việt Nam sau 7–14 ngày kể từ Thứ 2 tiếp theo, kèm ảnh bill store gốc để bạn kiểm tra an tâm.',
+  },
+];
+
+const FAQ_ITEMS = [
+  {
+    q: '1. Giá của sản phẩm có được công khai không?',
+    a: 'Có ạ! Toàn bộ sản phẩm trưng bày trên web đều niêm yết mệnh giá VND công khai. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, skincare, quần áo, phụ kiện...), AIN luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.',
+  },
+  {
+    q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
+    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món lưu niệm, hoa quả, trang sức có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Zalo theo địa chỉ của bạn.',
+  },
+  {
+    q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
+    a: 'AIN hỗ trợ khách hàng liên tục: Ngày thường từ 9h – 2h sáng, Cuối tuần từ 9h – 3h sáng. Shop luôn kiểm tra hàng, chụp ảnh thực tế trước khi gói quà hoặc giao đi để bạn yên tâm tuyệt đối.',
+  },
+  {
+    q: '4. Có thể lấy bill của store được không?',
+    a: 'Hoàn toàn được ạ! AIN cam kết hàng chính hãng 100%, hỗ trợ gửi ảnh bill store từ Hàn Quốc cho khách kiểm tra khi nhận hàng.',
+  },
+];
+
+export function HowToBuyAndFaq({ shopName, onOpenCustomPick }: HowToBuyAndFaqProps) {
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+
+  return (
+    <>
+      <section id="cach-mua" className="section">
+        <div className="container">
+          <div className="section-head">
+            <div>
+              <h2 className="section-title">How to buy · Cách mua hàng tại {shopName}</h2>
+              <p className="section-desc">
+                Web chỉ trưng bày sản phẩm và mệnh giá — toàn bộ bước tìm đồ, xác nhận bill và
+                chốt đơn đều thực hiện trực tiếp qua Zalo.
+              </p>
+            </div>
+
+            <button type="button" className="btn-zalo-card" onClick={onOpenCustomPick}>
+              <MessageCircle size={15} />
+              <span>Nhờ {shopName} pick đồ Hàn qua Zalo</span>
+            </button>
+          </div>
+
+          <div className="how-to-buy-grid">
+            {BUY_STEPS.map((step) => (
+              <div key={step.num} className="how-step-card">
+                <div className="step-badge">{step.num}</div>
+                <h3>{step.title}</h3>
+                <p>{step.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="hoi-dap" className="section" style={{ paddingTop: '10px' }}>
+        <div className="container">
+          <div className="faq-card">
+            <div className="section-head" style={{ marginBottom: '18px' }}>
+              <div>
+                <h2 className="section-title">From {shopName} · Q&amp;A?</h2>
+                <p className="section-desc">
+                  Những câu hỏi khách hay nhắn hỏi tụi mình trước khi đặt đồ Hàn &amp; quà tặng.
+                </p>
+              </div>
+            </div>
+
+            <div className="faq-list">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openIdx === idx;
+                return (
+                  <div key={item.q} className="faq-item">
+                    <button
+                      type="button"
+                      className="faq-trigger"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenIdx(isOpen ? null : idx)}
+                    >
+                      <span>{item.q}</span>
+                      {isOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                    </button>
+                    {isOpen && <div className="faq-answer">{item.a}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

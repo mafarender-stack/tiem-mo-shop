@@ -83,7 +83,7 @@ export function FloatingChatZalo({
     {
       id: 'welcome',
       role: 'bot',
-      text: `Chào bạn, mình là Bé Mơ AI của ${shop.name}! Bạn cần tìm đồ lưu niệm, hoa quả tươi hay trang sức tầm giá bao nhiêu để mình chọn giúp rồi chuyển sang Zalo nha?`,
+      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@rookie_club26'})! Bạn muốn tìm đồ lưu niệm, hoa quả tươi, trang sức hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển sang Zalo nha?`,
     },
   ]);
   const [aiInput, setAiInput] = useState('');
@@ -255,7 +255,7 @@ export function FloatingChatZalo({
           <img src="/images/mascot-mo.jpg" alt="Bé Mơ Tiệm Mơ" />
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '15px' }}>
-              {shop.name} · Zalo &amp; Bé Mơ AI
+              {shop.name} · Zalo &amp; Trợ lý AI
             </div>
             <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
               Zalo {shop.zaloDisplay} · Trả lời nhanh
@@ -529,7 +529,7 @@ export function FloatingChatZalo({
               ))}
 
               {aiLoading && (
-                <div className="ai-bubble bot">Bé Mơ đang tìm món xinh cho bạn nha...</div>
+                <div className="ai-bubble bot">Trợ lý AI nhà {shop.name} đang tìm món xinh cho bạn nha...</div>
               )}
               <div ref={messagesEndRef} />
             </div>
@@ -545,7 +545,7 @@ export function FloatingChatZalo({
             <input
               type="text"
               className="chat-input"
-              placeholder="Hỏi Bé Mơ (vd: quà 300k cho bạn gái)..."
+              placeholder="Hỏi AI (vd: quà 300k cho bạn gái, pick đồ Hàn)..."
               value={aiInput}
               onChange={(e) => setAiInput(e.target.value)}
               aria-label="Nhập câu hỏi cho trợ lý AI"

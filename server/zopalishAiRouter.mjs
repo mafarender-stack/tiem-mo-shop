@@ -268,15 +268,15 @@ export function localShopRagReply(userMessage, products = []) {
     const lines = picks.map((p) => `• ${p.name} (${formatVnd(p.price)} / ${p.unit}): ${p.shortDesc}`);
     return {
       reply: [
-        'Dạ chào bạn! Bé Mơ đang trực quầy Tiệm Mơ nè, hôm nay tiệm có nhiều món xinh lắm:',
+        'Dạ chào bạn! Trợ lý nhà AIN (@rookie_club26) đang trực hỗ trợ nè, hôm nay shop có nhiều món xinh lắm:',
         ...lines,
-        'Bạn đang tìm quà cho ai hay tầm giá bao nhiêu để Bé Mơ chọn riêng cho nha?',
+        'Ngoài đồ trưng bày sẵn giá, AIN còn nhận pick đồ Hàn chính hãng 100% có bill store nha. Bạn muốn tìm quà tầm giá nào để mình chọn giúp nhé?',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
   }
 
-  const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ)/i.test(q);
+  const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ|bill|chính hãng|pick|hàn)/i.test(q);
   if (isPolicyAsk && budget === null) {
     const picks = [
       products.find((p) => p.id === 'hop-qua-mo-ngot-ngao'),
@@ -284,8 +284,8 @@ export function localShopRagReply(userMessage, products = []) {
     ].filter(Boolean);
     return {
       reply: [
-        'Dạ Tiệm Mơ KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Zalo (08:30 – 21:30 mỗi ngày) ạ!',
-        'Tiệm hỗ trợ gói quà, thắt nơ + viết thiệp tay miễn phí, chụp ảnh hàng thật trước khi giao nhanh nội thành nha. Bạn bấm "Chuyển sang Zalo" để shop báo phí ship chuẩn theo địa chỉ giúp bạn nhé!',
+        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Zalo (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) ạ!',
+        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Zalo" để shop gửi ảnh & báo giá nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -355,9 +355,9 @@ export function localShopRagReply(userMessage, products = []) {
   );
   const budgetNote = budget ? ` với tầm giá khoảng ${formatVnd(budget)}` : '';
   const reply = [
-    `Dạ bé Mơ gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
+    `Dạ nhà AIN (@rookie_club26) gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
     ...lines,
-    `Tổng tạm tính ${picks.length} món: ${formatVnd(total)}. Bạn ưng món nào chỉ cần bấm "Chuyển sang Zalo" để tụi mình tư vấn gói quà và ship nhanh nha!`,
+    `Tổng tạm tính ${picks.length} món: ${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Chuyển sang Zalo" để shop hỗ trợ nha!`,
   ].join('\n');
 
   return {

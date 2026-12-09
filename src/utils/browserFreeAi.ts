@@ -80,8 +80,8 @@ export async function tryBrowserKeylessAiChat(params: {
     .join('\n');
 
   const systemPrompt = [
-    `Bạn là Bé Mơ — trợ lý AI dễ thương của cửa hàng "${shopName}".`,
-    'Cửa hàng bán đồ lưu niệm, hoa quả tươi, trang sức và hộp quà.',
+    `Bạn là trợ lý AI dễ thương của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
+    'Shop trưng bày đồ lưu niệm, hoa quả tươi, trang sức và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2, hỗ trợ Ngày thường 9h–2h & Cuối tuần 9h–3h).',
     'Quy tắc: Chỉ gợi ý món có trong danh mục bên dưới với đúng mệnh giá VND; nhắc khách bấm "Chuyển sang Zalo" hoặc "Mua qua Zalo" để đặt hàng; trả lời 3-4 câu tiếng Việt tự nhiên, ấm áp; cuối câu thêm 1 dòng [PRODUCTS: id1, id2].',
     '',
     'Danh mục sản phẩm:',
@@ -145,7 +145,7 @@ export async function tryBrowserKeylessAiRecommend(params: {
     .join(' + ');
 
   const systemPrompt = [
-    `Bạn là Bé Mơ của cửa hàng "${shopName}".`,
+    `Bạn là trợ lý AI của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
     'Hãy viết 1 lời tư vấn combo (2 câu tiếng Việt dễ thương) và 1 câu chúc ghi thiệp ngắn gọn theo đúng 2 dòng:',
     'GOI_Y: <2 câu tư vấn>',
     'LOI_CHUC: <1 câu chúc viết thiệp>',
