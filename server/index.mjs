@@ -21,6 +21,7 @@ import {
   markOrderSheetSync,
   normalizeCustomerRecords,
   pruneOldAiLogs,
+  trackOrdersPublic,
   updateOrderStatus,
   updateProduct,
   updateShopSettings,
@@ -857,6 +858,17 @@ app.get('/api/orders', async (_req, res) => {
     res.json({ ok: true, orders });
   } catch (err) {
     res.status(500).json({ error: 'Không tải được danh sách đơn đặt hàng.' });
+  }
+});
+
+app.get('/api/orders/track', async (req, res) => {
+  try {
+    const q = String(req.query?.q || '');
+    const results = await trackOrdersPublic(q);
+    res.json({ ok: true, results });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không tra cứu được đơn hàng.';
+    res.status(msg.includes('Vui lòng') ? 400 : 500).json({ ok: false, error: msg });
   }
 });
 

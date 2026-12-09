@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Settings } from 'lucide-react';
+import { ArrowUp, Settings } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
-import { CatalogSection, type BudgetFilter } from './components/CatalogSection';
+import {
+  CatalogSection,
+  type BudgetFilter,
+  type SortOption,
+  type StoreFilter,
+} from './components/CatalogSection';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
@@ -11,6 +16,7 @@ import { ProductModal } from './components/ProductModal';
 import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
 import { SeasonalMusicPlayer } from './components/SeasonalMusicPlayer';
+import { TrustHighlightsSection } from './components/TrustHighlightsSection';
 import type {
   AiStatusResponse,
   InquiryItem,
@@ -49,7 +55,28 @@ export function App() {
 
   const [activeCategory, setActiveCategory] = useState('all');
   const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>('all');
+  const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [wishlistOnly, setWishlistOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const [wishlistList, setWishlistList] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('ain_wishlist_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('ain_recent_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
   const [inquiryItems, setInquiryItems] = useState<InquiryItem[]>([]);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
@@ -88,6 +115,64 @@ export function App() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (shopData.products.length === 0) return;
+    const spParam = new URLSearchParams(window.location.search).get('sp');
+    if (spParam) {
+      const found = shopData.products.find((p) => p.id === spParam);
+      if (found) handleInspectProduct(found);
+    }
+  }, [shopData.products]);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackToTop(window.scrollY > 520);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ain_wishlist_v1', JSON.stringify(wishlistList));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [wishlistList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ain_recent_v1', JSON.stringify(recentIds));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [recentIds]);
+
+  const wishlistIds = useMemo(() => new Set(wishlistList), [wishlistList]);
+
+  function handleInspectProduct(product: Product) {
+    setInspectProduct(product);
+    if (!product.isCustomPick) {
+      setRecentIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 6));
+    }
+  }
+
+  function handleToggleWishlist(product: Product) {
+    if (product.isCustomPick) return;
+    setWishlistList((prev) => {
+      const exists = prev.includes(product.id);
+      showToast(
+        exists
+          ? `Đã bỏ "${product.name}" khỏi Yêu thích`
+          : `Đã lưu "${product.name}" vào danh sách Yêu thích ♥`,
+      );
+      return exists ? prev.filter((id) => id !== product.id) : [product.id, ...prev];
+    });
+  }
+
+  const recentProducts = useMemo(() => {
+    const map = new Map(shopData.products.map((p) => [p.id, p]));
+    return recentIds.map((id) => map.get(id)).filter((p): p is Product => Boolean(p));
+  }, [shopData.products, recentIds]);
+
   function showToast(msg: string) {
     setToastMsg(msg);
   }
@@ -100,18 +185,25 @@ export function App() {
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return shopData.products.filter((p) => {
+    const list = shopData.products.filter((p) => {
       if (activeCategory !== 'all' && p.category !== activeCategory) return false;
       if (budgetFilter === 'under200' && p.price >= 200000) return false;
       if (budgetFilter === '200to400' && (p.price < 200000 || p.price > 400000)) return false;
       if (budgetFilter === 'over400' && p.price <= 400000) return false;
+      if (storeFilter !== 'all' && !(p.stores || []).includes(storeFilter)) return false;
+      if (wishlistOnly && !wishlistIds.has(p.id)) return false;
       if (q) {
         const hay = `${p.name} ${p.shortDesc} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [shopData.products, activeCategory, budgetFilter, searchQuery]);
+
+    if (sortBy === 'price_asc') return [...list].sort((a, b) => a.price - b.price);
+    if (sortBy === 'price_desc') return [...list].sort((a, b) => b.price - a.price);
+    if (sortBy === 'name_asc') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    return list;
+  }, [shopData.products, activeCategory, budgetFilter, storeFilter, wishlistOnly, wishlistIds, searchQuery, sortBy]);
 
   const pickedIds = useMemo(
     () => new Set(inquiryItems.map((i) => i.product.id)),
@@ -241,16 +333,26 @@ export function App() {
         <CatalogSection
           categories={shopData.categories}
           products={filteredProducts}
+          recentProducts={recentProducts}
           activeCategory={activeCategory}
           budgetFilter={budgetFilter}
+          storeFilter={storeFilter}
+          sortBy={sortBy}
+          wishlistOnly={wishlistOnly}
+          wishlistCount={wishlistList.length}
           searchQuery={searchQuery}
           pickedIds={pickedIds}
+          wishlistIds={wishlistIds}
           onCategoryChange={setActiveCategory}
           onBudgetChange={setBudgetFilter}
+          onStoreFilterChange={setStoreFilter}
+          onSortChange={setSortBy}
+          onWishlistOnlyToggle={() => setWishlistOnly((v) => !v)}
           onSearchChange={setSearchQuery}
-          onInspectProduct={setInspectProduct}
+          onInspectProduct={handleInspectProduct}
           onQuickZalo={(p) => handleQuickZalo(p, 1)}
           onTogglePick={togglePickProduct}
+          onToggleWishlist={handleToggleWishlist}
         />
 
         <AiGiftStudio
@@ -258,7 +360,7 @@ export function App() {
           aiStatus={aiStatus}
           onSendComboToZalo={handleSendComboToZalo}
           onPrefillOrderForm={handlePrefillQuickOrder}
-          onInspectProduct={setInspectProduct}
+          onInspectProduct={handleInspectProduct}
         />
 
         <QuickOrderForm
@@ -268,6 +370,8 @@ export function App() {
           onToast={showToast}
         />
 
+        <TrustHighlightsSection shopName={shopData.shop.name} />
+
         <HowToBuyAndFaq
           shopName={shopData.shop.name}
           onOpenCustomPick={handleOpenCustomPick}
@@ -276,9 +380,16 @@ export function App() {
 
       <footer className="footer">
         <div className="container footer-inner">
-          <div>
-            <strong>{shopData.shop.name}</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
-            {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <img
+              src="/images/ain-logo.jpg"
+              alt="AIN Seoul Studio"
+              className="footer-logo-img"
+            />
+            <span>
+              <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
+              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'}
+            </span>
           </div>
 
           <button
@@ -304,12 +415,18 @@ export function App() {
 
       <ProductModal
         product={inspectProduct}
+        allProducts={shopData.products}
+        isWishlisted={inspectProduct ? wishlistIds.has(inspectProduct.id) : false}
         onClose={() => setInspectProduct(null)}
         onSendZalo={(p, qty) => {
           handleQuickZalo(p, qty);
           setInspectProduct(null);
         }}
         onAddToInquiry={addProductWithQty}
+        onToggleWishlist={handleToggleWishlist}
+        onSelectProduct={handleInspectProduct}
+        onPrefillOrderForm={handlePrefillQuickOrder}
+        onToast={showToast}
       />
 
       <FloatingChatZalo
@@ -326,10 +443,21 @@ export function App() {
         onUpdateQty={updateInquiryQty}
         onRemoveItem={removeInquiryItem}
         onClearItems={() => setInquiryItems([])}
-        onInspectProduct={setInspectProduct}
+        onInspectProduct={handleInspectProduct}
         onGoToQuickOrder={handlePrefillQuickOrder}
         onToast={showToast}
       />
+
+      {showBackToTop && (
+        <button
+          type="button"
+          className="back-to-top-btn"
+          aria-label="Quay về đầu trang"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <ArrowUp size={18} />
+        </button>
+      )}
 
       <OwnerSettingsModal
         open={settingsOpen}

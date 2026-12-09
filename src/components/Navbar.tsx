@@ -18,21 +18,12 @@ export function Navbar({
       <div className="season-ribbon-bar" aria-hidden="true" />
       <div className="container navbar-inner">
         <a href="#top" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 36 36" fill="none">
-              <text
-                x="18"
-                y="23"
-                textAnchor="middle"
-                fill="#F9E1E5"
-                fontFamily="Playfair Display, Georgia, serif"
-                fontWeight="700"
-                fontSize="14.5"
-                letterSpacing="-0.5"
-              >
-                AIn
-              </text>
-            </svg>
+          <span className="brand-mark">
+            <img
+              src="/images/ain-logo.jpg"
+              alt={`${shopName} Seoul Studio Select Shop`}
+              className="brand-logo-img"
+            />
           </span>
           <span>{shopName}</span>
           {shopHandle && <span className="brand-handle">{shopHandle}</span>}

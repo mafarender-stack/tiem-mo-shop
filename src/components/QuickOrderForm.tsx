@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ClipboardList, Instagram, Send, Sparkles } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Instagram, PackageSearch, Search, Send, Sparkles } from 'lucide-react';
 import type { CustomerOrder, InquiryItem, ShopInfo } from '../types';
 import { buildInstagramProfileUrl, cleanHandle, formatHandleDisplay } from '../utils/instagram';
+
+interface TrackedOrderResult {
+  orderCode: string;
+  status: string;
+  productName: string;
+  createdAt: string;
+  customerNameMasked: string;
+  phoneMasked: string;
+  customerIg: string;
+  sheetSynced: boolean;
+}
 
 interface QuickOrderFormProps {
   shop: ShopInfo;
@@ -27,6 +38,12 @@ export function QuickOrderForm({
   const [error, setError] = useState('');
   const [submittedOrder, setSubmittedOrder] = useState<CustomerOrder | null>(null);
 
+  const [panelMode, setPanelMode] = useState<'order' | 'track'>('order');
+  const [trackQuery, setTrackQuery] = useState('');
+  const [tracking, setTracking] = useState(false);
+  const [trackError, setTrackError] = useState('');
+  const [trackResults, setTrackResults] = useState<TrackedOrderResult[] | null>(null);
+
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
 
@@ -34,8 +51,30 @@ export function QuickOrderForm({
     if (prefillProductText.trim()) {
       setProductName(prefillProductText);
       setSubmittedOrder(null);
+      setPanelMode('order');
     }
   }, [prefillProductText]);
+
+  async function handleTrackOrder(e: React.FormEvent) {
+    e.preventDefault();
+    const q = trackQuery.trim();
+    if (!q) return;
+    setTracking(true);
+    setTrackError('');
+    try {
+      const resp = await fetch(`/api/orders/track?q=${encodeURIComponent(q)}`);
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa tra cứu được đơn hàng lúc này.');
+      }
+      setTrackResults(data.results || []);
+    } catch (err) {
+      setTrackError(err instanceof Error ? err.message : 'Có lỗi khi tra cứu đơn.');
+      setTrackResults(null);
+    } finally {
+      setTracking(false);
+    }
+  }
 
   function handleFillFromSelected() {
     if (inquiryItems.length === 0) return;
@@ -105,7 +144,85 @@ export function QuickOrderForm({
           </div>
 
           <div className="quick-order-form-wrap">
-            {submittedOrder ? (
+            <div className="order-mode-tabs" role="tablist" aria-label="Chọn thao tác đơn hàng">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={panelMode === 'order'}
+                className={`order-mode-btn ${panelMode === 'order' ? 'active' : ''}`}
+                onClick={() => setPanelMode('order')}
+              >
+                <ClipboardList size={14} />
+                <span>Điền đơn mới</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={panelMode === 'track'}
+                className={`order-mode-btn ${panelMode === 'track' ? 'active' : ''}`}
+                onClick={() => setPanelMode('track')}
+              >
+                <PackageSearch size={14} />
+                <span>Tra cứu đơn đã gửi</span>
+              </button>
+            </div>
+
+            {panelMode === 'track' ? (
+              <div className="track-order-pane">
+                <form className="track-order-form" onSubmit={handleTrackOrder}>
+                  <input
+                    type="text"
+                    className="chat-input"
+                    placeholder="Nhập Mã đơn (vd: AIN-261209-1234) hoặc Số điện thoại..."
+                    value={trackQuery}
+                    onChange={(e) => setTrackQuery(e.target.value)}
+                    aria-label="Mã đơn hoặc số điện thoại"
+                    required
+                  />
+                  <button type="submit" className="btn-primary" disabled={tracking}>
+                    <Search size={14} />
+                    <span>{tracking ? 'Đang tìm...' : 'Tra cứu'}</span>
+                  </button>
+                </form>
+
+                {trackError && (
+                  <div style={{ color: '#a1253a', fontSize: '13px', fontWeight: 500 }}>
+                    {trackError}
+                  </div>
+                )}
+
+                {trackResults !== null && trackResults.length === 0 && !trackError && (
+                  <div className="track-empty-box">
+                    Chưa tìm thấy đơn nào khớp mã đơn hoặc số điện thoại này. Bạn kiểm tra lại hoặc nhắn trực tiếp Instagram {igDisplay} nha!
+                  </div>
+                )}
+
+                {trackResults && trackResults.length > 0 && (
+                  <div className="track-results-list">
+                    {trackResults.map((item) => (
+                      <div key={item.orderCode} className="track-result-card">
+                        <div className="track-result-head">
+                          <strong>{item.orderCode}</strong>
+                          <span className="track-status-badge">{item.status}</span>
+                        </div>
+                        <div className="track-result-body">
+                          <div>
+                            <strong>Sản phẩm:</strong> {item.productName}
+                          </div>
+                          <div>
+                            <strong>Khách:</strong> {item.customerNameMasked} ({item.phoneMasked}) · IG:{' '}
+                            {item.customerIg}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                            Gửi lúc: {new Date(item.createdAt).toLocaleString('vi-VN')}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : submittedOrder ? (
               <div className="order-success-box" role="status">
                 <div className="order-success-head">
                   <CheckCircle2 size={24} />

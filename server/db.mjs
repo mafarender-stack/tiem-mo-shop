@@ -754,6 +754,55 @@ export async function listOrders(limit = 200) {
   return rows.map(rowToOrder);
 }
 
+function maskCustomerName(name) {
+  const parts = collapseSpaces(name).split(' ').filter(Boolean);
+  if (parts.length <= 1) return parts[0] ? `${parts[0][0]}***` : 'Khách hàng';
+  const last = parts[parts.length - 1];
+  return `${parts[0]} *** ${last[0]}**`;
+}
+
+function maskPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 7) return '***';
+  return `${digits.slice(0, 3)}****${digits.slice(-3)}`;
+}
+
+export async function trackOrdersPublic(rawQuery) {
+  await initDb();
+  const q = collapseSpaces(rawQuery);
+  const exactCodeMatch = /^AIN-\d{6}-\d{4}$/i.test(q);
+  const qDigits = q.replace(/\D/g, '');
+  const phoneMatch = qDigits.length >= 9;
+
+  if (!exactCodeMatch && !phoneMatch) {
+    throw new Error('Vui lòng nhập đúng Mã đơn (vd: AIN-261209-1234) hoặc Số điện thoại đầy đủ.');
+  }
+
+  let matchedRows = [];
+  if (exactCodeMatch) {
+    matchedRows = await queryAll(
+      'SELECT * FROM orders WHERE UPPER(order_code) = ? ORDER BY id DESC LIMIT 10',
+      [q.toUpperCase()],
+    );
+  } else {
+    const allRows = await queryAll('SELECT * FROM orders ORDER BY id DESC LIMIT 400');
+    matchedRows = allRows
+      .filter((r) => String(r.phone || '').replace(/\D/g, '') === qDigits)
+      .slice(0, 10);
+  }
+
+  return matchedRows.map((r) => ({
+    orderCode: String(r.order_code || ''),
+    status: String(r.status || 'Mới'),
+    productName: String(r.product_name || ''),
+    createdAt: String(r.created_at || ''),
+    customerNameMasked: maskCustomerName(r.customer_name),
+    phoneMasked: maskPhone(r.phone),
+    customerIg: String(r.customer_ig || ''),
+    sheetSynced: Boolean(Number(r.sheet_synced || 0)),
+  }));
+}
+
 export async function updateOrderStatus(id, status) {
   await initDb();
   const cleanStatus = VALID_ORDER_STATUSES.includes(String(status || ''))

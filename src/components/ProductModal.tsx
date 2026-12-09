@@ -1,37 +1,88 @@
 import { useEffect, useState } from 'react';
-import { Instagram, Plus, Sparkles, Store, X } from 'lucide-react';
+import {
+  Check,
+  ClipboardList,
+  Heart,
+  Instagram,
+  Plus,
+  Share2,
+  Sparkles,
+  Store,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import type { Product } from '../types';
-import { formatVnd } from '../utils/instagram';
+import { copyTextSafely, formatVnd } from '../utils/instagram';
 
 interface ProductModalProps {
   product: Product | null;
+  allProducts?: Product[];
+  isWishlisted?: boolean;
   onClose: () => void;
   onSendZalo: (product: Product, quantity: number) => void;
   onAddToInquiry: (product: Product, quantity: number) => void;
+  onToggleWishlist?: (product: Product) => void;
+  onSelectProduct?: (product: Product) => void;
+  onPrefillOrderForm?: (productSummary: string) => void;
+  onToast?: (msg: string) => void;
 }
 
 export function ProductModal({
   product,
+  allProducts = [],
+  isWishlisted = false,
   onClose,
   onSendZalo,
   onAddToInquiry,
+  onToggleWishlist,
+  onSelectProduct,
+  onPrefillOrderForm,
+  onToast,
 }: ProductModalProps) {
   const [qty, setQty] = useState(1);
+  const [zoomed, setZoomed] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
     setQty(1);
+    setZoomed(false);
+    setCopiedShare(false);
   }, [product?.id]);
 
   useEffect(() => {
     if (!product) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (zoomed) setZoomed(false);
+        else onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [product, onClose]);
+  }, [product, zoomed, onClose]);
 
   if (!product) return null;
+
+  const relatedProducts = product.isCustomPick
+    ? []
+    : allProducts
+        .filter((p) => p.id !== product.id && p.category === product.category)
+        .slice(0, 3);
+
+  async function handleShareProduct() {
+    if (!product) return;
+    const shareUrl = `${window.location.origin}/?sp=${encodeURIComponent(product.id)}`;
+    const ok = await copyTextSafely(shareUrl);
+    if (ok) {
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 1800);
+    }
+    onToast?.(
+      ok
+        ? `Đã chép link "${product.name}" để bạn gửi cho bạn bè!`
+        : `Link sản phẩm: ${shareUrl}`,
+    );
+  }
 
   return (
     <div
@@ -62,29 +113,66 @@ export function ProductModal({
               </div>
             ) : (
               <>
-                <img src={product.image} alt={product.name} />
+                <img
+                  src={product.image}
+                  alt={product.name}
+                  style={{ cursor: 'zoom-in' }}
+                  onClick={() => setZoomed(true)}
+                />
+                <button
+                  type="button"
+                  className="modal-zoom-btn"
+                  onClick={() => setZoomed(true)}
+                  aria-label="Phóng to ảnh sản phẩm"
+                >
+                  <ZoomIn size={14} />
+                  <span>Phóng to</span>
+                </button>
                 <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
               </>
             )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            {product.badge && (
-              <span
-                style={{
-                  alignSelf: 'flex-start',
-                  padding: '4px 11px',
-                  borderRadius: '999px',
-                  background: 'var(--tint-blush)',
-                  color: '#9e435d',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  marginBottom: '10px',
-                }}
-              >
-                {product.badge}
-              </span>
-            )}
+            <div className="modal-utility-row">
+              {product.badge && (
+                <span
+                  style={{
+                    padding: '4px 11px',
+                    borderRadius: '999px',
+                    background: 'var(--tint-blush)',
+                    color: '#9e435d',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {product.badge}
+                </span>
+              )}
+              <div style={{ display: 'inline-flex', gap: '6px', marginLeft: 'auto' }}>
+                {onToggleWishlist && !product.isCustomPick && (
+                  <button
+                    type="button"
+                    className={`modal-util-btn ${isWishlisted ? 'active' : ''}`}
+                    onClick={() => onToggleWishlist(product)}
+                    aria-pressed={isWishlisted}
+                  >
+                    <Heart size={13} fill={isWishlisted ? 'currentColor' : 'none'} />
+                    <span>{isWishlisted ? 'Đã thích' : 'Yêu thích'}</span>
+                  </button>
+                )}
+                {!product.isCustomPick && (
+                  <button
+                    type="button"
+                    className="modal-util-btn"
+                    onClick={handleShareProduct}
+                  >
+                    {copiedShare ? <Check size={13} /> : <Share2 size={13} />}
+                    <span>{copiedShare ? 'Đã chép link' : 'Chia sẻ'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
 
             <h3
               id="modal-product-title"
@@ -166,10 +254,71 @@ export function ProductModal({
                 <Plus size={15} />
                 <span>Thêm vào danh sách hỏi</span>
               </button>
+
+              {onPrefillOrderForm && (
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ minHeight: '44px' }}
+                  onClick={() => {
+                    onClose();
+                    onPrefillOrderForm(`${qty}x ${product.name}`);
+                  }}
+                >
+                  <ClipboardList size={15} />
+                  <span>Đặt qua Form nhanh</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
+
+        {relatedProducts.length > 0 && onSelectProduct && (
+          <div className="modal-related-section">
+            <div className="modal-related-title">Có thể bạn cũng thích</div>
+            <div className="modal-related-grid">
+              {relatedProducts.map((rel) => (
+                <button
+                  key={rel.id}
+                  type="button"
+                  className="modal-related-card"
+                  onClick={() => onSelectProduct(rel)}
+                >
+                  <img src={rel.image} alt={rel.name} />
+                  <div>
+                    <div className="modal-related-name">{rel.name}</div>
+                    <div className="modal-related-price">{formatVnd(rel.price)}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+
+      {zoomed && !product.isCustomPick && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-label={`Ảnh phóng to ${product.name}`}
+          onClick={() => setZoomed(false)}
+        >
+          <button
+            type="button"
+            className="lightbox-close"
+            onClick={() => setZoomed(false)}
+            aria-label="Đóng ảnh phóng to"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={product.image}
+            alt={product.name}
+            onClick={(e) => e.stopPropagation()}
+          />
+          <div className="lightbox-caption">{product.name} · ✨ Ảnh minh họa</div>
+        </div>
+      )}
     </div>
   );
 }

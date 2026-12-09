@@ -1,24 +1,46 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Instagram, Plus, Search, Store } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Heart,
+  Instagram,
+  Plus,
+  Search,
+  Store,
+} from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
 
 const PAGE_SIZE = 3;
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
+export type SortOption = 'featured' | 'price_asc' | 'price_desc' | 'name_asc';
+export type StoreFilter = 'all' | StoreId;
 
 interface CatalogSectionProps {
   categories: CategoryItem[];
   products: Product[];
+  recentProducts: Product[];
   activeCategory: string;
   budgetFilter: BudgetFilter;
+  storeFilter: StoreFilter;
+  sortBy: SortOption;
+  wishlistOnly: boolean;
+  wishlistCount: number;
   searchQuery: string;
   pickedIds: Set<string>;
+  wishlistIds: Set<string>;
   onCategoryChange: (cat: string) => void;
   onBudgetChange: (b: BudgetFilter) => void;
+  onStoreFilterChange: (s: StoreFilter) => void;
+  onSortChange: (s: SortOption) => void;
+  onWishlistOnlyToggle: () => void;
   onSearchChange: (q: string) => void;
   onInspectProduct: (product: Product) => void;
   onQuickZalo: (product: Product) => void;
   onTogglePick: (product: Product) => void;
+  onToggleWishlist: (product: Product) => void;
 }
 
 const CATEGORY_NAMES: Record<string, string> = {
@@ -142,22 +164,32 @@ function formatPriceRange(product: Product): string {
 export function CatalogSection({
   categories,
   products,
+  recentProducts,
   activeCategory,
   budgetFilter,
+  storeFilter,
+  sortBy,
+  wishlistOnly,
+  wishlistCount,
   searchQuery,
   pickedIds,
+  wishlistIds,
   onCategoryChange,
   onBudgetChange,
+  onStoreFilterChange,
+  onSortChange,
+  onWishlistOnlyToggle,
   onSearchChange,
   onInspectProduct,
   onQuickZalo,
   onTogglePick,
+  onToggleWishlist,
 }: CatalogSectionProps) {
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, budgetFilter, searchQuery, products.length]);
+  }, [activeCategory, budgetFilter, storeFilter, sortBy, wishlistOnly, searchQuery, products.length]);
 
   const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -212,17 +244,56 @@ export function CatalogSection({
             </div>
           </div>
 
-          <div className="pill-group" aria-label="Lọc theo mức giá">
-            {BUDGET_OPTIONS.map((opt) => (
+          <div className="catalog-tools-row">
+            <div className="pill-group" aria-label="Lọc theo mức giá">
+              {BUDGET_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`pill-btn subtle ${budgetFilter === opt.id ? 'active' : ''}`}
+                  onClick={() => onBudgetChange(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
               <button
-                key={opt.id}
                 type="button"
-                className={`pill-btn subtle ${budgetFilter === opt.id ? 'active' : ''}`}
-                onClick={() => onBudgetChange(opt.id)}
+                className={`pill-btn subtle wishlist-filter-pill ${wishlistOnly ? 'active' : ''}`}
+                onClick={onWishlistOnlyToggle}
+                aria-pressed={wishlistOnly}
               >
-                {opt.label}
+                <Heart size={13} fill={wishlistOnly ? 'currentColor' : 'none'} />
+                <span>Yêu thích ({wishlistCount})</span>
               </button>
-            ))}
+            </div>
+
+            <div className="catalog-selects">
+              <select
+                className="catalog-select"
+                aria-label="Lọc theo cửa hàng Hàn Quốc"
+                value={storeFilter}
+                onChange={(e) => onStoreFilterChange(e.target.value as StoreFilter)}
+              >
+                <option value="all">Tất cả cửa hàng Hàn</option>
+                {Object.entries(STORE_META).map(([sid, meta]) => (
+                  <option key={sid} value={sid}>
+                    {meta.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="catalog-select"
+                aria-label="Sắp xếp sản phẩm"
+                value={sortBy}
+                onChange={(e) => onSortChange(e.target.value as SortOption)}
+              >
+                <option value="featured">Sắp xếp: Nổi bật</option>
+                <option value="price_asc">Giá: Thấp → Cao</option>
+                <option value="price_desc">Giá: Cao → Thấp</option>
+                <option value="name_asc">Tên A → Z</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -243,24 +314,37 @@ export function CatalogSection({
           <div className="product-grid">
             {visibleProducts.map((product) => {
               const isPicked = pickedIds.has(product.id);
+              const isWishlisted = wishlistIds.has(product.id);
               const storeIds: StoreId[] = product.stores?.length
                 ? product.stores
                 : ['daiso', 'oliveyoung'];
 
               return (
                 <article key={product.id} className="product-card">
-                  <button
-                    type="button"
-                    className="product-thumb-btn"
-                    onClick={() => onInspectProduct(product)}
-                    aria-label={`Xem chi tiết ${product.name}`}
-                  >
-                    <div className="product-thumb-frame">
-                      <img src={product.image} alt={product.name} loading="lazy" />
-                      <span className="illus-caption-tag">✨ Ảnh mang tính minh họa</span>
-                    </div>
-                    {product.badge && <span className="product-badge">{product.badge}</span>}
-                  </button>
+                  <div className="product-card-media">
+                    <button
+                      type="button"
+                      className="product-thumb-btn"
+                      onClick={() => onInspectProduct(product)}
+                      aria-label={`Xem chi tiết ${product.name}`}
+                    >
+                      <div className="product-thumb-frame">
+                        <img src={product.image} alt={product.name} loading="lazy" />
+                        <span className="illus-caption-tag">✨ Ảnh mang tính minh họa</span>
+                      </div>
+                      {product.badge && <span className="product-badge">{product.badge}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className={`wishlist-heart-btn ${isWishlisted ? 'active' : ''}`}
+                      onClick={() => onToggleWishlist(product)}
+                      aria-label={isWishlisted ? `Bỏ yêu thích ${product.name}` : `Lưu yêu thích ${product.name}`}
+                      aria-pressed={isWishlisted}
+                      title={isWishlisted ? 'Bỏ yêu thích' : 'Lưu vào Yêu thích'}
+                    >
+                      <Heart size={15} fill={isWishlisted ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
 
                   <div className="product-body">
                     <span className={`product-cat-label ${product.category}`}>
@@ -380,6 +464,31 @@ export function CatalogSection({
                 <ChevronRight size={14} />
               </button>
             </nav>
+          </div>
+        )}
+
+        {recentProducts.length > 0 && (
+          <div className="recent-viewed-strip" aria-label="Sản phẩm bạn vừa xem">
+            <div className="recent-viewed-head">
+              <Clock size={14} />
+              <span>Sản phẩm bạn vừa xem</span>
+            </div>
+            <div className="recent-viewed-list">
+              {recentProducts.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="recent-viewed-chip"
+                  onClick={() => onInspectProduct(item)}
+                >
+                  <img src={item.image} alt={item.name} />
+                  <div>
+                    <div className="recent-viewed-name">{item.name}</div>
+                    <div className="recent-viewed-price">{formatPriceRange(item)}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
