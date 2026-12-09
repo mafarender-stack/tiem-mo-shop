@@ -2,7 +2,7 @@
   "shop": {
     "name": "AIN",
     "handle": "@rookie_club26",
-    "tagline": "From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu & trưng bày đồ lưu niệm, hoa quả, trang sức chính hãng 100%",
+    "tagline": "From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo & phụ kiện chính hãng 100%",
     "zaloPhone": "0900000000",
     "zaloDisplay": "0900 000 000",
     "hours": "Ngày thường 9h–2h · Cuối tuần 9h–3h",
@@ -13,12 +13,134 @@
   },
   "categories": [
     { "id": "all", "label": "Tất cả" },
+    { "id": "snack", "label": "Đồ ăn vặt" },
+    { "id": "cosmetic", "label": "Mỹ phẩm" },
+    { "id": "decor", "label": "Đồ trang trí" },
     { "id": "souvenir", "label": "Đồ lưu niệm" },
-    { "id": "fruit", "label": "Hoa quả tươi" },
-    { "id": "jewelry", "label": "Trang sức" },
-    { "id": "combo", "label": "Hộp quà" }
+    { "id": "fashion", "label": "Quần áo" },
+    { "id": "other", "label": "Khác" }
   ],
   "products": [
+    {
+      "id": "set-hanh-nhan-bo-mat-ong",
+      "name": "Set Ăn Vặt Hạnh Nhân Bơ Mật Ong Hàn",
+      "category": "snack",
+      "price": 135000,
+      "priceMin": 115000,
+      "priceMax": 165000,
+      "stores": ["lottemart", "oliveyoung"],
+      "unit": "set 2 gói",
+      "badge": "Best-seller Hàn",
+      "shortDesc": "Hạnh nhân bơ mật ong giòn bùi kèm bánh quy bơ nội địa Hàn.",
+      "description": "Set đồ ăn vặt quốc dân được ưa chuộng nhất tại các siêu thị Hàn Quốc: hạnh nhân rang phủ bơ mật ong thơm béo kết hợp hộp bánh quy bơ giòn tan. Rất hợp ăn vặt văn phòng hoặc phối kèm hộp quà tặng bạn bè.",
+      "details": [
+        "Set gồm 1 gói hạnh nhân bơ mật ong + 1 hộp bánh quy bơ mini",
+        "Hàng nội địa Hàn date mới nhất, pick kèm bill Lotte Mart / Olive Young",
+        "Đóng gói chống ẩm cẩn thận khi vận chuyển về Việt Nam"
+      ],
+      "tags": ["đồ ăn vặt", "hạnh nhân", "bơ mật ong", "bánh quy", "ngọt", "dưới 200k", "bạn thân", "gia đình", "tự thưởng"],
+      "image": "/images/prod-hbaf-snacks.jpg"
+    },
+    {
+      "id": "combo-keo-deo-dao-tra-sua",
+      "name": "Combo Kẹo Dẻo Đào & Trà Sữa Hàn Quốc",
+      "category": "snack",
+      "price": 115000,
+      "priceMin": 95000,
+      "priceMax": 145000,
+      "stores": ["emart", "daiso"],
+      "unit": "combo",
+      "badge": "Ngọt ngào",
+      "shortDesc": "Kẹo dẻo đào thơm mọng cùng gói trà sữa hòa tan vị nhẹ.",
+      "description": "Combo ăn vặt siêu xinh gồm kẹo dẻo vị đào mọng nước mềm dai và các gói trà sữa hòa tan hương vị dịu nhẹ chuẩn Hàn. Dễ phối cùng mỹ phẩm hoặc đồ lưu niệm cho hộp quà dưới 200k.",
+      "details": [
+        "Gồm 2 túi kẹo dẻo trái cây + 4 gói trà sữa tiện lợi",
+        "Hương đào thơm dịu, ít ngọt gắt",
+        "Thích hợp tặng bạn thân, đồng nghiệp hoặc tự thưởng cuối tuần"
+      ],
+      "tags": ["đồ ăn vặt", "kẹo dẻo", "đào", "trà sữa", "ngọt", "dưới 200k", "bạn thân", "dễ thương"],
+      "image": "/images/prod-peach-jelly.jpg"
+    },
+    {
+      "id": "son-tint-bong-han-quoc",
+      "name": "Son Tint Bóng & Dưỡng Môi Hàn Quốc",
+      "category": "cosmetic",
+      "price": 195000,
+      "priceMin": 175000,
+      "priceMax": 245000,
+      "stores": ["oliveyoung", "daiso"],
+      "unit": "thỏi",
+      "badge": "Hot Olive Young",
+      "shortDesc": "Chất tint mọng nhẹ môi, màu hồng đào MLBB dễ dùng hằng ngày.",
+      "description": "Dòng son tint bóng nhẹ tông hồng đào – cánh hồng khô hợp mọi tông da châu Á, giúp môi căng mọng tự nhiên mà không bết dính. AIN nhận pick đủ bảng màu chuẩn store Olive Young có bill đầy đủ.",
+      "details": [
+        "Chất tint bóng ẩm mịn, giữ màu nhẹ nhàng 4–6 tiếng",
+        "Cam kết chính hãng 100%, gửi ảnh bill Olive Young khi nhận hàng",
+        "Hỗ trợ tư vấn chọn tone theo màu da qua Zalo"
+      ],
+      "tags": ["mỹ phẩm", "son", "son tint", "dưỡng môi", "hồng đào", "bạn gái", "người yêu", "dưới 200k", "olive young"],
+      "image": "/images/prod-korean-liptint.jpg"
+    },
+    {
+      "id": "set-mat-na-kem-tay-dao",
+      "name": "Set Mặt Nạ & Kem Tay Hương Đào",
+      "category": "cosmetic",
+      "price": 165000,
+      "priceMin": 140000,
+      "priceMax": 195000,
+      "stores": ["oliveyoung", "artbox"],
+      "unit": "set",
+      "badge": "Chăm da dịu",
+      "shortDesc": "3 miếng mặt nạ cấp ẩm dịu nhẹ kèm tuýp kem tay hương đào.",
+      "description": "Combo skincare nhỏ xinh gồm 3 mặt nạ giấy cấp ẩm lành tính cho mọi loại da (kể cả da nhạy cảm) và 1 tuýp kem dưỡng tay hương đào thơm nhẹ bỏ túi siêu tiện.",
+      "details": [
+        "Thành phần dịu nhẹ lành tính, cấp ẩm tức thì",
+        "Thiết kế bao bì pastel xinh xắn, sẵn sàng làm quà tặng",
+        "Đủ bill mua tại Hàn Quốc"
+      ],
+      "tags": ["mỹ phẩm", "skincare", "mặt nạ", "kem tay", "đào", "dưỡng ẩm", "da nhạy cảm", "dưới 200k", "bạn thân"],
+      "image": "/images/prod-skincare-mask.jpg"
+    },
+    {
+      "id": "qua-cau-hoa-anh-dao",
+      "name": "Quả Cầu Tuyết Mèo Anh Đào",
+      "category": "decor",
+      "price": 235000,
+      "priceMin": 210000,
+      "priceMax": 265000,
+      "stores": ["artbox", "butter"],
+      "unit": "chiếc",
+      "badge": "Decor bàn xinh",
+      "shortDesc": "Cây anh đào hồng và bé mèo trắng trang trí bàn học, góc phòng.",
+      "description": "Quả cầu thủy tinh trong veo đặt trên đế gỗ kem mịn, bên trong là cây anh đào phấn hồng và bé mèo trắng ngồi ngắm hoa. Trang trí bàn học hay kệ sách đều mang lại cảm giác rất thư giãn.",
+      "details": [
+        "Đường kính cầu 8.5cm, đế gỗ tự nhiên sơn mịn",
+        "Tuyết nhũ ánh ngọc trai rơi chậm nhẹ nhàng",
+        "Đóng hộp chống sốc và bọc giấy gói pastel"
+      ],
+      "tags": ["đồ trang trí", "decor", "bàn học", "quả cầu tuyết", "mèo", "anh đào", "bạn gái", "mộng mơ"],
+      "image": "/images/prod-snowglobe.jpg"
+    },
+    {
+      "id": "nen-thom-dao-sua",
+      "name": "Nến Thơm Gốm Đào Sữa",
+      "category": "decor",
+      "price": 185000,
+      "priceMin": 165000,
+      "priceMax": 220000,
+      "stores": ["oliveyoung", "butter"],
+      "unit": "hũ 160g",
+      "badge": "Thư giãn",
+      "shortDesc": "Sáp đậu nành hương đào chín dịu, decor phòng ngủ cực ấm.",
+      "description": "Hũ gốm màu đào nhám dịu mắt đựng sáp đậu nành thiên nhiên, điểm xuyết hoa khô trắng và nắp gỗ ấm áp. Đặt ở đầu giường hay bàn làm việc đều vừa thơm dịu vừa trang trí cực xinh.",
+      "details": [
+        "100% sáp đậu nành & bấc cotton không khói đen",
+        "Thời gian đốt 32–36 giờ, an toàn cho phòng ngủ",
+        "Hương đầu đào chín, hương cuối vani sữa ấm"
+      ],
+      "tags": ["đồ trang trí", "decor", "nến thơm", "phòng ngủ", "bàn học", "đào", "thư giãn", "tối giản", "dưới 200k"],
+      "image": "/images/prod-candle.jpg"
+    },
     {
       "id": "ly-su-tho-kem",
       "name": "Ly Sứ Tai Thỏ Vẽ Tay",
@@ -29,55 +151,15 @@
       "stores": ["daiso", "artbox"],
       "unit": "chiếc",
       "badge": "Bán chạy",
-      "shortDesc": "Gốm men kem vẽ tay kèm nắp tai thỏ xinh xắn.",
-      "description": "Chiếc ly gốm men kem mịn ấm tay, nắp sứ có đôi tai thỏ nhỏ và chấm má hồng vẽ thủ công. Hợp làm quà bàn làm việc hoặc uống trà sữa, cacao mỗi sáng.",
+      "shortDesc": "Gốm men kem vẽ tay kèm nắp tai thỏ làm quà lưu niệm xinh xắn.",
+      "description": "Chiếc ly gốm men kem mịn ấm tay, nắp sứ có đôi tai thỏ nhỏ và chấm má hồng vẽ thủ công. Hợp làm quà lưu niệm bàn làm việc hoặc uống trà sữa, cacao mỗi sáng.",
       "details": [
         "Dung tích 350ml, gốm nung an toàn cho đồ nóng lạnh",
         "Kèm nắp giữ nhiệt tai thỏ và hộp giấy kraft thắt nơ",
         "Hỗ trợ viết thiệp tay miễn phí khi đặt qua Zalo"
       ],
-      "tags": ["lưu niệm", "ly sứ", "cốc", "thỏ", "bàn làm việc", "sinh nhật", "bạn thân", "dễ thương", "dưới 200k"],
+      "tags": ["đồ lưu niệm", "ly sứ", "cốc", "thỏ", "bàn làm việc", "sinh nhật", "bạn thân", "dễ thương", "dưới 200k"],
       "image": "/images/prod-ceramic-mug.jpg"
-    },
-    {
-      "id": "qua-cau-hoa-anh-dao",
-      "name": "Quả Cầu Tuyết Mèo Anh Đào",
-      "category": "souvenir",
-      "price": 235000,
-      "priceMin": 210000,
-      "priceMax": 265000,
-      "stores": ["artbox", "butter"],
-      "unit": "chiếc",
-      "badge": "Mộng mơ",
-      "shortDesc": "Cây anh đào hồng và bé mèo trắng trong vòm thủy tinh.",
-      "description": "Quả cầu thủy tinh trong veo đặt trên đế gỗ kem mịn, bên trong là cây anh đào phấn hồng và bé mèo trắng ngồi ngắm hoa. Lắc nhẹ là tuyết nhũ rơi lấp lánh rất thư giãn.",
-      "details": [
-        "Đường kính cầu 8.5cm, đế gỗ tự nhiên sơn mịn",
-        "Tuyết nhũ ánh ngọc trai rơi chậm nhẹ nhàng",
-        "Đóng hộp chống sốc và bọc giấy gói pastel"
-      ],
-      "tags": ["lưu niệm", "quả cầu tuyết", "mèo", "anh đào", "trang trí", "bạn gái", "sinh nhật", "mộng mơ"],
-      "image": "/images/prod-snowglobe.jpg"
-    },
-    {
-      "id": "nen-thom-dao-sua",
-      "name": "Nến Thơm Gốm Đào Sữa",
-      "category": "souvenir",
-      "price": 185000,
-      "priceMin": 165000,
-      "priceMax": 220000,
-      "stores": ["oliveyoung", "butter"],
-      "unit": "hũ 160g",
-      "badge": "Thư giãn",
-      "shortDesc": "Sáp đậu nành hương đào chín dịu và hoa nhài trắng.",
-      "description": "Hũ gốm màu đào nhám dịu mắt đựng sáp đậu nành thiên nhiên, điểm xuyết hoa khô trắng và nắp gỗ ấm áp. Hương đào sữa ngọt nhẹ giúp căn phòng dễ chịu cả buổi tối.",
-      "details": [
-        "100% sáp đậu nành & bấc cotton không khói đen",
-        "Thời gian đốt 32–36 giờ, an toàn cho phòng ngủ",
-        "Hương đầu đào chín, hương cuối vani sữa ấm"
-      ],
-      "tags": ["lưu niệm", "nến thơm", "đào", "thư giãn", "phòng ngủ", "bạn gái", "bạn thân", "dưới 200k"],
-      "image": "/images/prod-candle.jpg"
     },
     {
       "id": "moc-khoa-gau-moc-len",
@@ -88,101 +170,61 @@
       "priceMax": 120000,
       "stores": ["daiso", "artbox"],
       "unit": "bé",
-      "badge": "Thủ công",
-      "shortDesc": "Len milk cotton mềm mịn quàng khăn hồng phấn.",
+      "badge": "Nhỏ xinh",
+      "shortDesc": "Len milk cotton mềm mịn quàng khăn hồng phấn treo túi, chìa khóa.",
       "description": "Bé gấu kem được móc tay tỉ mỉ từ sợi milk cotton êm ái, quàng chiếc khăn len hồng nhỏ và gắn móc đồng thanh lịch. Treo túi tote, balo hay chìa khóa đều rất cưng.",
       "details": [
         "Cao khoảng 10cm, nhồi bông gòn bi đàn hồi",
         "Móc khóa hợp kim màu vàng nhạt không gỉ",
         "Có thể chọn màu khăn len khi nhắn Zalo"
       ],
-      "tags": ["lưu niệm", "móc khóa", "gấu", "len", "thủ công", "nhỏ xinh", "bạn thân", "dưới 200k"],
+      "tags": ["đồ lưu niệm", "móc khóa", "gấu", "len", "nhỏ xinh", "bạn thân", "dưới 200k", "dễ thương"],
       "image": "/images/prod-plush-keychain.jpg"
     },
     {
-      "id": "hop-dau-tay-da-lat",
-      "name": "Hộp Dâu Tây Đà Lạt Giống Nhật",
-      "category": "fruit",
-      "price": 245000,
-      "priceMin": 220000,
-      "priceMax": 275000,
-      "stores": ["lottemart", "emart"],
-      "unit": "hộp 500g",
-      "badge": "Mùa này ngọt",
-      "shortDesc": "Trái chín mọng, thơm dịu, đóng hộp thắt nơ lụa hồng.",
-      "description": "Tuyển chọn từng trái dâu tây Đà Lạt giống Nhật chín đỏ đều, mọng nước và ít chua. Hộp quà kem thắt dây ruy băng lụa hồng sẵn sàng mang đi tặng hoặc thưởng thức ngay.",
+      "id": "ao-cardigan-len-pastel",
+      "name": "Áo Cardigan Len Mỏng Pastel Hàn Quốc",
+      "category": "fashion",
+      "price": 390000,
+      "priceMin": 350000,
+      "priceMax": 470000,
+      "stores": ["musinsa", "spao"],
+      "unit": "chiếc",
+      "badge": "Trendy Hàn",
+      "shortDesc": "Len dệt kim mềm nhẹ tông kem hồng, cúc ngọc trai thanh lịch.",
+      "description": "Mẫu cardigan len dệt mịn chuẩn phong cách Hàn Quốc, dáng vừa dễ phối cùng chân váy, quần jeans hay váy hai dây. AIN nhận pick đủ size S/M/L theo số đo tại store MUSINSA / SPAO.",
       "details": [
-        "Thu hoạch sáng sớm tại vườn Đà Lạt, bảo quản lạnh chuẩn",
-        "Trọng lượng 500g (size trung – lớn, đều trái)",
-        "Tặng kèm muối xí muội và thiệp chúc mừng nhỏ"
+        "Chất len mềm mịn không dặm ngứa, mặc 4 mùa đều hợp",
+        "Hỗ trợ tư vấn size & chọn màu (kem sữa, hồng phấn, xanh bơ) qua Zalo",
+        "Hàng về 7–14 ngày kể từ Thứ 2 tiếp theo, kèm bill store"
       ],
-      "tags": ["hoa quả", "trái cây", "dâu tây", "tươi", "ngọt", "quà tặng", "bạn gái", "gia đình"],
-      "image": "/images/prod-strawberry.jpg"
+      "tags": ["quần áo", "áo", "cardigan", "len", "thời trang", "hàn quốc", "bạn gái", "tối giản", "trendy"],
+      "image": "/images/prod-knit-cardigan.jpg"
     },
     {
-      "id": "hop-nho-sua-shine-muscat",
-      "name": "Hộp Nho Sữa Shine Muscat",
-      "category": "fruit",
-      "price": 320000,
-      "priceMin": 290000,
-      "priceMax": 360000,
-      "stores": ["lottemart", "emart"],
-      "unit": "hộp 700g",
-      "badge": "Giòn ngọt",
-      "shortDesc": "Chùm xanh ngọc không hạt, giòn tan thơm hương sữa.",
-      "description": "Nho sữa xanh ngọc trái tròn căng mọng, vỏ mỏng giòn ngọt thanh kèm hậu hương sữa đặc trưng và hoàn toàn không hạt. Đặt gọn trong hộp kem – xanh xô thơm sang nhã.",
+      "id": "set-khan-len-mu-noi-pastel",
+      "name": "Set Khăn Choàng Len & Mũ Nồi Pastel",
+      "category": "fashion",
+      "price": 225000,
+      "priceMin": 190000,
+      "priceMax": 265000,
+      "stores": ["spao", "musinsa"],
+      "unit": "set",
+      "badge": "Ấm áp Noel",
+      "shortDesc": "Khăn len hồng yến mạch mềm mại phối mũ nồi kem ấm áp.",
+      "description": "Set phụ kiện thời trang mùa đông chuẩn style Seoul gồm khăn choàng sợi mịn giữ ấm cổ và mũ nồi len kem dễ phối đồ. Món quà cực hợp dịp Giáng Sinh & năm mới.",
       "details": [
-        "Trọng lượng 700g/chùm tuyển chọn cuống xanh tươi",
-        "Độ ngọt cao, không hạt, hợp cho cả trẻ nhỏ & người lớn",
-        "Đóng hộp quà giữ lạnh giao nhanh trong ngày"
+        "Sợi len pha cashmere êm nhẹ, không xù lông",
+        "Freesize dễ đội, tôn dáng khuôn mặt",
+        "Gói túi giấy xinh & gửi bill store khi đặt qua Zalo"
       ],
-      "tags": ["hoa quả", "trái cây", "nho sữa", "nho xanh", "giòn ngọt", "gia đình", "biếu tặng"],
-      "image": "/images/prod-muscat.jpg"
-    },
-    {
-      "id": "hop-cherry-do-nhap-khau",
-      "name": "Hộp Cherry Đỏ Tuyển Chọn",
-      "category": "fruit",
-      "price": 295000,
-      "priceMin": 270000,
-      "priceMax": 330000,
-      "stores": ["emart", "lottemart"],
-      "unit": "hộp 500g",
-      "badge": "Tươi giòn",
-      "shortDesc": "Cherry đỏ thẫm size 9.5+, cuống xanh mọng nước.",
-      "description": "Những trái cherry đỏ đậm bóng bẩy, thịt giòn ngọt đậm vị được chọn lọc kỹ lưỡng theo từng hộp 500g xinh xắn. Rất hợp làm quà thăm hỏi, sinh nhật hoặc tự thưởng cuối tuần.",
-      "details": [
-        "Size 9.5+ trái to đều, cuống xanh tươi mới",
-        "Hộp giấy pastel hồng – kem lót đệm êm",
-        "Kiểm tra trái kỹ trước khi giao hàng qua Zalo"
-      ],
-      "tags": ["hoa quả", "trái cây", "cherry", "ngọt", "gia đình", "bạn gái", "tự thưởng"],
-      "image": "/images/prod-cherry.jpg"
-    },
-    {
-      "id": "gio-hoa-qua-may-nang-som",
-      "name": "Giỏ Mây Hoa Quả Nắng Sớm",
-      "category": "fruit",
-      "price": 460000,
-      "priceMin": 420000,
-      "priceMax": 520000,
-      "stores": ["lottemart", "emart"],
-      "unit": "giỏ vừa",
-      "badge": "Quà biếu xinh",
-      "shortDesc": "Dâu tây, nho xanh, đào thơm kèm hoa cúc họa mi.",
-      "description": "Giỏ mây đan tay nhỏ nhắn kết hợp dâu tây đỏ, nho xanh giòn, đào má hồng cùng vài nhánh cúc họa mi trắng và thiệp treo ruy băng. Món quà vừa đẹp mắt vừa tốt cho sức khỏe.",
-      "details": [
-        "Tổng trọng lượng trái cây khoảng 1.3kg – 1.5kg",
-        "Kèm hoa tươi trang trí, ruy băng và thiệp viết tay",
-        "Có thể đổi loại quả theo mùa khi nhắn Zalo"
-      ],
-      "tags": ["hoa quả", "trái cây", "giỏ quà", "gia đình", "thăm hỏi", "sức khỏe", "trên 400k"],
-      "image": "/images/prod-fruit-basket.jpg"
+      "tags": ["quần áo", "khăn choàng", "mũ nồi", "thời trang", "giáng sinh", "mùa đông", "bạn gái", "bạn thân"],
+      "image": "/images/prod-pastel-scarf.jpg"
     },
     {
       "id": "day-chuyen-co-bon-la",
       "name": "Dây Chuyền Bạc Cỏ Bốn Lá",
-      "category": "jewelry",
+      "category": "other",
       "price": 345000,
       "priceMin": 320000,
       "priceMax": 390000,
@@ -196,13 +238,13 @@
         "Chiều dài 40cm + 5cm dây nối tùy chỉnh",
         "Kèm hộp nhung kem, khăn lau bạc và túi giấy"
       ],
-      "tags": ["trang sức", "dây chuyền", "bạc", "cỏ bốn lá", "may mắn", "bạn gái", "người yêu", "tối giản"],
+      "tags": ["khác", "trang sức", "dây chuyền", "bạc", "cỏ bốn lá", "may mắn", "bạn gái", "người yêu", "tối giản"],
       "image": "/images/prod-clover-necklace.jpg"
     },
     {
       "id": "vong-tay-ngoc-trai-hoa-nho",
       "name": "Vòng Tay Ngọc Trai Hoa Nhỏ",
-      "category": "jewelry",
+      "category": "other",
       "price": 265000,
       "priceMin": 240000,
       "priceMax": 295000,
@@ -216,13 +258,13 @@
         "Khóa chỉnh size linh hoạt từ 14.5cm – 18.5cm",
         "Tặng kèm hộp quà lót vải và thiệp nhỏ"
       ],
-      "tags": ["trang sức", "vòng tay", "lắc tay", "ngọc trai", "hoa", "bạn gái", "nữ tính", "thanh lịch"],
+      "tags": ["khác", "trang sức", "vòng tay", "lắc tay", "ngọc trai", "hoa", "bạn gái", "nữ tính", "thanh lịch"],
       "image": "/images/prod-pearl-bracelet.jpg"
     },
     {
       "id": "khuyen-tai-cuc-hoa-mi",
       "name": "Khuyên Tai Cúc Họa Mi Men Sứ",
-      "category": "jewelry",
+      "category": "other",
       "price": 175000,
       "priceMin": 150000,
       "priceMax": 210000,
@@ -236,13 +278,13 @@
         "Kèm 2 cặp nút giữ silicon và bạc dự phòng",
         "Đựng trong hộp giấy nhỏ xinh sẵn sàng làm quà"
       ],
-      "tags": ["trang sức", "khuyên tai", "bông tai", "cúc họa mi", "dưới 200k", "bạn thân", "tối giản"],
+      "tags": ["khác", "trang sức", "khuyên tai", "bông tai", "cúc họa mi", "dưới 200k", "bạn thân", "tối giản"],
       "image": "/images/prod-daisy-earrings.jpg"
     },
     {
       "id": "hop-qua-mo-ngot-ngao",
       "name": "Hộp Quà AIN Ngọt Ngào",
-      "category": "combo",
+      "category": "other",
       "price": 360000,
       "priceMin": 330000,
       "priceMax": 410000,
@@ -256,7 +298,7 @@
         "Tặng kèm thiệp viết tay theo nội dung bạn gửi Zalo",
         "Phù hợp tặng sinh nhật, kỷ niệm hoặc cảm ơn"
       ],
-      "tags": ["hộp quà", "combo", "quà tặng", "sinh nhật", "bạn gái", "bạn thân", "nến thơm", "gấu"],
+      "tags": ["khác", "hộp quà", "combo", "quà tặng", "sinh nhật", "bạn gái", "bạn thân", "nến thơm", "gấu"],
       "image": "/images/prod-gift-box.jpg"
     }
   ]

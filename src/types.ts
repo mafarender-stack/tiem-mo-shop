@@ -22,7 +22,9 @@ export type StoreId =
   | 'emart'
   | 'clue'
   | 'ost'
-  | 'butter';
+  | 'butter'
+  | 'musinsa'
+  | 'spao';
 
 export interface CategoryItem {
   id: string;

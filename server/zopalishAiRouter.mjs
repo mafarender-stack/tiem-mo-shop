@@ -292,10 +292,12 @@ export function localShopRagReply(userMessage, products = []) {
   }
 
   const keywordGroups = [
-    { cat: 'fruit', words: ['hoa quả', 'trái cây', 'dâu', 'nho', 'cherry', 'giỏ quả', 'tươi', 'ngọt', 'sức khỏe'] },
-    { cat: 'jewelry', words: ['trang sức', 'dây chuyền', 'vòng tay', 'lắc tay', 'khuyên tai', 'bông tai', 'ngọc trai', 'bạc', 'cỏ bốn lá'] },
-    { cat: 'souvenir', words: ['lưu niệm', 'ly', 'cốc', 'sứ', 'quả cầu', 'tuyết', 'nến', 'móc khóa', 'gấu', 'thỏ', 'bàn làm việc'] },
-    { cat: 'combo', words: ['hộp quà', 'combo', 'set quà', 'gói sẵn', 'sinh nhật', 'kỷ niệm', 'bạn gái', 'người yêu', 'bạn thân'] },
+    { cat: 'snack', words: ['ăn vặt', 'bánh', 'kẹo', 'hạnh nhân', 'trà sữa', 'snack', 'ngọt', 'đồ ăn'] },
+    { cat: 'cosmetic', words: ['mỹ phẩm', 'son', 'tint', 'dưỡng môi', 'mặt nạ', 'skincare', 'kem tay', 'olive young'] },
+    { cat: 'decor', words: ['trang trí', 'decor', 'bàn học', 'phòng ngủ', 'quả cầu', 'tuyết', 'nến thơm'] },
+    { cat: 'souvenir', words: ['lưu niệm', 'ly', 'cốc', 'sứ', 'móc khóa', 'gấu', 'thỏ', 'bàn làm việc'] },
+    { cat: 'fashion', words: ['quần áo', 'áo', 'cardigan', 'len', 'khăn', 'mũ', 'thời trang', 'mặc'] },
+    { cat: 'other', words: ['khác', 'trang sức', 'dây chuyền', 'vòng tay', 'khuyên tai', 'bông tai', 'hộp quà', 'bạc'] },
   ];
 
   const matchedCategories = new Set();

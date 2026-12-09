@@ -625,16 +625,24 @@ a {
   margin-bottom: 4px;
 }
 
-.product-cat-label.fruit {
+.product-cat-label.snack {
+  color: #c27849;
+}
+
+.product-cat-label.cosmetic {
+  color: var(--accent-berry);
+}
+
+.product-cat-label.decor {
   color: var(--accent-sage);
 }
 
-.product-cat-label.jewelry {
-  color: #9e6379;
+.product-cat-label.fashion {
+  color: #54458c;
 }
 
-.product-cat-label.combo {
-  color: #c27849;
+.product-cat-label.other {
+  color: #9e6379;
 }
 
 .product-name-btn {
@@ -832,13 +840,30 @@ a {
   font-weight: 600;
 }
 
-.studio-note-input {
+.studio-note-input,
+.studio-textarea {
   width: 100%;
   padding: 10px 14px;
   border-radius: 14px;
   border: 1px solid var(--border-soft);
   background: var(--surface-cloud);
   font-size: 14px;
+}
+
+.studio-textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.studio-analysis-box {
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--tint-lavender);
+  border: 1px solid #e2dafd;
+  color: #423570;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 .studio-result {

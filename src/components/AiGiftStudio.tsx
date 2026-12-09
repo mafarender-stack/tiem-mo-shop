@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { MessageCircle, Sparkles } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
 import { tryBrowserKeylessAiRecommend } from '../utils/browserFreeAi';
-import { formatVnd } from '../utils/zalo';
 
 interface AiGiftStudioProps {
   shopName?: string;
@@ -12,17 +11,42 @@ interface AiGiftStudioProps {
 }
 
 const RECIPIENTS = ['Bạn gái / Người yêu', 'Bạn thân', 'Gia đình', 'Tự thưởng bản thân'];
-const BUDGETS = ['Dưới 200k', '200k – 400k', '400k – 700k'];
-const STYLES = ['Ngọt ngào dễ thương', 'Tươi ngon tốt cho sức khỏe', 'Tinh tế tối giản'];
+const BUDGETS = ['Dưới 200k', '200k – 400k', '400k – 700k', 'Trên 700k'];
+const STYLES = [
+  'Ngọt ngào dễ thương',
+  'Trendy chuẩn Hàn',
+  'Tối giản thanh lịch',
+  'Thiết thực dùng hằng ngày',
+];
+const GIFT_CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'snack', label: 'Đồ ăn vặt' },
+  { id: 'cosmetic', label: 'Mỹ phẩm' },
+  { id: 'decor', label: 'Đồ trang trí' },
+  { id: 'souvenir', label: 'Đồ lưu niệm' },
+  { id: 'fashion', label: 'Quần áo' },
+  { id: 'other', label: 'Khác' },
+];
+const QUICK_DESCRIPTIONS = [
+  'Thích đồ ăn vặt Hàn & son dưỡng nhẹ môi',
+  'Decor góc bàn học tông pastel xinh xắn',
+  'Áo hoặc khăn choàng ấm áp dịp Noel',
+];
 
 interface RecommendResult {
   products: Product[];
   totalPrice: number;
+  totalMin?: number;
+  totalMax?: number;
+  analysis?: string;
   reply: string;
   giftNote: string;
   zaloDraft: string;
   provider_name: string;
   model: string;
+}
+
+function formatPriceShort(amount: number): string {
+  return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
 }
 
 export function AiGiftStudio({
@@ -34,10 +58,17 @@ export function AiGiftStudio({
   const [recipient, setRecipient] = useState(RECIPIENTS[0]);
   const [budget, setBudget] = useState(BUDGETS[1]);
   const [style, setStyle] = useState(STYLES[0]);
-  const [note, setNote] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<RecommendResult | null>(null);
+
+  function toggleCategory(catId: string) {
+    setSelectedCategories((prev) =>
+      prev.includes(catId) ? prev.filter((c) => c !== catId) : [...prev, catId],
+    );
+  }
 
   async function handleRecommend() {
     setLoading(true);
@@ -46,7 +77,13 @@ export function AiGiftStudio({
       const resp = await fetch('/api/ai/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient, budget, style, note }),
+        body: JSON.stringify({
+          recipient,
+          budget,
+          style,
+          categories: selectedCategories,
+          description,
+        }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
@@ -57,21 +94,33 @@ export function AiGiftStudio({
           recipient,
           budget,
           style,
-          note,
+          categories: selectedCategories,
+          description,
           pickedProducts: data.products || [],
           totalPrice: data.totalPrice || 0,
           shopName,
         });
         if (browserRec) {
+          data.analysis = browserRec.analysis;
           data.reply = browserRec.reply;
           data.giftNote = browserRec.giftNote;
           data.model = browserRec.model;
+          const totalMin = (data.products || []).reduce(
+            (s: number, p: Product) => s + (p.priceMin || p.price),
+            0,
+          );
+          const totalMax = (data.products || []).reduce(
+            (s: number, p: Product) => s + (p.priceMax || p.price),
+            0,
+          );
           data.zaloDraft = [
-            `Chào ${shopName}, mình muốn hỏi đặt combo quà cho ${recipient}:`,
+            `Chào ${shopName} (@rookie_club26), mình muốn hỏi đặt combo quà cho ${recipient} (${budget}):`,
+            ...(description.trim() ? [`Yêu cầu riêng: ${description.trim()}`] : []),
             ...(data.products || []).map(
-              (p: Product) => `- ${p.name} (${formatVnd(p.price)})`,
+              (p: Product) =>
+                `- ${p.name} (~${formatPriceShort(p.priceMin || p.price)} – ${formatPriceShort(p.priceMax || p.price)})`,
             ),
-            `Tổng tạm tính: ${formatVnd(data.totalPrice || 0)}`,
+            `Tổng tham khảo: ~${formatPriceShort(totalMin)} – ${formatPriceShort(totalMax)}`,
             `Nhờ shop viết thiệp: "${browserRec.giftNote}"`,
           ].join('\n');
         }
@@ -89,10 +138,10 @@ export function AiGiftStudio({
       <div className="container">
         <div className="section-head">
           <div>
-            <h2 className="section-title">Nhờ AI nhà {shopName} phối quà theo gu</h2>
+            <h2 className="section-title">Nhờ AI nhà {shopName} phân tích &amp; phối quà theo gu</h2>
             <p className="section-desc">
-              Chọn người nhận và tầm ngân sách, trợ lý AI dùng bộ định tuyến model miễn phí của
-              Zopalish sẽ phối combo kèm lời chúc sẵn sàng gửi qua Zalo.
+              Chọn mặt hàng quan tâm (đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo...)
+              hoặc mô tả chi tiết để AI phân tích và chọn đúng trong ngân sách bạn đặt.
             </p>
           </div>
           {aiStatus && (
@@ -105,6 +154,22 @@ export function AiGiftStudio({
 
         <div className="ai-studio-card">
           <div className="studio-form">
+            <div>
+              <span className="studio-field-label">Mặt hàng bạn quan tâm (chọn nhiều hoặc bỏ trống)</span>
+              <div className="studio-chips">
+                {GIFT_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`studio-chip ${selectedCategories.includes(cat.id) ? 'active' : ''}`}
+                    onClick={() => toggleCategory(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div>
               <span className="studio-field-label">Bạn tặng ai nè?</span>
               <div className="studio-chips">
@@ -122,7 +187,7 @@ export function AiGiftStudio({
             </div>
 
             <div>
-              <span className="studio-field-label">Ngân sách dự kiến</span>
+              <span className="studio-field-label">Ngân sách dự kiến (tính chuẩn theo tổng món)</span>
               <div className="studio-chips">
                 {BUDGETS.map((item) => (
                   <button
@@ -155,15 +220,26 @@ export function AiGiftStudio({
 
             <div>
               <label htmlFor="gift-note-input" className="studio-field-label">
-                Ghi chú thêm (tùy chọn)
+                Mô tả cho AI phân tích (sở thích, màu sắc, loại da, size, món muốn pick...)
               </label>
-              <input
+              <div className="quick-msg-chips" style={{ marginBottom: '8px' }}>
+                {QUICK_DESCRIPTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="quick-msg-chip"
+                    onClick={() => setDescription(q)}
+                  >
+                    + {q}
+                  </button>
+                ))}
+              </div>
+              <textarea
                 id="gift-note-input"
-                type="text"
-                className="studio-note-input"
-                placeholder="Ví dụ: thích màu hồng phấn, thích đồ ngọt hoặc đeo nhẹ nhàng..."
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+                className="studio-textarea"
+                placeholder="Ví dụ: Bạn mình thích đồ ăn vặt ngọt nhẹ, hay dùng son tint hồng đào hoặc muốn tìm áo cardigan kem size M..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
 
@@ -175,7 +251,7 @@ export function AiGiftStudio({
               style={{ alignSelf: 'flex-start' }}
             >
               <Sparkles size={16} />
-              <span>{loading ? 'AI đang chọn đồ...' : `Nhờ AI ${shopName} chọn giúp`}</span>
+              <span>{loading ? 'AI đang phân tích & chọn đồ...' : `Nhờ AI ${shopName} chọn giúp`}</span>
             </button>
           </div>
 
@@ -185,12 +261,12 @@ export function AiGiftStudio({
             {!result && !error && (
               <div style={{ color: 'var(--ink-muted)', fontSize: '14px', lineHeight: 1.65 }}>
                 <p style={{ margin: '0 0 10px', fontWeight: 600, color: 'var(--ink-cocoa)' }}>
-                  Góc phối quà sẵn sàng phục vụ
+                  Góc AI phân tích &amp; phối quà sẵn sàng
                 </p>
                 <p style={{ margin: 0 }}>
-                  Bạn bấm nút <strong>“Nhờ AI {shopName} chọn giúp”</strong> bên cạnh, trợ lý AI sẽ
-                  lọc đúng món trong kệ hàng kèm mệnh giá chính xác và viết sẵn một câu chúc xinh để
-                  bạn chuyển thẳng sang Zalo hỏi tiệm.
+                  Bạn chọn nhóm mặt hàng (*Đồ ăn vặt, Mỹ phẩm, Đồ trang trí, Đồ lưu niệm, Quần áo,
+                  Khác*), đặt ngân sách và viết mô tả gu người nhận — AI sẽ phân tích đúng nhu cầu
+                  và không chọn vượt ngân sách bạn đặt.
                 </p>
               </div>
             )}
@@ -212,6 +288,12 @@ export function AiGiftStudio({
                   <span className="model-pill">{result.model}</span>
                 </div>
 
+                {result.analysis && (
+                  <div className="studio-analysis-box">
+                    <strong>Phân tích nhu cầu từ AI:</strong> {result.analysis}
+                  </div>
+                )}
+
                 <p style={{ margin: 0, fontSize: '14px', color: 'var(--ink-muted)' }}>
                   {result.reply}
                 </p>
@@ -228,7 +310,8 @@ export function AiGiftStudio({
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</div>
                         <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-                          {formatVnd(p.price)} / {p.unit}
+                          ~{formatPriceShort(p.priceMin || p.price)} –{' '}
+                          {formatPriceShort(p.priceMax || p.price)} / {p.unit}
                         </div>
                       </div>
                     </div>
@@ -248,9 +331,12 @@ export function AiGiftStudio({
                     flexWrap: 'wrap',
                   }}
                 >
-                  <span style={{ fontWeight: 700, fontSize: '16px' }}>
-                    Tổng tạm tính: {formatVnd(result.totalPrice)}
-                  </span>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '15.5px' }}>
+                      Tổng tạm tính: {formatPriceShort(result.totalPrice)}
+                    </div>
+                    <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                  </div>
                   <button
                     type="button"
                     className="btn-zalo-card"

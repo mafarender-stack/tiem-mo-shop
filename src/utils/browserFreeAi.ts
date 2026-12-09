@@ -132,26 +132,40 @@ export async function tryBrowserKeylessAiRecommend(params: {
   recipient: string;
   budget: string;
   style: string;
-  note: string;
+  categories?: string[];
+  description?: string;
+  note?: string;
   pickedProducts: Product[];
   totalPrice: number;
   shopName: string;
-}): Promise<{ reply: string; giftNote: string; model: string } | null> {
-  const { recipient, budget, style, note, pickedProducts, totalPrice, shopName } = params;
+}): Promise<{ analysis: string; reply: string; giftNote: string; model: string } | null> {
+  const {
+    recipient,
+    budget,
+    style,
+    categories = [],
+    description = '',
+    note = '',
+    pickedProducts,
+    totalPrice,
+    shopName,
+  } = params;
   if (!pickedProducts.length) return null;
 
+  const userDesc = sanitizeUserText(description || note || '');
   const pickedText = pickedProducts
-    .map((p) => `${p.name} (${formatVnd(p.price)})`)
+    .map((p) => `${p.name} (~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)})`)
     .join(' + ');
 
   const systemPrompt = [
-    `Bạn là trợ lý AI của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
-    'Hãy viết 1 lời tư vấn combo (2 câu tiếng Việt dễ thương) và 1 câu chúc ghi thiệp ngắn gọn theo đúng 2 dòng:',
-    'GOI_Y: <2 câu tư vấn>',
+    `Bạn là chuyên viên AI của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
+    'Hãy phân tích ngắn gọn nhu cầu từ mô tả của khách và giải thích combo đã chọn bằng tiếng Việt dễ thương theo đúng 3 dòng:',
+    'PHAN_TICH: <1-2 câu phân tích gu & ngân sách khách mô tả>',
+    'GOI_Y: <2 câu giải thích vì sao các món hợp lý>',
     'LOI_CHUC: <1 câu chúc viết thiệp>',
   ].join('\n');
 
-  const userPrompt = `Người nhận: ${sanitizeUserText(recipient)} | Ngân sách: ${budget} | Phong cách: ${style} | Ghi chú: ${sanitizeUserText(note) || 'Không có'}\nCombo: ${pickedText} (Tổng ${formatVnd(totalPrice)})`;
+  const userPrompt = `Người nhận: ${sanitizeUserText(recipient)} | Ngân sách: ${budget} | Nhóm hàng: ${categories.join(', ') || 'Đa dạng'} | Phong cách: ${style} | Mô tả khách: ${userDesc || 'Không có'}\nCombo: ${pickedText} (Tổng tạm tính ${formatVnd(totalPrice)})`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12_000);
@@ -173,11 +187,17 @@ export async function tryBrowserKeylessAiRecommend(params: {
     const text = String(data?.choices?.[0]?.message?.content || '').trim();
     if (text.length < 15) return null;
 
+    const phanTichMatch = text.match(/PHAN_TICH:\s*([\s\S]*?)(?=GOI_Y:|LOI_CHUC:|$)/i);
     const goiYMatch = text.match(/GOI_Y:\s*([\s\S]*?)(?=LOI_CHUC:|$)/i);
     const loiChucMatch = text.match(/LOI_CHUC:\s*([\s\S]*)/i);
     if (!goiYMatch?.[1]?.trim()) return null;
 
     return {
+      analysis:
+        phanTichMatch?.[1]?.trim() ||
+        (userDesc
+          ? `Phân tích từ mô tả "${userDesc}": ưu tiên món đúng gu trong ngân sách ${budget}.`
+          : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`),
       reply: goiYMatch[1].trim(),
       giftNote:
         loiChucMatch?.[1]?.trim() ||

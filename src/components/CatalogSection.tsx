@@ -19,10 +19,12 @@ interface CatalogSectionProps {
 }
 
 const CATEGORY_NAMES: Record<string, string> = {
+  snack: 'Đồ ăn vặt',
+  cosmetic: 'Mỹ phẩm',
+  decor: 'Đồ trang trí',
   souvenir: 'Đồ lưu niệm',
-  fruit: 'Hoa quả tươi',
-  jewelry: 'Trang sức',
-  combo: 'Hộp quà',
+  fashion: 'Quần áo',
+  other: 'Khác',
 };
 
 const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
@@ -106,6 +108,22 @@ const STORE_META: Record<StoreId, StoreMeta> = {
     border: '#FDE047',
     dot: '#EAB308',
   },
+  musinsa: {
+    name: 'MUSINSA',
+    shortMark: 'M',
+    bg: '#F3F4F6',
+    color: '#1F2937',
+    border: '#D1D5DB',
+    dot: '#111827',
+  },
+  spao: {
+    name: 'SPAO Korea',
+    shortMark: 'S',
+    bg: '#EFF6FF',
+    color: '#1E40AF',
+    border: '#BFDBFE',
+    dot: '#2563EB',
+  },
 };
 
 function formatPriceShort(amount: number): string {
@@ -167,7 +185,7 @@ export function CatalogSection({
               <input
                 type="search"
                 className="search-input"
-                placeholder="Tìm dâu tây, nến thơm, bạc..."
+                placeholder="Tìm ăn vặt, son tint, cardigan, nến thơm..."
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 aria-label="Tìm sản phẩm"
