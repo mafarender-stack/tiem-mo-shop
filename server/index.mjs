@@ -965,12 +965,15 @@ app.post('/api/ai/recommend', async (req, res) => {
 
     const systemPrompt = [
       `Bạn là trợ lý tư vấn AI của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
-      'BẮT BUỘC: Chỉ chọn 1 đến 2 sản phẩm có sẵn trong DANH SÁCH CƠ SỞ DỮ LIỆU SHOP bên dưới sao cho ĐÚNG NHU CẦU khách mô tả và TỔNG GIÁ <= ngân sách tối đa. KHÔNG chọn sai loại (ví dụ khách hỏi nho -> chọn nho; hỏi bim bim -> chọn bim bim).',
-      'Trả về đúng định dạng 4 dòng sạch sẽ tiếng Việt (tuyệt đối không sai chính tả):',
+      'BẮT BUỘC:',
+      '1. Chọn 1 đến 2 mã sản phẩm trong DANH SÁCH CƠ SỞ DỮ LIỆU bên dưới sao cho ĐÚNG NHU CẦU và TỔNG GIÁ <= ngân sách tối đa.',
+      '2. Dòng PHAN_TICH và GOI_Y PHẢI nói đúng tên các sản phẩm bạn chọn ở dòng IDS — tuyệt đối KHÔNG chọn món A ở IDS rồi lại viết giải thích món B.',
+      '3. Xưng hô tự nhiên với khách (bạn / AIN), tiếng Việt chuẩn tự nhiên, tránh lặp từ hay gạch chéo "/".',
+      'Trả về đúng định dạng 4 dòng:',
       'IDS: id1, id2',
-      'PHAN_TICH: <1-2 câu phân tích đúng nhu cầu, sở thích và ngân sách khách nêu>',
-      `GOI_Y: <2 câu giải thích ngắn gọn vì sao món chọn đúng gu & ngân sách; nhắc thêm khách có thể nhắn Instagram ${igHandle} nếu muốn pick thêm mẫu Hàn riêng>`,
-      'LOI_CHUC: <1 câu lời nhắn dễ thương>',
+      'PHAN_TICH: <1-2 câu phân tích đúng nhu cầu, dịp tặng và ngân sách khách nêu>',
+      `GOI_Y: <2 câu giải thích ngắn gọn vì sao đúng các món ở IDS rất hợp gu & ngân sách; nhắc thêm khách có thể nhắn Instagram ${igHandle} nếu muốn pick mẫu Hàn riêng>`,
+      'LOI_CHUC: <1 câu lời nhắn/thiệp dễ thương tự nhiên>',
     ].join('\n');
 
     const occasionLabel =
@@ -1023,8 +1026,8 @@ app.post('/api/ai/recommend', async (req, res) => {
     // Resolve IDS chosen by AI strictly against candidateProducts and maxBudget
     const idsMatch = aiRes.text.match(/IDS:\s*([^\n]+)/i);
     let picked = [];
+    const candidateById = new Map(candidateProducts.map((p) => [p.id, p]));
     if (idsMatch?.[1]) {
-      const candidateById = new Map(candidateProducts.map((p) => [p.id, p]));
       let sum = 0;
       for (const rawId of idsMatch[1].split(',').map((s) => s.trim().replace(/[\[\]]/g, ''))) {
         const found = candidateById.get(rawId);
@@ -1035,6 +1038,21 @@ app.post('/api/ai/recommend', async (req, res) => {
         }
       }
     }
+
+    // If IDS tag was missing/malformed, extract product IDs actually discussed in AI's text before falling back
+    if (picked.length === 0) {
+      const mentionedIds = extractProductIdsFromText(aiRes.text, candidateProducts);
+      let sum = 0;
+      for (const id of mentionedIds) {
+        const found = candidateById.get(id);
+        if (found && !picked.some((x) => x.id === found.id) && sum + found.price <= maxBudget) {
+          picked.push(found);
+          sum += found.price;
+          if (picked.length >= 2) break;
+        }
+      }
+    }
+
     if (picked.length === 0) {
       picked = fallbackPicked;
     }
@@ -1055,10 +1073,27 @@ app.post('/api/ai/recommend', async (req, res) => {
     if (phanTichMatch?.[1]?.trim()) analysis = phanTichMatch[1].trim();
     if (goiYMatch?.[1]?.trim()) reason = goiYMatch[1].trim();
     if (loiChucMatch?.[1]?.trim()) giftNote = loiChucMatch[1].trim();
-    if (!analysis) {
-      analysis = userDesc
-        ? `Phân tích từ mô tả "${userDesc}": ưu tiên ${catLabelsText} trong hạn mức ${budget}.`
-        : `Phù hợp tặng ${friendlyTarget} theo gu "${style}" và ngân sách ${budget}.`;
+
+    // Ensure prose doesn't describe completely different catalog items than `picked`
+    const normProse = normalizeAscii(`${analysis} ${reason}`);
+    const otherCatalogItemMentioned = candidateProducts.some(
+      (cp) => !picked.some((pk) => pk.id === cp.id) && normProse.includes(normalizeAscii(cp.name)),
+    );
+    const pickedWordMatched = picked.some((pk) => {
+      const words = normalizeAscii(pk.name).split(/\s+/).filter((w) => w.length >= 3);
+      return words.some((w) => normProse.includes(w));
+    });
+
+    if (!analysis || otherCatalogItemMentioned || !pickedWordMatched) {
+      if (occasion === 'romantic_crush') {
+        analysis = `Muốn ghi điểm tinh tế với crush trong tầm ${budget}, bí quyết chuẩn Hàn là ưu tiên những món vừa xinh vừa dễ dùng mỗi ngày để nàng nhớ tới bạn thường xuyên.`;
+        reason = `AIN phối sẵn ${picked.map((p) => p.name).join(' kết hợp ')} (tổng tham khảo ~${formatVnd(totalPrice)}) — vừa ngọt ngào, nịnh mắt mà vẫn gọn trong ngân sách. Nhắn Instagram ${igHandle} để shop gói quà & tư vấn thêm nha!`;
+      } else {
+        analysis = userDesc
+          ? `Dựa theo mong muốn "${userDesc}" dành cho ${friendlyTarget} trong hạn mức ${budget}, AIN chọn lọc combo đúng gu và thiết thực nhất.`
+          : `Với món quà dành cho ${friendlyTarget} theo gu "${style}" trong tầm ${budget}, trợ lý AIN ưu tiên sự tinh tế và dễ dùng hằng ngày.`;
+        reason = `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`;
+      }
     }
     if (!reason || reason.includes('IDS:')) {
       reason = `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`;
