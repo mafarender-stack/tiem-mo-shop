@@ -1,11 +1,13 @@
-import { Bell, Instagram } from 'lucide-react';
+import { Bell, Instagram, Lock } from 'lucide-react';
 
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   selectedCount: number;
-  adminUnreadCount?: number | null;
-  onOpenAdminNotifications?: () => void;
+  isAdminLoggedIn?: boolean;
+  adminUnreadCount?: number;
+  onOpenAdmin: () => void;
+  onOpenAdminNotifications: () => void;
   onOpenZalo: () => void;
 }
 
@@ -13,7 +15,9 @@ export function Navbar({
   shopName,
   shopHandle = '@rookie_club26',
   selectedCount,
-  adminUnreadCount = null,
+  isAdminLoggedIn = false,
+  adminUnreadCount = 0,
+  onOpenAdmin,
   onOpenAdminNotifications,
   onOpenZalo,
 }: NavbarProps) {
@@ -42,22 +46,35 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions-right">
-          {adminUnreadCount !== null && onOpenAdminNotifications && (
-            <button
-              type="button"
-              className="nav-admin-bell"
-              onClick={onOpenAdminNotifications}
-              title="Hộp thư thông báo Admin"
-              aria-label="Hộp thư thông báo Admin"
-            >
-              <Bell size={16} />
-              {adminUnreadCount > 0 && (
-                <span className="nav-bell-badge">
-                  {adminUnreadCount > 99 ? '99+' : adminUnreadCount}
-                </span>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            className={`nav-admin-bell ${isAdminLoggedIn && adminUnreadCount > 0 ? 'has-unread' : ''}`}
+            onClick={onOpenAdminNotifications}
+            title={
+              isAdminLoggedIn
+                ? 'Hộp thư & Chuông báo đơn mới Admin'
+                : 'Chuông báo đơn mới (Đăng nhập Admin để xem & bật chuông nền)'
+            }
+            aria-label="Hộp thư thông báo Admin"
+          >
+            <Bell size={16} />
+            {isAdminLoggedIn && adminUnreadCount > 0 && (
+              <span className="nav-bell-badge">
+                {adminUnreadCount > 99 ? '99+' : adminUnreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="nav-admin-btn"
+            onClick={onOpenAdmin}
+            title="Quản trị shop & Đăng mẫu"
+          >
+            <Lock size={14} />
+            <span className="nav-admin-label">Quản trị</span>
+          </button>
+
           <button type="button" className="nav-zalo-btn" onClick={onOpenZalo}>
             <Instagram size={16} />
             <span>Hỏi qua IG</span>

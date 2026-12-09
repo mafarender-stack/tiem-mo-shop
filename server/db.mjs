@@ -251,6 +251,13 @@ async function ensureSchemaAndSeed() {
       is_read INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
@@ -282,6 +289,16 @@ async function ensureSchemaAndSeed() {
   }
   try {
     await exec('ALTER TABLE shop_settings ADD COLUMN resend_api_key TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN vapid_public_key TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN vapid_private_key TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
@@ -1459,6 +1476,77 @@ export async function markNotificationsRead({ id = null, all = false } = {}) {
   }
   const unreadRow = await queryOne('SELECT COUNT(*) AS cnt FROM admin_notifications WHERE is_read = 0');
   return { unreadCount: Number(unreadRow?.cnt || 0) };
+}
+
+export async function getOrInitVapidKeys(generatorFn) {
+  await initDb();
+  const envPub = String(process.env.VAPID_PUBLIC_KEY || '').trim();
+  const envPriv = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+  if (envPub && envPriv) {
+    return { publicKey: envPub, privateKey: envPriv };
+  }
+  const row = await queryOne(
+    'SELECT vapid_public_key, vapid_private_key FROM shop_settings WHERE id = 1',
+  );
+  let publicKey = String(row?.vapid_public_key || '').trim();
+  let privateKey = String(row?.vapid_private_key || '').trim();
+  if (!publicKey || !privateKey) {
+    const generated = generatorFn();
+    publicKey = String(generated.publicKey || '').trim();
+    privateKey = String(generated.privateKey || '').trim();
+    await exec(
+      'UPDATE shop_settings SET vapid_public_key = ?, vapid_private_key = ? WHERE id = 1',
+      [publicKey, privateKey],
+    );
+  }
+  return { publicKey, privateKey };
+}
+
+export async function savePushSubscription({ endpoint, p256dh, auth, userAgent = '' }) {
+  await initDb();
+  const cleanEndpoint = String(endpoint || '').trim();
+  const cleanP256dh = String(p256dh || '').trim();
+  const cleanAuth = String(auth || '').trim();
+  if (!cleanEndpoint || !cleanP256dh || !cleanAuth) {
+    throw new Error('Subscription Web Push không hợp lệ.');
+  }
+  await exec(
+    `INSERT OR REPLACE INTO push_subscriptions (endpoint, p256dh, auth, user_agent, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      cleanEndpoint.slice(0, 600),
+      cleanP256dh.slice(0, 250),
+      cleanAuth.slice(0, 120),
+      String(userAgent || '').slice(0, 200),
+      new Date().toISOString(),
+    ],
+  );
+  const cntRow = await queryOne('SELECT COUNT(*) AS cnt FROM push_subscriptions');
+  return Number(cntRow?.cnt || 0);
+}
+
+export async function deletePushSubscription(endpoint) {
+  await initDb();
+  const cleanEndpoint = String(endpoint || '').trim();
+  if (cleanEndpoint) {
+    await exec('DELETE FROM push_subscriptions WHERE endpoint = ?', [cleanEndpoint]);
+  }
+  const cntRow = await queryOne('SELECT COUNT(*) AS cnt FROM push_subscriptions');
+  return Number(cntRow?.cnt || 0);
+}
+
+export async function listPushSubscriptions() {
+  await initDb();
+  const rows = await queryAll('SELECT * FROM push_subscriptions ORDER BY created_at DESC');
+  return rows.map((r) => ({
+    endpoint: String(r.endpoint || ''),
+    keys: {
+      p256dh: String(r.p256dh || ''),
+      auth: String(r.auth || ''),
+    },
+    userAgent: String(r.user_agent || ''),
+    createdAt: String(r.created_at || ''),
+  }));
 }
 
 export async function getDbStatus() {

@@ -1,0 +1,17 @@
+{
+  "name": "AIN · Seoul Studio Select Shop",
+  "short_name": "AIN Shop",
+  "description": "AIN (@rookie_club26) — Pick đồ Hàn Quốc chính hãng 100% & quản lý đơn hàng trực tiếp.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff8f9",
+  "theme_color": "#72101e",
+  "icons": [
+    {
+      "src": "/images/ain-logo.jpg?v=ad2",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

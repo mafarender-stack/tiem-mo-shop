@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dispatchClientEmailRelay } from '../utils/emailRelay';
 import {
+  disableAdminWebPush,
+  enableAdminWebPush,
+  getCurrentPushState,
+  playShopOrderChime,
+  type LocalPushState,
+} from '../utils/webPush';
+import {
   Activity,
   Bell,
+  BellOff,
+  BellRing,
   Check,
   Copy,
   Database,
@@ -258,10 +267,18 @@ export function OwnerSettingsModal({
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
 
-  // Web Notification Center
+  // Web Notification Center + OS Web Push
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
+  const [pushState, setPushState] = useState<LocalPushState>({
+    supported: true,
+    permission: 'default',
+    subscribed: false,
+    endpoint: '',
+  });
+  const [pushDeviceCount, setPushDeviceCount] = useState(0);
+  const [pushBusy, setPushBusy] = useState(false);
 
   // Shop settings + email + account credentials change
   const [name, setName] = useState(shop.name);
@@ -325,6 +342,19 @@ export function OwnerSettingsModal({
   const [normalizeReport, setNormalizeReport] = useState<NormalizeResultInfo | null>(null);
   const [sysNotice, setSysNotice] = useState('');
 
+  async function refreshPushStatus() {
+    const [localState, vapidRes] = await Promise.all([
+      getCurrentPushState(),
+      fetch('/api/admin/push/vapid')
+        .then((r) => r.json())
+        .catch(() => null),
+    ]);
+    setPushState(localState);
+    if (vapidRes?.ok) {
+      setPushDeviceCount(Number(vapidRes.subscribedCount || 0));
+    }
+  }
+
   async function loadProtectedAdminData() {
     setLoadingOrders(true);
     setLoadingInq(true);
@@ -353,6 +383,7 @@ export function OwnerSettingsModal({
         setUnreadCount(uCount);
         onUnreadChange?.(uCount);
       }
+      refreshPushStatus();
     } catch {
       // ignore
     } finally {
@@ -507,6 +538,54 @@ export function OwnerSettingsModal({
       }
     } catch {
       // ignore
+    }
+  }
+
+  async function handleToggleWebPush() {
+    setPushBusy(true);
+    setError('');
+    try {
+      if (pushState.subscribed) {
+        const res = await disableAdminWebPush();
+        setPushDeviceCount(res.subscribedCount);
+        await refreshPushStatus();
+        onToast('Đã tắt chuông báo nền trên thiết bị này.');
+      } else {
+        const res = await enableAdminWebPush();
+        if (!res.ok) {
+          throw new Error(res.error || 'Không bật được chuông báo nền.');
+        }
+        setPushDeviceCount(res.subscribedCount);
+        await refreshPushStatus();
+        playShopOrderChime();
+        onToast('🔔 Đã bật chuông báo đơn mới nền thành công!');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi thiết lập chuông báo nền.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function handleTestWebPush() {
+    setPushBusy(true);
+    setError('');
+    try {
+      playShopOrderChime();
+      const resp = await fetch('/api/admin/push/test', { method: 'POST' });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa gửi được chuông báo thử.');
+      }
+      if (Number(data.sent || 0) > 0) {
+        onToast(`🔔 Đã phát chuông & gửi thông báo đẩy tới ${data.sent} thiết bị!`);
+      } else {
+        onToast('Đã phát chuông trên web! Bấm "Bật chuông báo nền" để nhận cả khi đã tắt web.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi gửi thử chuông báo.');
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -1165,6 +1244,63 @@ export function OwnerSettingsModal({
 
             {tab === 'notifications' && (
               <div className="admin-orders-pane">
+                <div className="push-banner-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: '210px' }}>
+                      <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <BellRing size={15} />
+                        <span>Chuông báo đơn mới nền (kể cả khi tắt web)</span>
+                      </strong>
+                      <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '3px', lineHeight: 1.45 }}>
+                        {pushState.subscribed ? (
+                          <span style={{ color: '#13613c', fontWeight: 600 }}>
+                            ✓ Thiết bị này đang bật nhận thông báo đẩy ({pushDeviceCount} thiết bị đã đăng ký).
+                          </span>
+                        ) : pushState.permission === 'denied' ? (
+                          <span style={{ color: '#b43c5c', fontWeight: 600 }}>
+                            Trình duyệt đang chặn thông báo — mở Cài đặt trang web (biểu tượng ổ khóa) → Cho phép Thông báo.
+                          </span>
+                        ) : (
+                          <span>
+                            Chưa bật trên máy này ({pushDeviceCount} thiết bị đã kết nối). Bấm bật 1 lần để điện thoại/máy tính tự reo khi có đơn mới!
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '3px' }}>
+                        Mẹo iPhone: mở Safari → bấm Chia sẻ → <strong>Thêm vào MH chính</strong> → mở lại app AIN để bật chuông nền.
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={pushState.subscribed ? 'btn-pick-card' : 'btn-primary'}
+                        style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                        disabled={pushBusy}
+                        onClick={handleToggleWebPush}
+                      >
+                        {pushState.subscribed ? <BellOff size={13} /> : <BellRing size={13} />}
+                        <span>
+                          {pushBusy
+                            ? 'Đang xử lý...'
+                            : pushState.subscribed
+                              ? 'Tắt chuông máy này'
+                              : 'Bật chuông báo nền'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                        disabled={pushBusy}
+                        onClick={handleTestWebPush}
+                      >
+                        <Bell size={13} />
+                        <span>Test chuông báo ngay</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="admin-orders-toolbar">
                   <div style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
                     <strong>Hộp thư thông báo 3 kênh</strong> — Chưa đọc:{' '}

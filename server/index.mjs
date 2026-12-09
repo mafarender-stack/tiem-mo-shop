@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import nodemailer from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as webpush from 'web-push';
 import {
   authenticateAdmin,
   changeAdminPassword,
@@ -14,11 +15,13 @@ import {
   createProduct,
   deleteOrder,
   deleteProduct,
+  deletePushSubscription,
   exportFullBackupSnapshot,
   getAdminSession,
   getAdminShopSecrets,
   getDataHealthSummary,
   getDbStatus,
+  getOrInitVapidKeys,
   getShopBundle,
   getUploadedImage,
   initDb,
@@ -26,6 +29,7 @@ import {
   listAllProductsAdmin,
   listInquiries,
   listOrders,
+  listPushSubscriptions,
   logAiRecommendation,
   logInquiry,
   markNotificationsRead,
@@ -33,6 +37,7 @@ import {
   normalizeCustomerRecords,
   pruneOldAiLogs,
   revokeAdminSession,
+  savePushSubscription,
   saveUploadedImage,
   trackOrdersPublic,
   updateOrderStatus,
@@ -1307,6 +1312,103 @@ app.post('/api/admin/notifications/read', requireAdmin, async (req, res) => {
   }
 });
 
+let vapidInitPromise = null;
+async function ensureWebPushConfigured() {
+  if (!vapidInitPromise) {
+    vapidInitPromise = (async () => {
+      const keys = await getOrInitVapidKeys(() => webpush.generateVAPIDKeys());
+      webpush.setVapidDetails('mailto:mafarender@gmail.com', keys.publicKey, keys.privateKey);
+      return keys;
+    })().catch((err) => {
+      vapidInitPromise = null;
+      throw err;
+    });
+  }
+  return vapidInitPromise;
+}
+
+async function sendAdminWebPush({ title, body, tag = 'ain-order-alert', url = '/?admin=notifications' }) {
+  try {
+    await ensureWebPushConfigured();
+    const subs = await listPushSubscriptions();
+    if (!subs.length) return { total: 0, sent: 0, failed: 0 };
+    const payload = JSON.stringify({ title, body, tag, url });
+    const results = await Promise.allSettled(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(sub, payload, { TTL: 86_400, urgency: 'high' });
+          return true;
+        } catch (err) {
+          const code = Number(err?.statusCode || 0);
+          if (code === 404 || code === 410) {
+            await deletePushSubscription(sub.endpoint).catch(() => {});
+          }
+          throw err;
+        }
+      }),
+    );
+    const sent = results.filter((r) => r.status === 'fulfilled').length;
+    return { total: subs.length, sent, failed: subs.length - sent };
+  } catch (err) {
+    console.warn('sendAdminWebPush failed:', err instanceof Error ? err.message : err);
+    return { total: 0, sent: 0, failed: 0 };
+  }
+}
+
+app.get('/api/admin/push/vapid', requireAdmin, async (_req, res) => {
+  try {
+    const [keys, subs] = await Promise.all([ensureWebPushConfigured(), listPushSubscriptions()]);
+    res.json({ ok: true, publicKey: keys.publicKey, subscribedCount: subs.length });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không khởi tạo được khóa thông báo nền.' });
+  }
+});
+
+app.post('/api/admin/push/subscribe', requireAdmin, async (req, res) => {
+  try {
+    const sub = req.body?.subscription || req.body || {};
+    const endpoint = String(sub.endpoint || '').trim();
+    const p256dh = String(sub.keys?.p256dh || '').trim();
+    const auth = String(sub.keys?.auth || '').trim();
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({ ok: false, error: 'Thiếu dữ liệu subscription Web Push.' });
+    }
+    const subscribedCount = await savePushSubscription({
+      endpoint,
+      p256dh,
+      auth,
+      userAgent: String(req.headers['user-agent'] || ''),
+    });
+    res.json({ ok: true, subscribedCount });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không đăng ký được chuông báo nền.' });
+  }
+});
+
+app.post('/api/admin/push/unsubscribe', requireAdmin, async (req, res) => {
+  try {
+    const endpoint = String(req.body?.endpoint || '').trim();
+    const subscribedCount = await deletePushSubscription(endpoint);
+    res.json({ ok: true, subscribedCount });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tắt được đăng ký chuông báo.' });
+  }
+});
+
+app.post('/api/admin/push/test', requireAdmin, async (_req, res) => {
+  try {
+    const result = await sendAdminWebPush({
+      title: '🔔 AIN Shop · Chuông báo đang hoạt động!',
+      body: 'Khi có đơn hàng hoặc tin nhắn mới, thiết bị sẽ rung chuông & báo ngay kể cả khi đã đóng web.',
+      tag: 'ain-push-test',
+      url: '/?admin=notifications',
+    });
+    res.json({ ok: true, ...result });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không gửi được chuông báo thử.' });
+  }
+});
+
 app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
   try {
     const secrets = await getAdminShopSecrets();
@@ -1432,6 +1534,13 @@ app.post('/api/inquiries', async (req, res) => {
       customerPhone: /^\d/.test(contactText) ? contactText : '',
     }).catch(() => {});
 
+    sendAdminWebPush({
+      title: `💬 Tin nhắn mới từ ${saved.customerName || 'khách trên web'}`,
+      body: `${itemSummary}${contactText ? ` · ${contactText}` : ''}`,
+      tag: `inq-${saved.id}`,
+      url: '/?admin=notifications',
+    }).catch(() => {});
+
     let emailNotified = false;
     let clientRelay = null;
     if (req.body?.sendEmail === true) {
@@ -1478,6 +1587,13 @@ app.post('/api/orders', async (req, res) => {
       body: `${order.productName} · Địa chỉ: ${order.address}`,
       customerIg: order.customerIg,
       customerPhone: order.phone,
+    }).catch(() => {});
+
+    sendAdminWebPush({
+      title: `🔔 Đơn mới ${order.orderCode} · ${order.customerName}`,
+      body: `${order.productName} · SĐT: ${order.phone}`,
+      tag: `order-${order.orderCode}`,
+      url: '/?admin=notifications',
     }).catch(() => {});
 
     const [syncRes, mailRes] = await Promise.all([

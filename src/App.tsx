@@ -26,6 +26,7 @@ import type {
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
 import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
+import { playShopOrderChime } from './utils/webPush';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
@@ -43,35 +44,6 @@ const DEFAULT_SHOP: ShopInfo = {
   location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
   greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
-
-function playAdminNotifChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const playNote = (freq: number, start: number, dur: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime + start);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + start);
-      osc.stop(ctx.currentTime + start + dur);
-    };
-    playNote(880, 0, 0.14);
-    playNote(1174.66, 0.14, 0.22);
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 600);
-  } catch {
-    // ignore Web Audio block prior to gesture
-  }
-}
 
 export function App() {
   const [shopData, setShopData] = useState<ShopData>({
@@ -146,6 +118,16 @@ export function App() {
       })
       .catch(() => {});
 
+    try {
+      const adminParam = new URLSearchParams(window.location.search).get('admin');
+      if (adminParam === 'notifications') {
+        setAdminInitialTab('notifications');
+        setSettingsOpen(true);
+      }
+    } catch {
+      // ignore query parse error
+    }
+
     fetch('/api/admin/me')
       .then((r) => r.json())
       .then((res) => {
@@ -160,6 +142,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const baseTitle = 'AIN (@rookie_club26) — From Korea, with love · Seoul Studio Select Shop';
+    document.title =
+      isAdminLoggedIn && adminUnreadCount > 0 ? `(${adminUnreadCount}) Đơn mới · AIN` : baseTitle;
+  }, [isAdminLoggedIn, adminUnreadCount]);
+
+  useEffect(() => {
     if (!isAdminLoggedIn) return;
     let active = true;
     const poll = () => {
@@ -169,7 +157,7 @@ export function App() {
           if (!active || !res?.ok) return;
           const next = Number(res.unreadCount || 0);
           if (prevUnreadRef.current !== null && next > prevUnreadRef.current) {
-            playAdminNotifChime();
+            playShopOrderChime();
             showToast(`Có ${next} thông báo đơn hàng / tin nhắn mới!`);
           }
           prevUnreadRef.current = next;
@@ -177,7 +165,7 @@ export function App() {
         })
         .catch(() => {});
     };
-    const timer = window.setInterval(poll, 25_000);
+    const timer = window.setInterval(poll, 15_000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -381,7 +369,12 @@ export function App() {
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
-        adminUnreadCount={isAdminLoggedIn ? adminUnreadCount : null}
+        isAdminLoggedIn={isAdminLoggedIn}
+        adminUnreadCount={adminUnreadCount}
+        onOpenAdmin={() => {
+          setAdminInitialTab('products');
+          setSettingsOpen(true);
+        }}
         onOpenAdminNotifications={() => {
           setAdminInitialTab('notifications');
           setSettingsOpen(true);

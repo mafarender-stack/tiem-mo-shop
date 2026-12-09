@@ -21,7 +21,8 @@
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.8",
