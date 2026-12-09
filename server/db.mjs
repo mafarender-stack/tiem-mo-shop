@@ -339,7 +339,7 @@ async function ensureSchemaAndSeed() {
       await exec('UPDATE shop_settings SET export_token = ? WHERE id = 1', [newExportToken]);
     }
     if (secretRow.notify_email == null) {
-      const defaultEmail = String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
+      const defaultEmail = String(process.env.NOTIFY_EMAIL || 'mafarender@gmail.com').trim();
       await exec('UPDATE shop_settings SET notify_email = ? WHERE id = 1', [defaultEmail]);
     }
   }
@@ -464,7 +464,7 @@ export async function updateShopSettings(payload) {
   next.notifyEmail =
     currentRow?.notify_email != null
       ? String(currentRow.notify_email).trim()
-      : String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
+      : String(process.env.NOTIFY_EMAIL || 'mafarender@gmail.com').trim();
 
   if (typeof payload.name === 'string' && payload.name.trim()) {
     next.name = payload.name.trim().slice(0, 60);
@@ -637,7 +637,7 @@ export async function getAdminShopSecrets() {
   const notifyEmail =
     row?.notify_email != null
       ? String(row.notify_email).trim()
-      : String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
+      : String(process.env.NOTIFY_EMAIL || 'mafarender@gmail.com').trim();
   return { exportToken, sheetsWebhookUrl, notifyEmail };
 }
 

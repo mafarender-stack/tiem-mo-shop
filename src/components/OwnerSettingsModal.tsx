@@ -211,7 +211,7 @@ export function OwnerSettingsModal({
   const [adminSecrets, setAdminSecrets] = useState<AdminSecrets>({
     exportToken: '',
     sheetsWebhookUrl: '',
-    notifyEmail: 'mafender@gmail.com',
+    notifyEmail: 'mafarender@gmail.com',
   });
   const [loginUsername, setLoginUsername] = useState('admin');
   const [loginPassword, setLoginPassword] = useState('');
@@ -227,7 +227,7 @@ export function OwnerSettingsModal({
     shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
-  const [notifyEmail, setNotifyEmail] = useState('mafender@gmail.com');
+  const [notifyEmail, setNotifyEmail] = useState('mafarender@gmail.com');
   const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
@@ -319,7 +319,7 @@ export function OwnerSettingsModal({
         if (res.secrets) {
           setAdminSecrets(res.secrets);
           setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
-          setNotifyEmail(res.secrets.notifyEmail || 'mafender@gmail.com');
+          setNotifyEmail(res.secrets.notifyEmail || 'mafarender@gmail.com');
         }
         await loadProtectedAdminData();
       } else {
@@ -386,7 +386,7 @@ export function OwnerSettingsModal({
       if (data.secrets) {
         setAdminSecrets(data.secrets);
         setSheetsWebhookUrl(data.secrets.sheetsWebhookUrl || '');
-        setNotifyEmail(data.secrets.notifyEmail || 'mafender@gmail.com');
+        setNotifyEmail(data.secrets.notifyEmail || 'mafarender@gmail.com');
       }
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
@@ -1677,7 +1677,7 @@ export function OwnerSettingsModal({
                         style={{ flex: 1, minWidth: '200px' }}
                         value={notifyEmail}
                         onChange={(e) => setNotifyEmail(e.target.value)}
-                        placeholder="mafender@gmail.com"
+                        placeholder="mafarender@gmail.com"
                       />
                       <button
                         type="button"
