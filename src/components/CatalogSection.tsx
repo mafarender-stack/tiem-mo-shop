@@ -257,6 +257,7 @@ export function CatalogSection({
                   >
                     <div className="product-thumb-frame">
                       <img src={product.image} alt={product.name} loading="lazy" />
+                      <span className="illus-caption-tag">✨ Ảnh mang tính minh họa</span>
                     </div>
                     {product.badge && <span className="product-badge">{product.badge}</span>}
                   </button>

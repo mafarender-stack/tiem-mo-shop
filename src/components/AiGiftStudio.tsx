@@ -300,6 +300,12 @@ export function AiGiftStudio({
                       ))}
                     </div>
 
+                    {result.products.some((p) => !p.isCustomPick) && (
+                      <div className="illus-inline-note">
+                        ✨ Hình ảnh sản phẩm mang tính chất minh họa — AIN gửi ảnh thật kèm bill khi chốt đơn nha!
+                      </div>
+                    )}
+
                     {result.giftNote && (
                       <div className="studio-gift-note">
                         <strong>Lời chúc gợi ý:</strong> “{result.giftNote}”

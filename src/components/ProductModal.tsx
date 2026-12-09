@@ -61,7 +61,10 @@ export function ProductModal({
                 <span>Pick trực tiếp theo yêu cầu · Kèm bill gốc</span>
               </div>
             ) : (
-              <img src={product.image} alt={product.name} />
+              <>
+                <img src={product.image} alt={product.name} />
+                <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
+              </>
             )}
           </div>
 
