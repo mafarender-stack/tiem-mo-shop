@@ -72,11 +72,18 @@ const INTENT_CATEGORY_KEYWORDS = {
     'bimbim',
     'snack',
     'an vat',
+    'muon an',
+    'thich an',
+    'them an',
+    'doi bung',
     'do an',
+    'mon an',
+    'an gi',
     'banh gao',
     'tokbokki',
     'khoai tay',
     'rong bien',
+    'hai san',
     'keo',
     'banh quy',
     'hanh nhan',
@@ -157,7 +164,85 @@ function inferIntentCategories(rawText) {
       hits.push(cat);
     }
   }
+  if (hits.length === 0 && /\ban\b/.test(norm)) {
+    hits.push('snack');
+  }
   return hits;
+}
+
+function classifyQueryScope(rawText) {
+  const norm = normalizeAscii(rawText);
+  if (!norm) return { type: 'normal', isSeafood: false };
+  const padded = ` ${norm} `;
+
+  const offTopicTerms = [
+    ' xe may ',
+    ' o to ',
+    ' dien thoai ',
+    ' iphone ',
+    ' laptop ',
+    ' may tinh ',
+    ' tivi ',
+    ' tu lanh ',
+    ' may giat ',
+    ' bat dong san ',
+    ' nha dat ',
+    ' thuoc tay ',
+    ' ve may bay ',
+    ' may anh ',
+    ' pc gaming ',
+    ' xe dap ',
+  ];
+  if (offTopicTerms.some((kw) => padded.includes(kw))) {
+    return { type: 'off_topic', isSeafood: false };
+  }
+
+  const explicitPackagedSnack = [
+    'bim bim',
+    'bimbim',
+    'snack',
+    'an vat',
+    'do an vat',
+    'banh gao',
+    'tokbokki',
+    'keo',
+    'hanh nhan',
+    'tra sua',
+    'dau tay say',
+    'banh quy',
+  ].some((kw) => norm.includes(kw));
+
+  const freshFoodTerms = [
+    ' ca ',
+    ' ca tuoi ',
+    ' ca hoi ',
+    ' thit ',
+    ' thit bo ',
+    ' thit ga ',
+    ' thit heo ',
+    ' com ',
+    ' pho ',
+    ' bun ',
+    ' lau ',
+    ' nuong ',
+    ' sushi ',
+    ' banh mi ',
+    ' chao ',
+    ' hu tieu ',
+    ' bia ',
+    ' ruou ',
+    ' rau cu ',
+    ' trung ',
+    ' hai san tuoi ',
+    ' tom tuoi ',
+    ' muc tuoi ',
+  ];
+  if (!explicitPackagedSnack && freshFoodTerms.some((kw) => padded.includes(kw))) {
+    const isSeafood = /\b(ca|tom|muc|hai san|cua|rong bien)\b/.test(norm);
+    return { type: 'fresh_food', isSeafood };
+  }
+
+  return { type: 'normal', isSeafood: false };
 }
 
 function extractProductIdsFromText(text, products) {
@@ -397,8 +482,39 @@ app.post('/api/ai/recommend', async (req, res) => {
       }
     }
 
+    const scope = classifyQueryScope(userDesc);
+    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
+
+    if (scope.type === 'off_topic' && selectedCats.length === 0) {
+      const analysis = `Bạn đang hỏi "${userDesc}", hiện mặt hàng này nằm ngoài danh mục của shop ${data.shop.name}.`;
+      const reply = `${data.shop.name} (${igHandle}) chuyên đồ ăn vặt Hàn Quốc, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo và trang sức chính hãng từ Hàn Quốc. Bạn thử chọn 1 trong 6 nhóm hàng phía trên hoặc nhắn trực tiếp Instagram ${igHandle} nếu cần hỏi pick riêng nhé!`;
+      const igDraft = `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi về: ${userDesc}`;
+      return res.json({
+        ok: true,
+        products: [],
+        productIds: [],
+        totalPrice: 0,
+        totalMin: 0,
+        totalMax: 0,
+        maxBudget,
+        analysis,
+        reply,
+        giftNote: '',
+        igDraft,
+        zaloDraft: igDraft,
+        provider: 'ain_scope_guard',
+        provider_name: 'AIN Catalog Guard',
+        model: 'ain-catalog-v1',
+      });
+    }
+
     const inferredCats = inferIntentCategories(userDesc);
-    const strictCats = selectedCats.length > 0 ? selectedCats : inferredCats;
+    const strictCats =
+      scope.type === 'fresh_food'
+        ? ['snack']
+        : selectedCats.length > 0
+          ? selectedCats
+          : inferredCats;
 
     let candidateProducts =
       strictCats.length > 0
@@ -420,8 +536,11 @@ app.post('/api/ai/recommend', async (req, res) => {
         if (selectedCats.includes(p.category)) s += 14;
         else s -= 6;
       }
-      if (inferredCats.includes(p.category)) {
+      if (inferredCats.includes(p.category) || strictCats.includes(p.category)) {
         s += 16;
+      }
+      if (scope.type === 'fresh_food' && scope.isSeafood && p.id === 'bim-bim-rong-bien-han-quoc') {
+        s += 45;
       }
 
       if (style.includes('Ngọt ngào') && (p.category === 'snack' || p.category === 'souvenir' || p.category === 'decor')) s += 4;
@@ -456,6 +575,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     const affordable = scored.filter((item) => item.p.price <= maxBudget);
     const pool = affordable.length > 0 ? affordable : [...scored].sort((a, b) => a.p.price - b.p.price);
 
+    const maxItems = scope.type === 'fresh_food' ? 1 : 2;
     const fallbackPicked = [];
     let running = 0;
     if (pool.length > 0) {
@@ -463,20 +583,22 @@ app.post('/api/ai/recommend', async (req, res) => {
       running += pool[0].p.price;
     }
 
-    const secondCandidate =
-      (strictCats.length === 1
-        ? pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget)
-        : pool.find(
-            (item) =>
-              item.p.id !== fallbackPicked[0]?.id &&
-              item.p.category !== fallbackPicked[0]?.category &&
-              running + item.p.price <= maxBudget,
-          ) ||
-          pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget));
+    if (maxItems > 1) {
+      const secondCandidate =
+        (strictCats.length === 1
+          ? pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget)
+          : pool.find(
+              (item) =>
+                item.p.id !== fallbackPicked[0]?.id &&
+                item.p.category !== fallbackPicked[0]?.category &&
+                running + item.p.price <= maxBudget,
+            ) ||
+            pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget));
 
-    if (secondCandidate) {
-      fallbackPicked.push(secondCandidate.p);
-      running += secondCandidate.p.price;
+      if (secondCandidate) {
+        fallbackPicked.push(secondCandidate.p);
+        running += secondCandidate.p.price;
+      }
     }
 
     const dbSlice = pool.slice(0, 8).map((item) => item.p);
@@ -498,14 +620,20 @@ app.post('/api/ai/recommend', async (req, res) => {
     const effectiveCatLabels = (strictCats.length ? strictCats : []).map((c) => catNames[c] || c);
     const catLabelsText = effectiveCatLabels.length ? effectiveCatLabels.join(', ') : 'Phù hợp nhất theo mô tả';
 
+    const scopeNote =
+      scope.type === 'fresh_food'
+        ? `LƯU Ý QUAN TRỌNG: Khách đang nhắc món tươi sống/đồ ăn chính ("${userDesc}") mà shop AIN KHÔNG bán. Phải nói thẳng lịch sự ngay câu đầu rằng AIN không bán món tươi sống đó (chỉ chuyên đồ ăn vặt đóng gói & pick đồ Hàn Quốc), và chỉ gợi ý tối đa 1 món snack đóng gói Hàn gần gu nhất trong danh sách (hoặc IDS: NONE), kèm lời mời nhắn Instagram ${igHandle} nếu muốn nhờ pick đồ khô đóng gói Hàn. Viết tiếng Việt chuẩn, tự nhiên, tuyệt đối không dùng từ vô nghĩa và không gợi ý quần áo/trang trí.`
+        : '';
+
     const systemPrompt = [
-      `Bạn là trợ lý tư vấn AI của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — From Korea, with love.`,
-      'BẮT BUỘC: Chỉ chọn 1 đến 2 sản phẩm có sẵn trong DANH SÁCH CƠ SỞ DỮ LIỆU SHOP bên dưới sao cho ĐÚNG NHU CẦU khách mô tả và TỔNG GIÁ <= ngân sách tối đa. KHÔNG tự bịa món ngoài danh sách và KHÔNG chọn sai loại (ví dụ khách hỏi bim bim/đồ ăn vặt thì CHỈ chọn đồ ăn vặt/bim bim).',
-      'Trả về đúng định dạng 4 dòng sạch sẽ tiếng Việt (không sai chính tả):',
-      'IDS: id1, id2',
-      'PHAN_TICH: <1-2 câu phân tích đúng nhu cầu, sở thích và ngân sách khách nêu>',
-      'GOI_Y: <2 câu giải thích ngắn gọn vì sao 1-2 món vừa chọn đúng gu & ngân sách; nhắc thêm khách có thể nhắn Instagram @rookie_club26 nếu muốn pick thêm mẫu Hàn riêng>',
-      'LOI_CHUC: <1 câu lời nhắn/thiệp dễ thương>',
+      `Bạn là trợ lý tư vấn AI của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
+      'BẮT BUỘC: Chỉ chọn sản phẩm có sẵn trong DANH SÁCH CƠ SỞ DỮ LIỆU SHOP bên dưới sao cho ĐÚNG NHU CẦU khách mô tả và TỔNG GIÁ <= ngân sách tối đa. KHÔNG tự bịa món ngoài danh sách và KHÔNG chọn sai loại (nếu không có món phù hợp, trả về IDS: NONE).',
+      ...(scopeNote ? [scopeNote] : []),
+      'Trả về đúng định dạng 4 dòng sạch sẽ tiếng Việt (tuyệt đối không sai chính tả):',
+      `IDS: ${scope.type === 'fresh_food' ? 'id1 (chỉ 1 mã hoặc NONE)' : 'id1, id2'}`,
+      'PHAN_TICH: <1-2 câu phân tích đúng nhu cầu, nói rõ nếu shop không bán món đó>',
+      `GOI_Y: <2 câu giải thích ngắn gọn lý do chọn món snack/đồ phù hợp & nhắc nhắn Instagram ${igHandle} nếu cần pick thêm>`,
+      'LOI_CHUC: <1 câu lời nhắn dễ thương>',
     ].join('\n');
 
     const userPrompt = [
@@ -521,8 +649,20 @@ app.post('/api/ai/recommend', async (req, res) => {
       systemPrompt,
       userPrompt,
       maxTokens: 380,
-      temperature: 0.25,
+      temperature: 0.2,
+      maxTotalMs: 9_000,
       localFallbackFn: () => {
+        if (scope.type === 'fresh_food') {
+          const snackAlt = fallbackPicked[0];
+          return [
+            `IDS: ${snackAlt ? snackAlt.id : 'NONE'}`,
+            `PHAN_TICH: Hiện shop ${data.shop.name} không bán đồ tươi sống hay món chính ("${userDesc}"), mà chuyên đồ ăn vặt đóng gói & nhận pick hàng chính hãng Hàn Quốc.`,
+            snackAlt
+              ? `GOI_Y: Nếu bạn muốn nhâm nhi vị biển chuẩn Hàn, shop gợi ý "${snackAlt.name}" (~${formatVnd(snackAlt.priceMin || snackAlt.price)} – ${formatVnd(snackAlt.priceMax || snackAlt.price)}). Bạn cũng có thể nhắn Instagram ${igHandle} để nhờ pick đồ ăn vặt khô Hàn Quốc nhé!`
+              : `GOI_Y: Bạn nhắn Instagram ${igHandle} để shop tư vấn các món snack đóng gói chuẩn Hàn nhé!`,
+            'LOI_CHUC: Chúc bạn một ngày thật vui vẻ và ngon miệng nhé!',
+          ].join('\n');
+        }
         const fbNames = fallbackPicked.map((p) => p.name).join(' và ');
         const fbTotal = fallbackPicked.reduce((acc, p) => acc + p.price, 0);
         const descSummary = userDesc
@@ -531,7 +671,7 @@ app.post('/api/ai/recommend', async (req, res) => {
         return [
           `IDS: ${fallbackPicked.map((p) => p.id).join(', ')}`,
           `PHAN_TICH: ${descSummary}`,
-          `GOI_Y: Trợ lý AIN chọn ${fbNames} (tổng tham khảo ~${formatVnd(fbTotal)}, nằm gọn trong hạn mức ${budget}). Nếu muốn pick thêm vị hoặc mẫu Hàn riêng, bạn nhắn Instagram @rookie_club26 để shop tìm kèm bill nhé!`,
+          `GOI_Y: Trợ lý AIN chọn ${fbNames} (tổng tham khảo ~${formatVnd(fbTotal)}, nằm gọn trong hạn mức ${budget}). Nếu muốn pick thêm vị hoặc mẫu Hàn riêng, bạn nhắn Instagram ${igHandle} để shop tìm kèm bill nhé!`,
           `LOI_CHUC: Chúc ${recipient.toLowerCase()} luôn thật vui và thưởng thức trọn vẹn món quà chuẩn Hàn từ AIN nhé!`,
         ].join('\n');
       },
@@ -540,20 +680,26 @@ app.post('/api/ai/recommend', async (req, res) => {
     // Resolve IDS chosen by AI strictly against candidateProducts and maxBudget
     const idsMatch = aiRes.text.match(/IDS:\s*([^\n]+)/i);
     let picked = [];
+    let explicitNone = false;
     if (idsMatch?.[1]) {
-      const candidateById = new Map(candidateProducts.map((p) => [p.id, p]));
-      let sum = 0;
-      for (const rawId of idsMatch[1].split(',').map((s) => s.trim().replace(/[\[\]]/g, ''))) {
-        const found = candidateById.get(rawId);
-        if (found && !picked.some((x) => x.id === found.id) && sum + found.price <= maxBudget) {
-          picked.push(found);
-          sum += found.price;
-          if (picked.length >= 2) break;
+      const rawIds = idsMatch[1].trim();
+      if (/^NONE$/i.test(rawIds)) {
+        explicitNone = true;
+      } else {
+        const candidateById = new Map(candidateProducts.map((p) => [p.id, p]));
+        let sum = 0;
+        for (const rawId of rawIds.split(',').map((s) => s.trim().replace(/[\[\]]/g, ''))) {
+          const found = candidateById.get(rawId);
+          if (found && !picked.some((x) => x.id === found.id) && sum + found.price <= maxBudget) {
+            picked.push(found);
+            sum += found.price;
+            if (picked.length >= maxItems) break;
+          }
         }
       }
     }
-    if (picked.length === 0) {
-      picked = fallbackPicked;
+    if (picked.length === 0 && !explicitNone) {
+      picked = fallbackPicked.slice(0, maxItems);
     }
 
     const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);
@@ -565,7 +711,7 @@ app.post('/api/ai/recommend', async (req, res) => {
 
     let analysis = '';
     let reason = '';
-    let giftNote = `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và vui vẻ nhé!`;
+    let giftNote = picked.length > 0 ? `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và vui vẻ nhé!` : '';
     const phanTichMatch = aiRes.text.match(/PHAN_TICH:\s*([\s\S]*?)(?=GOI_Y:|LOI_CHUC:|$)/i);
     const goiYMatch = aiRes.text.match(/GOI_Y:\s*([\s\S]*?)(?=LOI_CHUC:|$)/i);
     const loiChucMatch = aiRes.text.match(/LOI_CHUC:\s*([\s\S]*)/i);
@@ -573,22 +719,30 @@ app.post('/api/ai/recommend', async (req, res) => {
     if (goiYMatch?.[1]?.trim()) reason = goiYMatch[1].trim();
     if (loiChucMatch?.[1]?.trim()) giftNote = loiChucMatch[1].trim();
     if (!analysis) {
-      analysis = userDesc
-        ? `Phân tích từ mô tả "${userDesc}": ưu tiên ${catLabelsText} trong hạn mức ${budget}.`
-        : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`;
+      analysis =
+        scope.type === 'fresh_food'
+          ? `Hiện shop ${data.shop.name} không bán món tươi sống ("${userDesc}"), chỉ chuyên đồ ăn vặt đóng gói & pick đồ Hàn Quốc.`
+          : userDesc
+            ? `Phân tích từ mô tả "${userDesc}": ưu tiên ${catLabelsText} trong hạn mức ${budget}.`
+            : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`;
     }
     if (!reason || reason.includes('IDS:')) {
-      reason = `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`;
+      reason =
+        picked.length > 0
+          ? `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`
+          : `Bạn nhắn trực tiếp Instagram ${igHandle} để shop tư vấn món Hàn Quốc phù hợp nhất nhé!`;
     }
 
-    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
-    const igDraft = [
-      `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt combo quà cho ${recipient} (${budget}):`,
-      ...(userDesc ? [`Yêu cầu riêng: ${userDesc}`] : []),
-      ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`),
-      `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
-      `Nhờ shop viết thiệp: "${giftNote}"`,
-    ].join('\n');
+    const igDraft =
+      picked.length > 0
+        ? [
+            `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt combo cho ${recipient} (${budget}):`,
+            ...(userDesc ? [`Yêu cầu riêng: ${userDesc}`] : []),
+            ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`),
+            `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
+            ...(giftNote ? [`Nhờ shop viết thiệp: "${giftNote}"`] : []),
+          ].join('\n')
+        : `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi về: ${userDesc || 'nhờ shop tư vấn món Hàn phù hợp'}`;
 
     res.json({
       ok: true,

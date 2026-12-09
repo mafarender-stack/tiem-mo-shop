@@ -116,7 +116,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 12_000,
+    timeoutMs: 7_500,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_ultra_free: {
@@ -130,7 +130,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 12,
-    timeoutMs: 14_000,
+    timeoutMs: 7_000,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_gemma4_free: {
@@ -144,7 +144,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 12,
-    timeoutMs: 12_000,
+    timeoutMs: 6_500,
     statusDefault: 'READY_KEYLESS',
   },
   pollinations_free: {
@@ -158,7 +158,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 8,
-    timeoutMs: 12_000,
+    timeoutMs: 6_500,
     statusDefault: 'READY_KEYLESS',
   },
   tiemmo_local_rag: {
@@ -634,6 +634,7 @@ export class ZopalishAiRouter {
     maxTokens = 450,
     temperature = 0.35,
     allowCache = true,
+    maxTotalMs = 9_500,
   }) {
     this._rollDailyBudget();
     const tStart = performance.now();
@@ -665,6 +666,10 @@ export class ZopalishAiRouter {
 
     for (const pid of ROUTING_PRIORITY) {
       if (pid === 'tiemmo_local_rag') break;
+      if (performance.now() - tStart >= maxTotalMs) {
+        tried.push({ provider: pid, skipped: 'total_budget_elapsed' });
+        break;
+      }
       if (skipCloudPii || budgetExhausted) {
         tried.push({ provider: pid, skipped: 'pii_or_free_budget_guard' });
         continue;

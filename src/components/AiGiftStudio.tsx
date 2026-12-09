@@ -71,10 +71,13 @@ export function AiGiftStudio({
   async function handleRecommend() {
     setLoading(true);
     setError('');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     try {
       const resp = await fetch('/api/ai/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           recipient,
           budget,
@@ -89,8 +92,13 @@ export function AiGiftStudio({
       }
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Có lỗi nhỏ, bạn thử lại nha.');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setError('Trợ lý phản hồi hơi chậm, bạn bấm thử lại giúp AIN nha.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Có lỗi nhỏ, bạn thử lại nha.');
+      }
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   }
@@ -253,55 +261,73 @@ export function AiGiftStudio({
                   {result.reply}
                 </p>
 
-                <div className="studio-picked-list">
-                  {result.products.map((p) => (
-                    <div
-                      key={p.id}
-                      className="studio-picked-item"
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => onInspectProduct(p)}
-                    >
-                      <img src={p.image} alt={p.name} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</div>
-                        <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-                          ~{formatPriceShort(p.priceMin || p.price)} –{' '}
-                          {formatPriceShort(p.priceMax || p.price)} / {p.unit}
+                {result.products.length > 0 ? (
+                  <>
+                    <div className="studio-picked-list">
+                      {result.products.map((p) => (
+                        <div
+                          key={p.id}
+                          className="studio-picked-item"
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => onInspectProduct(p)}
+                        >
+                          <img src={p.image} alt={p.name} />
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</div>
+                            <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
+                              ~{formatPriceShort(p.priceMin || p.price)} –{' '}
+                              {formatPriceShort(p.priceMax || p.price)} / {p.unit}
+                            </div>
+                          </div>
                         </div>
+                      ))}
+                    </div>
+
+                    {result.giftNote && (
+                      <div className="studio-gift-note">
+                        <strong>Lời chúc gợi ý:</strong> “{result.giftNote}”
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    )}
 
-                <div className="studio-gift-note">
-                  <strong>Lời chúc gợi ý:</strong> “{result.giftNote}”
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '15.5px' }}>
-                      Tổng tạm tính: {formatPriceShort(result.totalPrice)}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '15.5px' }}>
+                          Tổng tạm tính: {formatPriceShort(result.totalPrice)}
+                        </div>
+                        <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-zalo-card"
+                        style={{ padding: '11px 16px' }}
+                        onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
+                      >
+                        <Instagram size={16} />
+                        <span>Gửi combo này sang Instagram</span>
+                      </button>
                     </div>
-                    <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn-zalo-card"
+                      style={{ padding: '11px 16px' }}
+                      onClick={() => onSendComboToZalo([], result.zaloDraft)}
+                    >
+                      <Instagram size={16} />
+                      <span>Nhắn Instagram @rookie_club26 hỏi thêm</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-zalo-card"
-                    style={{ padding: '11px 16px' }}
-                    onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
-                  >
-                    <Instagram size={16} />
-                    <span>Gửi combo này sang Instagram</span>
-                  </button>
-                </div>
+                )}
               </>
             )}
           </div>
