@@ -1545,6 +1545,23 @@ a {
   box-shadow: var(--shadow-float);
 }
 
+@media (max-width: 1420px) {
+  .decor-corner-left,
+  .decor-top-left-sway {
+    display: none;
+  }
+
+  .music-pill:not(:hover) .music-meta,
+  .music-pill:not(:hover) .music-mute-btn {
+    display: none;
+  }
+
+  .music-pill:not(:hover) {
+    padding: 5px;
+    gap: 5px;
+  }
+}
+
 @media (max-width: 960px) {
   .hero-grid,
   .ai-studio-card {
