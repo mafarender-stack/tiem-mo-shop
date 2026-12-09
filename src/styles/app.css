@@ -2005,3 +2005,90 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* System Lanes, Safe Cache & Data Processing Dashboard */
+.admin-system-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sys-safety-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #edf9f2;
+  border: 1px solid #a7dfc0;
+  color: #13613c;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.sys-notice-ok {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fff3f5;
+  border: 1px solid rgba(143, 21, 38, 0.25);
+  color: var(--ain-burgundy);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sys-section-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-milk);
+  border: 1px solid var(--border-soft);
+}
+
+.sys-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13.5px;
+}
+
+.sys-lane-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sys-lane-card {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-warm);
+}
+
+.sys-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sys-dup-alert {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fff9ec;
+  border: 1px solid #f0cf85;
+  color: #7c5406;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .sys-lane-grid {
+    grid-template-columns: 1fr;
+  }
+}

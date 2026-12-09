@@ -625,6 +625,38 @@ export class ZopalishAiRouter {
     return true;
   }
 
+  getCacheStats() {
+    return {
+      entries: this.cache.size,
+      maxEntries: SEMANTIC_CACHE_MAX,
+      ttlMs: SEMANTIC_CACHE_TTL_MS,
+      hits: this.cacheHits,
+      misses: this.cacheMisses,
+    };
+  }
+
+  clearCache() {
+    const clearedEntries = this.cache.size;
+    this.cache.clear();
+    return { clearedEntries };
+  }
+
+  resetCircuits() {
+    let reopened = 0;
+    for (const pid of Object.keys(this.states)) {
+      const st = this.states[pid];
+      if (st.circuitState !== 'CLOSED' || st.consecutiveFailures > 0) {
+        reopened += 1;
+      }
+      st.circuitState = 'CLOSED';
+      st.consecutiveFailures = 0;
+      st.openedAt = 0;
+      st.reqTimestamps = [];
+      st.lastError = '';
+    }
+    return { providersReset: reopened || Object.keys(this.states).length };
+  }
+
   getStatus() {
     this._rollDailyBudget();
     const providers = ROUTING_PRIORITY.map((pid) => {

@@ -776,6 +776,186 @@ export async function deleteOrder(id) {
   return { deletedId: Number(id) };
 }
 
+function collapseSpaces(val) {
+  return String(val ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function normalizePhoneDisplay(phone) {
+  const raw = collapseSpaces(phone);
+  const keepPlus = raw.startsWith('+');
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 9 && digits.length <= 12) {
+    return keepPlus ? `+${digits}` : digits;
+  }
+  return raw;
+}
+
+function normalizeIgDisplay(ig) {
+  const raw = collapseSpaces(ig);
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const stripped = raw.replace(/^@+/, '').replace(/\s+/g, '');
+  return stripped ? `@${stripped}` : raw;
+}
+
+export async function normalizeCustomerRecords() {
+  await initDb();
+  const [orderRows, inqRows] = await Promise.all([
+    queryAll('SELECT * FROM orders ORDER BY id ASC'),
+    queryAll('SELECT id FROM inquiries'),
+  ]);
+
+  let ordersNormalized = 0;
+  const updateStatements = [];
+  const normalizedList = [];
+
+  for (const r of orderRows) {
+    const cleanName = collapseSpaces(r.customer_name);
+    const cleanAddr = collapseSpaces(r.address);
+    const cleanPhone = normalizePhoneDisplay(r.phone);
+    const cleanIg = normalizeIgDisplay(r.customer_ig);
+    const cleanProd = collapseSpaces(r.product_name);
+    const cleanNote = collapseSpaces(r.note || '');
+
+    const changed =
+      cleanName !== String(r.customer_name || '') ||
+      cleanAddr !== String(r.address || '') ||
+      cleanPhone !== String(r.phone || '') ||
+      cleanIg !== String(r.customer_ig || '') ||
+      cleanProd !== String(r.product_name || '') ||
+      cleanNote !== String(r.note || '');
+
+    if (changed) {
+      ordersNormalized += 1;
+      updateStatements.push({
+        sql: `UPDATE orders
+              SET customer_name = ?, address = ?, phone = ?, customer_ig = ?, product_name = ?, note = ?
+              WHERE id = ?`,
+        args: [cleanName, cleanAddr, cleanPhone, cleanIg, cleanProd, cleanNote, Number(r.id)],
+      });
+    }
+
+    normalizedList.push({
+      id: Number(r.id),
+      orderCode: String(r.order_code || ''),
+      customerName: cleanName,
+      phone: cleanPhone,
+      productName: cleanProd.toLowerCase(),
+      createdAtMs: Date.parse(String(r.created_at || '')) || 0,
+    });
+  }
+
+  if (updateStatements.length > 0) {
+    await execBatch(updateStatements);
+  }
+
+  // Read-only duplicate detection (NEVER auto-deletes customer orders)
+  const duplicateAlerts = [];
+  for (let i = 0; i < normalizedList.length; i += 1) {
+    for (let j = i + 1; j < normalizedList.length; j += 1) {
+      const a = normalizedList[i];
+      const b = normalizedList[j];
+      const diffMin = Math.abs(b.createdAtMs - a.createdAtMs) / 60_000;
+      if (
+        a.phone &&
+        a.phone === b.phone &&
+        a.productName === b.productName &&
+        diffMin <= 15
+      ) {
+        duplicateAlerts.push({
+          orderCodeA: a.orderCode,
+          orderCodeB: b.orderCode,
+          customerName: a.customerName,
+          phone: a.phone,
+          productName: b.productName,
+          minutesApart: Math.round(diffMin * 10) / 10,
+        });
+      }
+    }
+  }
+
+  const statusAfter = await getDbStatus();
+  return {
+    totalOrdersChecked: orderRows.length,
+    ordersNormalized,
+    totalInquiriesChecked: inqRows.length,
+    duplicateAlerts,
+    protectedCounts: statusAfter.counts,
+  };
+}
+
+export async function exportFullBackupSnapshot() {
+  await initDb();
+  const [bundle, orders, inquiries] = await Promise.all([
+    getShopBundle(),
+    listOrders(500),
+    listInquiries(500),
+  ]);
+
+  return {
+    exportedAt: new Date().toISOString(),
+    dbEngine: mode,
+    counts: {
+      products: bundle.products.length,
+      categories: bundle.categories.length,
+      orders: orders.length,
+      inquiries: inquiries.length,
+    },
+    data: {
+      shop: bundle.shop,
+      categories: bundle.categories,
+      products: bundle.products,
+      orders,
+      inquiries,
+    },
+  };
+}
+
+export async function pruneOldAiLogs(days = 30) {
+  await initDb();
+  const safeDays = Math.max(7, Math.min(365, Number(days) || 30));
+  const cutoffIso = new Date(Date.now() - safeDays * 86_400_000).toISOString();
+  const res = await exec('DELETE FROM ai_logs WHERE created_at < ?', [cutoffIso]);
+  const statusAfter = await getDbStatus();
+  return {
+    days: safeDays,
+    cutoffIso,
+    prunedAiLogs: Number(res.changes || 0),
+    remainingAiLogs: statusAfter.counts.aiLogs,
+    protectedCounts: statusAfter.counts,
+  };
+}
+
+export async function getDataHealthSummary() {
+  await initDb();
+  const [status, orderRows] = await Promise.all([
+    getDbStatus(),
+    queryAll('SELECT customer_name, address, phone, customer_ig, product_name, note, sheet_synced FROM orders'),
+  ]);
+
+  let unsyncedOrders = 0;
+  let needsNormalizationCount = 0;
+  for (const r of orderRows) {
+    if (!Number(r.sheet_synced || 0)) unsyncedOrders += 1;
+    const needsClean =
+      collapseSpaces(r.customer_name) !== String(r.customer_name || '') ||
+      collapseSpaces(r.address) !== String(r.address || '') ||
+      normalizePhoneDisplay(r.phone) !== String(r.phone || '') ||
+      normalizeIgDisplay(r.customer_ig) !== String(r.customer_ig || '') ||
+      collapseSpaces(r.product_name) !== String(r.product_name || '');
+    if (needsClean) needsNormalizationCount += 1;
+  }
+
+  return {
+    dbEngine: status.engine,
+    engineLabel: status.engineLabel,
+    connected: status.connected,
+    counts: status.counts,
+    unsyncedOrders,
+    needsNormalizationCount,
+  };
+}
+
 export async function getDbStatus() {
   await initDb();
   const [prodRow, catRow, inqRow, aiRow, orderRow] = await Promise.all([

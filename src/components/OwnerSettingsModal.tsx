@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
+  Activity,
   Check,
   Copy,
   Database,
   Download,
   FileSpreadsheet,
+  HardDriveDownload,
   Package,
   Plus,
   RefreshCw,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -51,7 +55,75 @@ interface OwnerSettingsModalProps {
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'orders' | 'products' | 'inquiries' | 'settings';
+type AdminTab = 'orders' | 'products' | 'inquiries' | 'system' | 'settings';
+
+interface SystemLaneMetric {
+  id: string;
+  label: string;
+  active: number;
+  queued: number;
+  maxConcurrent: number;
+  peakConcurrent: number;
+  totalRequests: number;
+  rateLimited: number;
+  rejectedBusy: number;
+  errors: number;
+  avgLatencyMs: number;
+}
+
+interface SystemStatusData {
+  ok: boolean;
+  customerDataProtected: boolean;
+  traffic: {
+    uptimeSeconds: number;
+    memoryMb: { rss: number; heapUsed: number };
+    lanes: Record<string, SystemLaneMetric>;
+  };
+  caches: {
+    catalog: {
+      active: boolean;
+      hits: number;
+      misses: number;
+      sizeBytes: number;
+      lastUpdatedAt: string | null;
+    };
+    ai: {
+      entries: number;
+      maxEntries: number;
+      hits: number;
+      misses: number;
+    };
+    providersActiveCount: number;
+    providersOpenCircuits: string[];
+  };
+  dataHealth: {
+    dbEngine: string;
+    engineLabel: string;
+    counts: {
+      products: number;
+      categories: number;
+      inquiries: number;
+      aiLogs: number;
+      orders: number;
+    };
+    unsyncedOrders: number;
+    needsNormalizationCount: number;
+  };
+}
+
+interface NormalizeResultInfo {
+  totalOrdersChecked: number;
+  ordersNormalized: number;
+  duplicateAlerts: Array<{
+    orderCodeA: string;
+    orderCodeB: string;
+    customerName: string;
+    phone: string;
+    productName: string;
+    minutesApart: number;
+  }>;
+  protectedCounts: { orders: number; inquiries: number; products: number };
+}
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
@@ -117,6 +189,27 @@ export function OwnerSettingsModal({
   // Tab 3: Inquiries
   const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
   const [loadingInq, setLoadingInq] = useState(false);
+
+  // Tab 4: System, Traffic Lanes & Safe Cache Control
+  const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
+  const [loadingSystem, setLoadingSystem] = useState(false);
+  const [clearingScope, setClearingScope] = useState('');
+  const [normalizing, setNormalizing] = useState(false);
+  const [pruningLogs, setPruningLogs] = useState(false);
+  const [normalizeReport, setNormalizeReport] = useState<NormalizeResultInfo | null>(null);
+  const [sysNotice, setSysNotice] = useState('');
+
+  async function fetchSystemStatus() {
+    setLoadingSystem(true);
+    try {
+      const res = await fetch('/api/system/status').then((r) => r.json());
+      if (res?.ok) setSystemStatus(res);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSystem(false);
+    }
+  }
 
   async function fetchDbAndInquiries() {
     try {
@@ -260,6 +353,82 @@ export function OwnerSettingsModal({
       ? window.location.origin
       : 'https://ain-korea.onrender.com';
   const importDataFormula = `=IMPORTDATA("${originUrl}/api/orders/export.csv")`;
+
+  async function handleClearSafeCache(scope: 'all' | 'ai' | 'catalog' | 'circuits') {
+    setClearingScope(scope);
+    setError('');
+    setSysNotice('');
+    try {
+      const resp = await fetch('/api/system/cache/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xoá được bộ đệm.');
+      const ordersKept = data.protectedCounts?.orders ?? 0;
+      const scopeLabel =
+        scope === 'ai'
+          ? 'bộ đệm AI'
+          : scope === 'catalog'
+            ? 'bộ đệm Kho hàng'
+            : scope === 'circuits'
+              ? 'mạch kết nối AI'
+              : 'toàn bộ bộ đệm RAM';
+      const msg = `Đã xoá ${scopeLabel} — Bảo toàn 100% dữ liệu (${ordersKept} đơn khách, ${data.protectedCounts?.products ?? 0} sản phẩm).`;
+      setSysNotice(msg);
+      onToast(msg);
+      fetchSystemStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi xoá bộ đệm.');
+    } finally {
+      setClearingScope('');
+    }
+  }
+
+  async function handleNormalizeCustomerData() {
+    setNormalizing(true);
+    setError('');
+    setSysNotice('');
+    try {
+      const resp = await fetch('/api/system/data/normalize', { method: 'POST' });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xử lý được dữ liệu.');
+      setNormalizeReport(data);
+      const msg = `Đã kiểm tra ${data.totalOrdersChecked} đơn (chuẩn hoá ${data.ordersNormalized} đơn, không xoá đơn nào).`;
+      setSysNotice(msg);
+      onToast(msg);
+      fetchDbAndInquiries();
+      fetchSystemStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi chuẩn hoá dữ liệu.');
+    } finally {
+      setNormalizing(false);
+    }
+  }
+
+  async function handlePruneOldAiLogs() {
+    setPruningLogs(true);
+    setError('');
+    setSysNotice('');
+    try {
+      const resp = await fetch('/api/system/data/prune-ai-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: 30 }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không dọn được log AI.');
+      const msg = `Đã dọn ${data.prunedAiLogs} log AI cũ (>30 ngày) — Đơn khách (${data.protectedCounts?.orders ?? 0}) giữ nguyên 100%.`;
+      setSysNotice(msg);
+      onToast(msg);
+      fetchSystemStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi dọn log AI.');
+    } finally {
+      setPruningLogs(false);
+    }
+  }
 
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
@@ -418,6 +587,19 @@ export function OwnerSettingsModal({
             }}
           >
             <span>Đơn hỏi &amp; Pick ({inquiries.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'system'}
+            className={`admin-tab-btn ${tab === 'system' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('system');
+              fetchSystemStatus();
+            }}
+          >
+            <Activity size={14} />
+            <span>Hệ thống &amp; Bộ đệm</span>
           </button>
           <button
             type="button"
@@ -880,6 +1062,162 @@ export function OwnerSettingsModal({
                     </div>
                   </div>
                 ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'system' && (
+          <div className="admin-system-pane">
+            <div className="sys-safety-banner">
+              <ShieldCheck size={18} style={{ flexShrink: 0 }} />
+              <div>
+                <strong>Cam kết bảo vệ 100% dữ liệu khách hàng:</strong> Xoá bộ đệm &amp; phân luồng chỉ dọn RAM tạm thời — <strong>TUYỆT ĐỐI KHÔNG xoá</strong> đơn hàng, thông tin khách hay kho sản phẩm trên Turso.
+              </div>
+            </div>
+
+            {sysNotice && <div className="sys-notice-ok">{sysNotice}</div>}
+
+            <div className="sys-section-card">
+              <div className="sys-section-head">
+                <strong>1. Phân luồng xử lý tách biệt (Traffic Lanes)</strong>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                  onClick={fetchSystemStatus}
+                  disabled={loadingSystem}
+                >
+                  <RefreshCw size={12} />
+                  <span>{loadingSystem ? 'Đang tải...' : 'Làm mới'}</span>
+                </button>
+              </div>
+              {systemStatus && (
+                <>
+                  <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
+                    RAM: <strong>{systemStatus.traffic.memoryMb.heapUsed} MB</strong> / {systemStatus.traffic.memoryMb.rss} MB RSS · Uptime: <strong>{systemStatus.traffic.uptimeSeconds}s</strong>
+                  </div>
+                  <div className="sys-lane-grid">
+                    {(['orders', 'ai', 'catalog_admin'] as const).map((laneKey) => {
+                      const lane = systemStatus.traffic.lanes[laneKey];
+                      if (!lane) return null;
+                      return (
+                        <div key={lane.id} className="sys-lane-card">
+                          <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
+                            {lane.label}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--ink-cocoa)', marginTop: '4px' }}>
+                            Đang chạy: <strong>{lane.active}/{lane.maxConcurrent}</strong> · Hàng chờ: <strong>{lane.queued}</strong>
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                            Tổng: {lane.totalRequests} lượt · TB {lane.avgLatencyMs}ms · Chặn quá tải: {lane.rateLimited}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="sys-section-card">
+              <div className="sys-section-head">
+                <strong>2. Xoá bộ đệm RAM an toàn (Zero Data Loss)</strong>
+                {systemStatus && (
+                  <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                    Kho RAM: {systemStatus.caches.catalog.active ? `${Math.round(systemStatus.caches.catalog.sizeBytes / 1024)}KB (${systemStatus.caches.catalog.hits} hit)` : 'Trống'} · AI RAM: {systemStatus.caches.ai.entries}/{systemStatus.caches.ai.maxEntries} mẫu
+                  </span>
+                )}
+              </div>
+              <div className="sys-actions-row">
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                  disabled={Boolean(clearingScope)}
+                  onClick={() => handleClearSafeCache('ai')}
+                >
+                  Xoá bộ đệm AI
+                </button>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                  disabled={Boolean(clearingScope)}
+                  onClick={() => handleClearSafeCache('catalog')}
+                >
+                  Xoá bộ đệm Kho hàng
+                </button>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                  disabled={Boolean(clearingScope)}
+                  onClick={() => handleClearSafeCache('circuits')}
+                >
+                  Reset mạch AI
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ fontSize: '12.5px', padding: '8px 14px' }}
+                  disabled={Boolean(clearingScope)}
+                  onClick={() => handleClearSafeCache('all')}
+                >
+                  <Trash2 size={13} />
+                  <span>{clearingScope ? 'Đang xoá RAM...' : 'Xoá toàn bộ bộ đệm (An toàn)'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="sys-section-card">
+              <div className="sys-section-head">
+                <strong>3. Xử lý &amp; Sao lưu dữ liệu khách hàng</strong>
+                {systemStatus && (
+                  <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                    {systemStatus.dataHealth.counts.orders} đơn đặt · {systemStatus.dataHealth.needsNormalizationCount} cần chuẩn hoá · {systemStatus.dataHealth.counts.aiLogs} log AI
+                  </span>
+                )}
+              </div>
+              <div className="sys-actions-row">
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                  disabled={normalizing}
+                  onClick={handleNormalizeCustomerData}
+                >
+                  <Sparkles size={13} />
+                  <span>{normalizing ? 'Đang chuẩn hoá...' : 'Chuẩn hoá SĐT / @IG / Khoảng trắng'}</span>
+                </button>
+                <a
+                  href="/api/system/backup.json"
+                  download
+                  className="btn-primary"
+                  style={{ fontSize: '12.5px', padding: '8px 13px', textDecoration: 'none' }}
+                >
+                  <HardDriveDownload size={13} />
+                  <span>Tải bản sao lưu toàn bộ (.json)</span>
+                </a>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                  disabled={pruningLogs}
+                  onClick={handlePruneOldAiLogs}
+                >
+                  {pruningLogs ? 'Đang dọn...' : 'Dọn log AI cũ (>30 ngày)'}
+                </button>
+              </div>
+              {normalizeReport && normalizeReport.duplicateAlerts.length > 0 && (
+                <div className="sys-dup-alert">
+                  <strong>Cảnh báo nghi trùng đơn (chỉ báo để shop kiểm tra, không tự xoá):</strong>
+                  {normalizeReport.duplicateAlerts.map((d) => (
+                    <div key={`${d.orderCodeA}-${d.orderCodeB}`}>
+                      • {d.orderCodeA} &amp; {d.orderCodeB} ({d.customerName} · {d.phone} · cách {d.minutesApart} phút)
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

@@ -9,6 +9,8 @@ import {
   createProduct,
   deleteOrder,
   deleteProduct,
+  exportFullBackupSnapshot,
+  getDataHealthSummary,
   getDbStatus,
   getShopBundle,
   initDb,
@@ -17,10 +19,19 @@ import {
   logAiRecommendation,
   logInquiry,
   markOrderSheetSync,
+  normalizeCustomerRecords,
+  pruneOldAiLogs,
   updateOrderStatus,
   updateProduct,
   updateShopSettings,
 } from './db.mjs';
+import {
+  getCachedShopBundle,
+  getShopCacheStats,
+  getTrafficMetrics,
+  invalidateShopCache,
+  laneMiddleware,
+} from './trafficRouter.mjs';
 import { localShopRagReply, sharedRouter } from './zopalishAiRouter.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -700,6 +711,19 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
+const ordersLane = laneMiddleware('orders');
+const aiLane = laneMiddleware('ai');
+const catalogAdminLane = laneMiddleware('catalog_admin');
+
+app.use('/api/orders', (req, res, next) =>
+  req.path.startsWith('/export.') ? catalogAdminLane(req, res, next) : ordersLane(req, res, next),
+);
+app.use('/api/inquiries', ordersLane);
+app.use('/api/ai', (req, res, next) =>
+  req.path === '/status' ? catalogAdminLane(req, res, next) : aiLane(req, res, next),
+);
+app.use(['/api/shop', '/api/products', '/api/system'], catalogAdminLane);
+
 async function healthPayload() {
   const aiStatus = sharedRouter.getStatus();
   let dbInfo = { connected: false, engine: 'unknown', counts: { products: 0 } };
@@ -737,8 +761,9 @@ app.get('/api/db/status', async (_req, res) => {
 
 app.get('/api/shop', async (_req, res) => {
   try {
-    const data = await getShopBundle();
-    res.json(data);
+    const { bundle, cacheStatus } = await getCachedShopBundle(getShopBundle);
+    res.setHeader('X-AIN-Cache', cacheStatus);
+    res.json(bundle);
   } catch (err) {
     res.status(500).json({ error: 'Không đọc được dữ liệu cửa hàng.' });
   }
@@ -747,16 +772,18 @@ app.get('/api/shop', async (_req, res) => {
 app.put('/api/shop/settings', async (req, res) => {
   try {
     const updatedShop = await updateShopSettings(req.body || {});
+    invalidateShopCache();
     res.json({ ok: true, shop: updatedShop });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
-    res.status(msg.includes('ký tự') ? 400 : 500).json({ error: msg });
+    res.status(msg.includes('ký tự') || msg.includes('https://') ? 400 : 500).json({ error: msg });
   }
 });
 
 app.post('/api/products', async (req, res) => {
   try {
     const product = await createProduct(req.body || {});
+    invalidateShopCache();
     res.status(201).json({ ok: true, product });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không thêm được sản phẩm.';
@@ -767,6 +794,7 @@ app.post('/api/products', async (req, res) => {
 app.put('/api/products/:id', async (req, res) => {
   try {
     const product = await updateProduct(req.params.id, req.body || {});
+    invalidateShopCache();
     res.json({ ok: true, product });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không cập nhật được sản phẩm.';
@@ -777,6 +805,7 @@ app.put('/api/products/:id', async (req, res) => {
 app.delete('/api/products/:id', async (req, res) => {
   try {
     await deleteProduct(req.params.id);
+    invalidateShopCache();
     res.json({ ok: true, id: req.params.id });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không xóa được sản phẩm.';
@@ -928,6 +957,98 @@ app.get('/api/orders/export.xls', async (_req, res) => {
   }
 });
 
+app.get('/api/system/status', async (_req, res) => {
+  try {
+    const [dataHealth, aiStatus] = await Promise.all([
+      getDataHealthSummary(),
+      Promise.resolve(sharedRouter.getStatus()),
+    ]);
+    res.json({
+      ok: true,
+      customerDataProtected: true,
+      traffic: getTrafficMetrics(),
+      caches: {
+        catalog: getShopCacheStats(),
+        ai: sharedRouter.getCacheStats(),
+        providersActiveCount: aiStatus.providers.filter((p) => p.callable && p.circuit_state === 'CLOSED').length,
+        providersOpenCircuits: aiStatus.providers.filter((p) => p.circuit_state !== 'CLOSED').map((p) => p.id),
+      },
+      dataHealth,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Không kiểm tra được trạng thái hệ thống.' });
+  }
+});
+
+app.post('/api/system/cache/clear', async (req, res) => {
+  try {
+    const scope = ['all', 'ai', 'catalog', 'circuits'].includes(String(req.body?.scope || ''))
+      ? String(req.body.scope)
+      : 'all';
+
+    const beforeStatus = await getDbStatus();
+    const cleared = { catalogEntries: 0, aiEntries: 0, circuitsReset: 0 };
+
+    if (scope === 'all' || scope === 'catalog') {
+      cleared.catalogEntries = invalidateShopCache().cleared;
+    }
+    if (scope === 'all' || scope === 'ai') {
+      cleared.aiEntries = sharedRouter.clearCache().clearedEntries;
+    }
+    if (scope === 'all' || scope === 'circuits') {
+      cleared.circuitsReset = sharedRouter.resetCircuits().providersReset;
+    }
+
+    const afterStatus = await getDbStatus();
+    const customerDataIntact =
+      beforeStatus.counts.orders === afterStatus.counts.orders &&
+      beforeStatus.counts.inquiries === afterStatus.counts.inquiries &&
+      beforeStatus.counts.products === afterStatus.counts.products;
+
+    res.json({
+      ok: true,
+      scope,
+      cleared,
+      customerDataIntact,
+      protectedCounts: afterStatus.counts,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Không xoá được bộ đệm RAM.' });
+  }
+});
+
+app.post('/api/system/data/normalize', async (_req, res) => {
+  try {
+    const result = await normalizeCustomerRecords();
+    res.json({ ok: true, customerDataIntact: true, ...result });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Không chuẩn hoá được dữ liệu khách hàng.' });
+  }
+});
+
+app.post('/api/system/data/prune-ai-logs', async (req, res) => {
+  try {
+    const days = Number(req.body?.days || 30);
+    const result = await pruneOldAiLogs(days);
+    res.json({ ok: true, customerDataIntact: true, ...result });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Không dọn được log AI cũ.' });
+  }
+});
+
+app.get('/api/system/backup.json', async (_req, res) => {
+  try {
+    const snapshot = await exportFullBackupSnapshot();
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="AIN-backup-${stamp}.json"`);
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.send(JSON.stringify(snapshot, null, 2));
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Không xuất được file sao lưu dữ liệu.' });
+  }
+});
+
 app.get('/api/ai/status', (_req, res) => {
   res.json(sharedRouter.getStatus());
 });
@@ -940,7 +1061,8 @@ app.post('/api/ai/chat', async (req, res) => {
       return res.status(400).json({ error: 'Bạn hãy nhập câu hỏi cho trợ lý AIN nha.' });
     }
 
-    const data = await getShopBundle();
+    const { bundle: data, cacheStatus } = await getCachedShopBundle(getShopBundle);
+    res.setHeader('X-AIN-Cache', cacheStatus);
     const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
     const catalogBlock = buildCompactCatalogBlock(data.products);
     const historySnippet = Array.isArray(history)
@@ -1021,7 +1143,8 @@ app.post('/api/ai/recommend', async (req, res) => {
     } = req.body || {};
     const userDesc = String(description || note || '').trim();
     const selectedCats = Array.isArray(categories) ? categories.map(String) : [];
-    const data = await getShopBundle();
+    const { bundle: data, cacheStatus } = await getCachedShopBundle(getShopBundle);
+    res.setHeader('X-AIN-Cache', cacheStatus);
 
     let maxBudget = 400000;
     if (budget.includes('Dưới 200k')) maxBudget = 200000;
