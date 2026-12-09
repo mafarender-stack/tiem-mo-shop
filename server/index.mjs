@@ -366,7 +366,7 @@ function parseCustomPickLine(rawLine, index, maxBudget, userDesc) {
   if (!rawLine || /^NONE$/i.test(rawLine.trim())) return null;
   const parts = rawLine.split('|').map((s) => s.trim());
   const name = parts[0]?.replace(/^["']|["']$/g, '').trim();
-  if (!name || name.length < 3) return null;
+  if (!name || name.length < 3 || /^none$/i.test(name) || /^không có$/i.test(name)) return null;
 
   const parseNum = (val, fallback) => {
     const digits = String(val || '').replace(/\D/g, '');
