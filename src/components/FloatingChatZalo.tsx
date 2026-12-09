@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
+import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
 import {
   buildZaloOrderMessage,
   buildZaloUrl,
@@ -23,6 +24,7 @@ interface FloatingChatZaloProps {
   open: boolean;
   activeTab: ChatTab;
   shop: ShopInfo;
+  products: Product[];
   aiStatus: AiStatusResponse | null;
   inquiryItems: InquiryItem[];
   draftNote: string;
@@ -60,6 +62,7 @@ export function FloatingChatZalo({
   open,
   activeTab,
   shop,
+  products,
   aiStatus,
   inquiryItems,
   draftNote,
@@ -85,8 +88,15 @@ export function FloatingChatZalo({
   ]);
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [liveModel, setLiveModel] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const qrRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (aiStatus?.active_model && !liveModel) {
+      setLiveModel(aiStatus.active_model);
+    }
+  }, [aiStatus?.active_model, liveModel]);
 
   useEffect(() => {
     if (!showQr) return;
@@ -158,14 +168,35 @@ export function FloatingChatZalo({
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Bé Mơ chưa phản hồi được.');
       }
+      let finalReply: string = data.reply;
+      let finalMatched: Product[] = data.matchedProducts || [];
+      let finalModel: string = data.model || '';
+
+      if (data.provider === 'tiemmo_local_rag') {
+        const browserAi = await tryBrowserKeylessAiChat({
+          message: clean,
+          history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
+          products,
+          shopName: shop.name,
+        });
+        if (browserAi) {
+          finalReply = browserAi.reply;
+          if (browserAi.matchedProducts.length > 0) {
+            finalMatched = browserAi.matchedProducts;
+          }
+          finalModel = browserAi.model;
+        }
+      }
+
+      if (finalModel) setLiveModel(finalModel);
       setAiMessages((prev) => [
         ...prev,
         {
           id: `b-${Date.now()}`,
           role: 'bot',
-          text: data.reply,
-          matchedProducts: data.matchedProducts || [],
-          model: data.model,
+          text: finalReply,
+          matchedProducts: finalMatched,
+          model: finalModel,
         },
       ]);
     } catch (err) {
@@ -415,7 +446,7 @@ export function FloatingChatZalo({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="model-pill">
                   <Sparkles size={12} />
-                  <span>{aiStatus.active_model}</span>
+                  <span>{liveModel || aiStatus.active_model}</span>
                 </span>
                 <span style={{ fontSize: '11.5px', color: 'var(--ink-soft)' }}>
                   Zopalish Free AI

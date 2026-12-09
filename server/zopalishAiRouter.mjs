@@ -254,8 +254,42 @@ function extractBudgetFromText(text) {
 }
 
 export function localShopRagReply(userMessage, products = []) {
-  const q = String(userMessage ?? '').toLowerCase();
+  const q = String(userMessage ?? '').toLowerCase().trim();
   const budget = extractBudgetFromText(q);
+
+  // Conversational handling for greetings & store policy questions
+  const isGreeting = /^(chào|hello|hi|alo|shop ơi|bé mơ|xin chào)\b/i.test(q) && q.length < 36;
+  if (isGreeting) {
+    const picks = [
+      products.find((p) => p.id === 'ly-su-tho-kem'),
+      products.find((p) => p.id === 'hop-dau-tay-da-lat'),
+      products.find((p) => p.id === 'day-chuyen-co-bon-la'),
+    ].filter(Boolean);
+    const lines = picks.map((p) => `• ${p.name} (${formatVnd(p.price)} / ${p.unit}): ${p.shortDesc}`);
+    return {
+      reply: [
+        'Dạ chào bạn! Bé Mơ đang trực quầy Tiệm Mơ nè, hôm nay tiệm có nhiều món xinh lắm:',
+        ...lines,
+        'Bạn đang tìm quà cho ai hay tầm giá bao nhiêu để Bé Mơ chọn riêng cho nha?',
+      ].join('\n'),
+      matchedIds: picks.map((p) => p.id),
+    };
+  }
+
+  const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ)/i.test(q);
+  if (isPolicyAsk && budget === null) {
+    const picks = [
+      products.find((p) => p.id === 'hop-qua-mo-ngot-ngao'),
+      products.find((p) => p.id === 'gio-hoa-qua-may-nang-som'),
+    ].filter(Boolean);
+    return {
+      reply: [
+        'Dạ Tiệm Mơ KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Zalo (08:30 – 21:30 mỗi ngày) ạ!',
+        'Tiệm hỗ trợ gói quà, thắt nơ + viết thiệp tay miễn phí, chụp ảnh hàng thật trước khi giao nhanh nội thành nha. Bạn bấm "Chuyển sang Zalo" để shop báo phí ship chuẩn theo địa chỉ giúp bạn nhé!',
+      ].join('\n'),
+      matchedIds: picks.map((p) => p.id),
+    };
+  }
 
   const keywordGroups = [
     { cat: 'fruit', words: ['hoa quả', 'trái cây', 'dâu', 'nho', 'cherry', 'giỏ quả', 'tươi', 'ngọt', 'sức khỏe'] },
@@ -458,13 +492,12 @@ export class ZopalishAiRouter {
     const apiKey = this._resolveApiKey(spec) || spec.anonymousAuth || '';
     const headers = {
       'Content-Type': 'application/json',
+      'User-Agent': 'TiemMoShop/1.0 (https://tiem-mo-shop.onrender.com)',
+      'HTTP-Referer': 'https://tiem-mo-shop.onrender.com',
+      'X-Title': 'TiemMoShop',
     };
     if (!spec.noAuthHeader && apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
-    }
-    if (spec.id === 'openrouter_nemotron_free') {
-      headers['HTTP-Referer'] = 'https://zopalish.id.vn';
-      headers['X-Title'] = 'TiemMoShop';
     }
     const payload = {
       model: modelId,
@@ -573,6 +606,7 @@ export class ZopalishAiRouter {
         circuit_state: st.circuitState,
         cost_per_1m_usd: spec.costPer1mUsd,
         last_latency_ms: st.lastLatencyMs,
+        last_error: st.lastError,
       };
     });
     const active = providers.find((p) => p.callable) || providers[providers.length - 1];

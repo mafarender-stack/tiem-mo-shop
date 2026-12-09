@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { MessageCircle, Sparkles } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
+import { tryBrowserKeylessAiRecommend } from '../utils/browserFreeAi';
 import { formatVnd } from '../utils/zalo';
 
 interface AiGiftStudioProps {
+  shopName?: string;
   aiStatus: AiStatusResponse | null;
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
   onInspectProduct: (product: Product) => void;
@@ -24,6 +26,7 @@ interface RecommendResult {
 }
 
 export function AiGiftStudio({
+  shopName = 'Tiệm Mơ',
   aiStatus,
   onSendComboToZalo,
   onInspectProduct,
@@ -48,6 +51,30 @@ export function AiGiftStudio({
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Chưa tạo được gợi ý lúc này.');
+      }
+      if (data.provider === 'tiemmo_local_rag') {
+        const browserRec = await tryBrowserKeylessAiRecommend({
+          recipient,
+          budget,
+          style,
+          note,
+          pickedProducts: data.products || [],
+          totalPrice: data.totalPrice || 0,
+          shopName,
+        });
+        if (browserRec) {
+          data.reply = browserRec.reply;
+          data.giftNote = browserRec.giftNote;
+          data.model = browserRec.model;
+          data.zaloDraft = [
+            `Chào ${shopName}, mình muốn hỏi đặt combo quà cho ${recipient}:`,
+            ...(data.products || []).map(
+              (p: Product) => `- ${p.name} (${formatVnd(p.price)})`,
+            ),
+            `Tổng tạm tính: ${formatVnd(data.totalPrice || 0)}`,
+            `Nhờ shop viết thiệp: "${browserRec.giftNote}"`,
+          ].join('\n');
+        }
       }
       setResult(data);
     } catch (err) {

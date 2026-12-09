@@ -192,6 +192,7 @@ export function App() {
         />
 
         <AiGiftStudio
+          shopName={shopData.shop.name}
           aiStatus={aiStatus}
           onSendComboToZalo={handleSendComboToZalo}
           onInspectProduct={setInspectProduct}
@@ -283,6 +284,7 @@ export function App() {
         open={chatOpen}
         activeTab={chatTab}
         shop={shopData.shop}
+        products={shopData.products}
         aiStatus={aiStatus}
         inquiryItems={inquiryItems}
         draftNote={draftNote}

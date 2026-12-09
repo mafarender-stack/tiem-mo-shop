@@ -1,0 +1,192 @@
+import type { Product } from '../types';
+import { formatVnd } from './zalo';
+
+const PII_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const PII_PHONE_RE = /(?<!\d)(?:\+84|0)(?:[\s.-]?\d){8,9}(?!\d)/g;
+
+function sanitizeUserText(text: string): string {
+  return String(text || '')
+    .replace(PII_EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(PII_PHONE_RE, '[REDACTED_PHONE]')
+    .trim();
+}
+
+function normalizeAscii(str: string): string {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function extractMatchedProducts(replyText: string, products: Product[]): Product[] {
+  const matched: Product[] = [];
+  const bracketMatch = replyText.match(/\[PRODUCTS:\s*([^\]]+)\]/i);
+  if (bracketMatch) {
+    const tokens = bracketMatch[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const tok of tokens) {
+      const exact = products.find((p) => p.id === tok);
+      if (exact && !matched.some((m) => m.id === exact.id)) {
+        matched.push(exact);
+        continue;
+      }
+      const normTok = normalizeAscii(tok);
+      const fuzzy = products.find(
+        (p) =>
+          normalizeAscii(p.id).includes(normTok) ||
+          normalizeAscii(p.name).includes(normTok) ||
+          normTok.includes(normalizeAscii(p.name)),
+      );
+      if (fuzzy && !matched.some((m) => m.id === fuzzy.id)) {
+        matched.push(fuzzy);
+      }
+    }
+  }
+
+  const normReply = normalizeAscii(replyText);
+  for (const p of products) {
+    if (matched.length >= 3) break;
+    if (normReply.includes(normalizeAscii(p.name)) && !matched.some((m) => m.id === p.id)) {
+      matched.push(p);
+    }
+  }
+  return matched;
+}
+
+function buildCatalogSnippet(products: Product[]): string {
+  return products
+    .map((p) => `- [${p.id}] ${p.name} | ${formatVnd(p.price)} / ${p.unit} | ${p.shortDesc}`)
+    .join('\n');
+}
+
+export async function tryBrowserKeylessAiChat(params: {
+  message: string;
+  history: Array<{ role: string; text: string }>;
+  products: Product[];
+  shopName: string;
+}): Promise<{ ok: true; reply: string; matchedProducts: Product[]; model: string } | null> {
+  const { message, history, products, shopName } = params;
+  if (!products || products.length === 0) return null;
+
+  const cleanMessage = sanitizeUserText(message);
+  const historyLines = history
+    .slice(-4)
+    .map((m) => `${m.role === 'user' ? 'Khách' : 'Bé Mơ'}: ${sanitizeUserText(m.text).slice(0, 180)}`)
+    .join('\n');
+
+  const systemPrompt = [
+    `Bạn là Bé Mơ — trợ lý AI dễ thương của cửa hàng "${shopName}".`,
+    'Cửa hàng bán đồ lưu niệm, hoa quả tươi, trang sức và hộp quà.',
+    'Quy tắc: Chỉ gợi ý món có trong danh mục bên dưới với đúng mệnh giá VND; nhắc khách bấm "Chuyển sang Zalo" hoặc "Mua qua Zalo" để đặt hàng; trả lời 3-4 câu tiếng Việt tự nhiên, ấm áp; cuối câu thêm 1 dòng [PRODUCTS: id1, id2].',
+    '',
+    'Danh mục sản phẩm:',
+    buildCatalogSnippet(products),
+  ].join('\n');
+
+  const userPrompt = historyLines
+    ? `Lịch sử gần đây:\n${historyLines}\n\nKhách hỏi: ${cleanMessage}`
+    : cleanMessage;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const resp = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const rawText = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (rawText.length < 15) return null;
+
+    const matchedProducts = extractMatchedProducts(rawText, products);
+    const reply = rawText.replace(/\[PRODUCTS:\s*[^\]]*\]/gi, '').trim();
+    const modelName = String(data?.model || 'pollinations/openai');
+    return {
+      ok: true,
+      reply,
+      matchedProducts,
+      model: modelName,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function tryBrowserKeylessAiRecommend(params: {
+  recipient: string;
+  budget: string;
+  style: string;
+  note: string;
+  pickedProducts: Product[];
+  totalPrice: number;
+  shopName: string;
+}): Promise<{ reply: string; giftNote: string; model: string } | null> {
+  const { recipient, budget, style, note, pickedProducts, totalPrice, shopName } = params;
+  if (!pickedProducts.length) return null;
+
+  const pickedText = pickedProducts
+    .map((p) => `${p.name} (${formatVnd(p.price)})`)
+    .join(' + ');
+
+  const systemPrompt = [
+    `Bạn là Bé Mơ của cửa hàng "${shopName}".`,
+    'Hãy viết 1 lời tư vấn combo (2 câu tiếng Việt dễ thương) và 1 câu chúc ghi thiệp ngắn gọn theo đúng 2 dòng:',
+    'GOI_Y: <2 câu tư vấn>',
+    'LOI_CHUC: <1 câu chúc viết thiệp>',
+  ].join('\n');
+
+  const userPrompt = `Người nhận: ${sanitizeUserText(recipient)} | Ngân sách: ${budget} | Phong cách: ${style} | Ghi chú: ${sanitizeUserText(note) || 'Không có'}\nCombo: ${pickedText} (Tổng ${formatVnd(totalPrice)})`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const resp = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const text = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (text.length < 15) return null;
+
+    const goiYMatch = text.match(/GOI_Y:\s*([\s\S]*?)(?=LOI_CHUC:|$)/i);
+    const loiChucMatch = text.match(/LOI_CHUC:\s*([\s\S]*)/i);
+    if (!goiYMatch?.[1]?.trim()) return null;
+
+    return {
+      reply: goiYMatch[1].trim(),
+      giftNote:
+        loiChucMatch?.[1]?.trim() ||
+        `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và ấm áp nhé!`,
+      model: String(data?.model || 'pollinations/openai'),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
