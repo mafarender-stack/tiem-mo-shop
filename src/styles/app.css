@@ -2263,6 +2263,7 @@ a {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+  padding-right: 44px;
 }
 
 .modal-util-btn {
