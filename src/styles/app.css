@@ -572,28 +572,36 @@ a {
 .product-thumb-btn {
   position: relative;
   border: none;
-  padding: 0;
+  padding: 12px 12px 0;
+  background: transparent;
+  width: 100%;
+  display: block;
+}
+
+.product-thumb-frame {
+  border-radius: 18px;
+  overflow: hidden;
   background: var(--surface-cream);
   aspect-ratio: 1 / 1;
   width: 100%;
-  overflow: hidden;
+  border: 1px solid var(--border-soft);
 }
 
-.product-thumb-btn img {
+.product-thumb-frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition: transform 0.25s ease;
 }
 
-.product-card:hover .product-thumb-btn img {
+.product-card:hover .product-thumb-frame img {
   transform: scale(1.03);
 }
 
 .product-badge {
   position: absolute;
-  left: 12px;
-  top: 12px;
+  left: 22px;
+  top: 22px;
   padding: 5px 11px;
   border-radius: var(--radius-pill);
   background: rgba(255, 253, 249, 0.94);
@@ -654,19 +662,73 @@ a {
   flex: 1;
 }
 
+.product-price-block {
+  margin-bottom: 12px;
+}
+
 .product-price-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 2px;
+  flex-wrap: wrap;
 }
 
-.product-price {
+.product-price,
+.product-price-range {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ink-cocoa);
   font-variant-numeric: tabular-nums;
+}
+
+.product-price-note {
+  display: block;
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.product-stores-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.stores-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.store-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.store-logo-dot {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
 .product-unit {
@@ -1313,6 +1375,161 @@ a {
   line-height: 1.6;
 }
 
+/* Seasonal Decor Overlays & Music Player */
+.seasonal-decor-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 36;
+  overflow: hidden;
+}
+
+.santa-sleigh-track {
+  position: fixed;
+  top: 76px;
+  left: -220px;
+  opacity: 0.9;
+  animation: santaGlide 34s linear infinite;
+}
+
+@keyframes santaGlide {
+  0% {
+    transform: translateX(0) translateY(0);
+  }
+  25% {
+    transform: translateX(35vw) translateY(8px);
+  }
+  50% {
+    transform: translateX(70vw) translateY(-6px);
+  }
+  75% {
+    transform: translateX(105vw) translateY(6px);
+  }
+  100% {
+    transform: translateX(calc(100vw + 260px)) translateY(0);
+  }
+}
+
+.decor-top-left-sway {
+  position: fixed;
+  top: 66px;
+  left: 8px;
+  transform-origin: top center;
+  animation: gentleSway 5.5s ease-in-out infinite;
+  opacity: 0.92;
+}
+
+.decor-corner-left {
+  position: fixed;
+  left: 10px;
+  bottom: 72px;
+  opacity: 0.94;
+  transform: scale(0.76);
+  transform-origin: bottom left;
+}
+
+@keyframes gentleSway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+.music-pill {
+  position: fixed;
+  left: 20px;
+  bottom: 22px;
+  z-index: 48;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-soft);
+  box-shadow: var(--shadow-card);
+}
+
+.music-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--ain-burgundy);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.music-mute-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-milk);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.music-meta {
+  line-height: 1.2;
+}
+
+.music-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--season-pill-ink);
+}
+
+.music-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-cocoa);
+  white-space: nowrap;
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.eq-bars span {
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent-berry);
+  animation: eqBounce 0.9s ease-in-out infinite;
+}
+
+.eq-bars span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.eq-bars span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes eqBounce {
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1360,8 +1577,16 @@ a {
 @media (max-width: 640px) {
   .nav-links,
   .brand-handle,
-  .season-pill-label {
+  .season-pill-label,
+  .decor-corner-left,
+  .music-meta {
     display: none;
+  }
+
+  .music-pill {
+    left: 14px;
+    bottom: 16px;
+    padding: 5px;
   }
 
   .brand {

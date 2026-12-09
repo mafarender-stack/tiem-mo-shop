@@ -9,6 +9,8 @@ import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
+import { SeasonalDecorOverlay } from './components/SeasonalDecorOverlay';
+import { SeasonalMusicPlayer } from './components/SeasonalMusicPlayer';
 import type {
   AiStatusResponse,
   InquiryItem,
@@ -234,6 +236,8 @@ export function App() {
   return (
     <>
       <SeasonalCanvas season={resolvedSeason} enabled={effectsEnabled} />
+      <SeasonalDecorOverlay season={resolvedSeason} enabled={effectsEnabled} />
+      <SeasonalMusicPlayer season={resolvedSeason} />
 
       <Navbar
         shopName={shopData.shop.name}

@@ -14,6 +14,16 @@ export interface ShopInfo {
 export type SeasonId = 'christmas' | 'new_year' | 'spring' | 'summer' | 'autumn';
 export type SeasonMode = 'auto' | SeasonId;
 
+export type StoreId =
+  | 'daiso'
+  | 'oliveyoung'
+  | 'artbox'
+  | 'lottemart'
+  | 'emart'
+  | 'clue'
+  | 'ost'
+  | 'butter';
+
 export interface CategoryItem {
   id: string;
   label: string;
@@ -24,6 +34,9 @@ export interface Product {
   name: string;
   category: string;
   price: number;
+  priceMin?: number;
+  priceMax?: number;
+  stores?: StoreId[];
   unit: string;
   badge?: string;
   shortDesc: string;

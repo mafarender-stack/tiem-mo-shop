@@ -1,6 +1,5 @@
-import { Check, MessageCircle, Plus, Search } from 'lucide-react';
-import type { CategoryItem, Product } from '../types';
-import { formatVnd } from '../utils/zalo';
+import { Check, MessageCircle, Plus, Search, Store } from 'lucide-react';
+import type { CategoryItem, Product, StoreId } from '../types';
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
 
@@ -32,6 +31,92 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
   { id: '200to400', label: '200k – 400k' },
   { id: 'over400', label: 'Trên 400k' },
 ];
+
+interface StoreMeta {
+  name: string;
+  shortMark: string;
+  bg: string;
+  color: string;
+  border: string;
+  dot: string;
+}
+
+const STORE_META: Record<StoreId, StoreMeta> = {
+  daiso: {
+    name: 'Daiso Korea',
+    shortMark: 'D',
+    bg: '#FFF0F2',
+    color: '#C8102E',
+    border: '#F7C9D0',
+    dot: '#E60023',
+  },
+  oliveyoung: {
+    name: 'Olive Young',
+    shortMark: 'OY',
+    bg: '#F1F9E8',
+    color: '#467418',
+    border: '#CBE3B1',
+    dot: '#7FB82D',
+  },
+  artbox: {
+    name: 'ARTBOX',
+    shortMark: 'AB',
+    bg: '#FFF6E8',
+    color: '#B45309',
+    border: '#F7DAA9',
+    dot: '#F59E0B',
+  },
+  lottemart: {
+    name: 'Lotte Mart',
+    shortMark: 'L',
+    bg: '#FEF0F1',
+    color: '#B91C1C',
+    border: '#F5C6CA',
+    dot: '#DC2626',
+  },
+  emart: {
+    name: 'E-Mart',
+    shortMark: 'e',
+    bg: '#FFFBEB',
+    color: '#92400E',
+    border: '#FDE68A',
+    dot: '#FBBF24',
+  },
+  clue: {
+    name: 'CLUE',
+    shortMark: 'C',
+    bg: '#F6F1FF',
+    color: '#6D28D9',
+    border: '#DDD6FE',
+    dot: '#8B5CF6',
+  },
+  ost: {
+    name: 'O.S.T',
+    shortMark: 'O',
+    bg: '#EFF6FF',
+    color: '#1D4ED8',
+    border: '#BFDBFE',
+    dot: '#3B82F6',
+  },
+  butter: {
+    name: 'Butter Shop',
+    shortMark: 'B',
+    bg: '#FFF8E1',
+    color: '#A16207',
+    border: '#FDE047',
+    dot: '#EAB308',
+  },
+};
+
+function formatPriceShort(amount: number): string {
+  return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
+}
+
+function formatPriceRange(product: Product): string {
+  const minVal = product.priceMin ?? Math.max(10000, Math.round((product.price * 0.9) / 5000) * 5000);
+  const maxVal = product.priceMax ?? Math.round((product.price * 1.15) / 5000) * 5000;
+  return `~${formatPriceShort(minVal)} – ${formatPriceShort(maxVal)}`;
+}
 
 export function CatalogSection({
   categories,
@@ -121,6 +206,10 @@ export function CatalogSection({
           <div className="product-grid">
             {products.map((product) => {
               const isPicked = pickedIds.has(product.id);
+              const storeIds: StoreId[] = product.stores?.length
+                ? product.stores
+                : ['daiso', 'oliveyoung'];
+
               return (
                 <article key={product.id} className="product-card">
                   <button
@@ -129,7 +218,9 @@ export function CatalogSection({
                     onClick={() => onInspectProduct(product)}
                     aria-label={`Xem chi tiết ${product.name}`}
                   >
-                    <img src={product.image} alt={product.name} loading="lazy" />
+                    <div className="product-thumb-frame">
+                      <img src={product.image} alt={product.name} loading="lazy" />
+                    </div>
                     {product.badge && <span className="product-badge">{product.badge}</span>}
                   </button>
 
@@ -148,9 +239,43 @@ export function CatalogSection({
 
                     <p className="product-short">{product.shortDesc}</p>
 
-                    <div className="product-price-row">
-                      <span className="product-price">{formatVnd(product.price)}</span>
-                      <span className="product-unit">/ {product.unit}</span>
+                    <div className="product-price-block">
+                      <div className="product-price-row">
+                        <span className="product-price-range">{formatPriceRange(product)}</span>
+                        <span className="product-unit">/ {product.unit}</span>
+                      </div>
+                      <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                    </div>
+
+                    <div className="product-stores-row" aria-label="Chuỗi cửa hàng phân phối">
+                      <span className="stores-label">
+                        <Store size={12} />
+                        <span>Nơi mua:</span>
+                      </span>
+                      {storeIds.map((sid) => {
+                        const meta = STORE_META[sid];
+                        if (!meta) return null;
+                        return (
+                          <span
+                            key={sid}
+                            className="store-badge"
+                            style={{
+                              backgroundColor: meta.bg,
+                              color: meta.color,
+                              borderColor: meta.border,
+                            }}
+                          >
+                            <span
+                              className="store-logo-dot"
+                              style={{ backgroundColor: meta.dot }}
+                              aria-hidden="true"
+                            >
+                              {meta.shortMark}
+                            </span>
+                            <span>{meta.name}</span>
+                          </span>
+                        );
+                      })}
                     </div>
 
                     <div className="product-actions">
