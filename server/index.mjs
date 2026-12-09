@@ -953,10 +953,10 @@ app.post('/api/ai/chat', async (req, res) => {
     const systemPrompt = [
       `Bạn là trợ lý tư vấn thông minh, tinh tế của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
       `Thông tin shop: Bán sẵn đồ Hàn/hoa quả/lưu niệm/trang sức/quần áo/mỹ phẩm VÀ nhận PICK ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB...).`,
-      `Hỗ trợ: ${data.shop.hours || 'Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng'}. Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo.`,
-      `Cách đặt hàng: Khách chốt qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" (5 ô: Tên, Địa chỉ, SĐT, Instagram, Tên sản phẩm) ngay trên web nếu không vào được Instagram. Web KHÔNG thanh toán online, KHÔNG có giỏ hàng thu tiền và KHÔNG dùng Zalo/ZaloPay.`,
+      `Hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường), 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo.`,
+      `Cách đặt hàng: Khách chốt đơn qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" (5 ô: Tên, Địa chỉ, SĐT, Instagram, Tên sản phẩm) ngay trên web. Sau khi gửi form, shop sẽ liên hệ xác nhận qua Instagram ${igHandle} hoặc số điện thoại khách cung cấp. Web KHÔNG thanh toán online.`,
       'Quy tắc bắt buộc:',
-      '1. CHỈ trả lời bằng 100% tiếng Việt tự nhiên, chuẩn xác, KHÔNG chêm chữ Trung Quốc/Nhật, TUYỆT ĐỐI KHÔNG bịa ra Zalo, ZaloPay, COD hay tính năng web không có.',
+      '1. CHỈ trả lời bằng 100% tiếng Việt chuẩn tự nhiên, chuẩn xác, KHÔNG chêm chữ Trung Quốc/Nhật. Trả lời ngắn gọn 3–5 câu súc tích.',
       '2. Trả lời linh hoạt, thông minh MỌI kiểu câu hỏi trong 3–5 câu ngắn gọn: hỏi về loại da (da dầu mụn, da khô, nhạy cảm), tư vấn quà tặng theo tuổi/dịp/tính cách, chọn size, so sánh sản phẩm, hỏi thông tin shop/bill/ship, hay trò chuyện thoải mái.',
       '3. Nếu trong KHO SẴN bên dưới có món thật sự khớp nhu cầu, gợi ý tự nhiên kèm khoảng giá VND và ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID) ở dòng cuối cùng.',
       '4. Nếu khách hỏi món cần pick riêng ngoài kho, hỏi tư vấn da/quà chung, hoặc chỉ hỏi thông tin shop/cách mua thì TƯ VẤN CHUYÊN SÂU RÕ TÊN MÓN HÀN PHÙ HỢP (hoặc trả lời trực tiếp câu hỏi) và ghi `[PRODUCTS: NONE]` ở dòng cuối — TUYỆT ĐỐI không ép ghép sản phẩm kho sẵn không liên quan.',
@@ -990,7 +990,9 @@ app.post('/api/ai/chat', async (req, res) => {
         : extractProductIdsFromText(result.text, data.products);
 
     const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
-    const cleanReply = stripProductTag(result.text);
+    const cleanReply = stripProductTag(result.text)
+      .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
+      .replace(/\bZalo\b/gi, `Instagram ${igHandle}`);
 
     res.json({
       ok: true,
@@ -1052,7 +1054,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     const fullCatalogBlock = buildCompactCatalogBlock(data.products);
     const jsonSystemPrompt = [
       `Bạn là chuyên gia tư vấn Personal Shopper cực kỳ thông minh, khéo léo của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
-      `Thông tin shop: AIN bán sẵn đồ tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB, COSRX, Rom&nd...). Hỗ trợ: ${data.shop.hours || 'Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng'}. Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách đặt qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" trên web.`,
+      `Thông tin shop: AIN bán sẵn đồ tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB, COSRX, Rom&nd...). Giờ hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường) và 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách đặt qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" trên web.`,
       'NGUYÊN TẮC CỐT LÕI:',
       '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip bên trên nếu khách đang hỏi chuyện khác.',
       '2. Chọn CHÍNH XÁC 1 trong 3 mode:',
