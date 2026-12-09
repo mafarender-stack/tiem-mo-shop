@@ -30,10 +30,11 @@ if (fs.existsSync(PUBLIC_DIR)) {
   fs.cpSync(PUBLIC_DIR, DIST_DIR, { recursive: true });
 }
 
+const buildVersion = Date.now();
 const rawHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf-8');
 const builtHtml = rawHtml.replace(
   '<script type="module" src="/src/main.tsx"></script>',
-  '<link rel="stylesheet" href="/assets/app.css" />\n    <script type="module" src="/assets/app.js"></script>',
+  `<link rel="stylesheet" href="/assets/app.css?v=${buildVersion}" />\n    <script type="module" src="/assets/app.js?v=${buildVersion}"></script>`,
 );
 fs.writeFileSync(path.join(DIST_DIR, 'index.html'), builtHtml, 'utf-8');
 
