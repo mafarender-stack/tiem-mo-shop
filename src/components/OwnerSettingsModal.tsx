@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dispatchClientEmailRelay } from '../utils/emailRelay';
 import {
   Activity,
+  Bell,
   Check,
   Copy,
   Database,
@@ -11,9 +12,11 @@ import {
   FileSpreadsheet,
   HardDriveDownload,
   ImagePlus,
+  Instagram,
   KeyRound,
   Lock,
   LogOut,
+  MailCheck,
   Package,
   Plus,
   RefreshCw,
@@ -52,6 +55,22 @@ interface AdminSecrets {
   exportToken: string;
   sheetsWebhookUrl: string;
   notifyEmail: string;
+  smtpUser?: string;
+  hasSmtpPass?: boolean;
+  hasResendKey?: boolean;
+  emailMode?: 'gmail_smtp' | 'resend' | 'apps_script' | 'formsubmit';
+}
+
+interface AdminNotificationItem {
+  id: number;
+  type: string;
+  refCode: string;
+  title: string;
+  body: string;
+  customerIg: string;
+  customerPhone: string;
+  isRead: boolean;
+  createdAt: string;
 }
 
 interface InquiryRecord {
@@ -69,13 +88,16 @@ interface OwnerSettingsModalProps {
   shop: ShopInfo;
   products: Product[];
   categories: CategoryItem[];
+  initialTab?: 'notifications' | 'products';
   onClose: () => void;
   onSaved: (updated: ShopInfo) => void;
   onCatalogRefresh: () => void;
+  onAdminAuthChange?: (loggedIn: boolean) => void;
+  onUnreadChange?: (count: number) => void;
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'products' | 'orders' | 'inquiries' | 'system' | 'settings';
+type AdminTab = 'notifications' | 'products' | 'orders' | 'inquiries' | 'system' | 'settings';
 
 interface SystemLaneMetric {
   id: string;
@@ -159,13 +181,20 @@ const ADMIN_STORE_OPTIONS: Array<{ id: StoreId; label: string }> = [
 ];
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
+  var d = JSON.parse(e.postData.contents);
+  if (d.action === "notify_email" && d.notifyEmail) {
+    MailApp.sendEmail(d.notifyEmail, d.subject || "[AIN Korea] Thông báo mới", d.text || "");
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, emailed: true })).setMimeType(ContentService.MimeType.JSON);
+  }
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(["Mã đơn", "Thời gian", "Tên khách hàng", "Địa chỉ", "SĐT", "Instagram", "Sản phẩm muốn mua", "Trạng thái"]);
   }
-  var d = JSON.parse(e.postData.contents);
   sheet.appendRow([d.orderCode, d.createdAt, d.customerName, d.address, "'" + d.phone, d.customerIg, d.productName, d.status || "Mới"]);
-  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  if (d.notifyEmail && !d.test) {
+    MailApp.sendEmail(d.notifyEmail, "[AIN] Đơn mới " + d.orderCode + " - " + d.customerName, "Khách: " + d.customerName + "\\nSĐT: " + d.phone + "\\nIG: " + d.customerIg + "\\nĐ/C: " + d.address + "\\nMón: " + d.productName);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, emailed: Boolean(d.notifyEmail) })).setMimeType(ContentService.MimeType.JSON);
 }`;
 
 const ORDER_STATUSES = ['Mới', 'Đã báo giá', 'Đã chốt', 'Đã giao', 'Đã hủy'];
@@ -202,9 +231,12 @@ export function OwnerSettingsModal({
   shop,
   products,
   categories,
+  initialTab = 'products',
   onClose,
   onSaved,
   onCatalogRefresh,
+  onAdminAuthChange,
+  onUnreadChange,
   onToast,
 }: OwnerSettingsModalProps) {
   const [authChecked, setAuthChecked] = useState(false);
@@ -213,14 +245,23 @@ export function OwnerSettingsModal({
     exportToken: '',
     sheetsWebhookUrl: '',
     notifyEmail: 'mafarender@gmail.com',
+    smtpUser: 'mafarender@gmail.com',
+    hasSmtpPass: false,
+    hasResendKey: false,
+    emailMode: 'formsubmit',
   });
   const [loginUsername, setLoginUsername] = useState('admin');
   const [loginPassword, setLoginPassword] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>('products');
+  const [tab, setTab] = useState<AdminTab>(initialTab);
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
+
+  // Web Notification Center
+  const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
 
   // Shop settings + email + account credentials change
   const [name, setName] = useState(shop.name);
@@ -229,6 +270,9 @@ export function OwnerSettingsModal({
   );
   const [hours, setHours] = useState(shop.hours);
   const [notifyEmail, setNotifyEmail] = useState('mafarender@gmail.com');
+  const [smtpUser, setSmtpUser] = useState('mafarender@gmail.com');
+  const [smtpPassInput, setSmtpPassInput] = useState('');
+  const [resendKeyInput, setResendKeyInput] = useState('');
   const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
@@ -284,12 +328,14 @@ export function OwnerSettingsModal({
   async function loadProtectedAdminData() {
     setLoadingOrders(true);
     setLoadingInq(true);
+    setLoadingNotifs(true);
     try {
-      const [dbRes, prodsRes, ordRes, inqRes] = await Promise.all([
+      const [dbRes, prodsRes, ordRes, inqRes, notifRes] = await Promise.all([
         fetch('/api/db/status').then((r) => r.json()),
         fetch('/api/admin/products').then((r) => r.json()),
         fetch('/api/orders').then((r) => r.json()),
         fetch('/api/inquiries').then((r) => r.json()),
+        fetch('/api/admin/notifications').then((r) => r.json()),
       ]);
       if (dbRes?.ok) setDbStatus(dbRes);
       if (prodsRes?.ok && Array.isArray(prodsRes.products)) {
@@ -301,11 +347,18 @@ export function OwnerSettingsModal({
       if (inqRes?.ok && Array.isArray(inqRes.inquiries)) {
         setInquiries(inqRes.inquiries);
       }
+      if (notifRes?.ok && Array.isArray(notifRes.items)) {
+        setNotifications(notifRes.items);
+        const uCount = Number(notifRes.unreadCount || 0);
+        setUnreadCount(uCount);
+        onUnreadChange?.(uCount);
+      }
     } catch {
       // ignore
     } finally {
       setLoadingOrders(false);
       setLoadingInq(false);
+      setLoadingNotifs(false);
     }
   }
 
@@ -317,17 +370,21 @@ export function OwnerSettingsModal({
       if (res?.authenticated && res.user) {
         setAdminUser(res.user);
         setNewUsernameInput(res.user.username);
+        onAdminAuthChange?.(true);
         if (res.secrets) {
           setAdminSecrets(res.secrets);
           setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
           setNotifyEmail(res.secrets.notifyEmail || 'mafarender@gmail.com');
+          setSmtpUser(res.secrets.smtpUser || res.secrets.notifyEmail || 'mafarender@gmail.com');
         }
         await loadProtectedAdminData();
       } else {
         setAdminUser(null);
+        onAdminAuthChange?.(false);
       }
     } catch {
       setAdminUser(null);
+      onAdminAuthChange?.(false);
     } finally {
       setAuthChecked(true);
     }
@@ -353,9 +410,10 @@ export function OwnerSettingsModal({
     setHours(shop.hours);
     setError('');
     if (open) {
+      setTab(initialTab);
       checkAdminSession();
     }
-  }, [shop, open]);
+  }, [shop, open, initialTab]);
 
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
@@ -384,10 +442,12 @@ export function OwnerSettingsModal({
       }
       setAdminUser(data.user);
       setNewUsernameInput(data.user.username);
+      onAdminAuthChange?.(true);
       if (data.secrets) {
         setAdminSecrets(data.secrets);
         setSheetsWebhookUrl(data.secrets.sheetsWebhookUrl || '');
         setNotifyEmail(data.secrets.notifyEmail || 'mafarender@gmail.com');
+        setSmtpUser(data.secrets.smtpUser || data.secrets.notifyEmail || 'mafarender@gmail.com');
       }
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
@@ -404,9 +464,50 @@ export function OwnerSettingsModal({
     setAdminUser(null);
     setOrders([]);
     setInquiries([]);
+    setNotifications([]);
+    setUnreadCount(0);
     setAdminProducts([]);
     setSystemStatus(null);
+    onAdminAuthChange?.(false);
     onToast('Đã đăng xuất tài khoản Quản trị.');
+  }
+
+  async function handleMarkNotifRead(id: number) {
+    try {
+      const resp = await fetch('/api/admin/notifications/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.ok) {
+        setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+        const uCount = Number(data.unreadCount || 0);
+        setUnreadCount(uCount);
+        onUnreadChange?.(uCount);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleMarkAllNotifsRead() {
+    try {
+      const resp = await fetch('/api/admin/notifications/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setUnreadCount(0);
+        onUnreadChange?.(0);
+        onToast('Đã đánh dấu toàn bộ thông báo là đã đọc.');
+      }
+    } catch {
+      // ignore
+    }
   }
 
   function resetProductEditor(forCreate = true) {
@@ -590,19 +691,51 @@ export function OwnerSettingsModal({
     setSaving(true);
     setError('');
     try {
+      const bodyPayload: Record<string, unknown> = {
+        name,
+        instagramHandle,
+        hours,
+        notifyEmail,
+        smtpUser,
+      };
+      if (smtpPassInput.trim()) bodyPayload.smtpPass = smtpPassInput.trim();
+      if (resendKeyInput.trim()) bodyPayload.resendApiKey = resendKeyInput.trim();
+
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, instagramHandle, hours, notifyEmail }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Không lưu được cài đặt.');
       }
       if (data.secrets) setAdminSecrets(data.secrets);
+      setSmtpPassInput('');
+      setResendKeyInput('');
       onSaved(data.shop);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleClearEmailSecret(flag: 'clearSmtpPass' | 'clearResendKey') {
+    setSaving(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/shop/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [flag]: true }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xoá được khoá cũ.');
+      if (data.secrets) setAdminSecrets(data.secrets);
+      onToast('Đã xoá mật khẩu / khoá kết nối cũ.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi xoá khoá.');
     } finally {
       setSaving(false);
     }
@@ -862,7 +995,7 @@ export function OwnerSettingsModal({
           </div>
         ) : !adminUser ? (
           <div className="admin-login-card">
-            <img src="/images/ain-logo.jpg" alt="AIN Seoul Studio" className="admin-login-logo" />
+            <img src="/images/ain-logo.jpg?v=ad2" alt="AIN Seoul Studio" className="admin-login-logo" />
             <h3
               id="owner-settings-title"
               style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
@@ -954,6 +1087,19 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
+                aria-selected={tab === 'notifications'}
+                className={`admin-tab-btn ${tab === 'notifications' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('notifications');
+                  loadProtectedAdminData();
+                }}
+              >
+                <Bell size={14} />
+                <span>Thông báo{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={tab === 'products'}
                 className={`admin-tab-btn ${tab === 'products' ? 'active' : ''}`}
                 onClick={() => setTab('products')}
@@ -1014,6 +1160,122 @@ export function OwnerSettingsModal({
             {error && (
               <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
                 {error}
+              </div>
+            )}
+
+            {tab === 'notifications' && (
+              <div className="admin-orders-pane">
+                <div className="admin-orders-toolbar">
+                  <div style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+                    <strong>Hộp thư thông báo 3 kênh</strong> — Chưa đọc:{' '}
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>{unreadCount}</strong>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                        onClick={handleMarkAllNotifsRead}
+                      >
+                        <Check size={13} />
+                        <span>Đánh dấu tất cả đã đọc</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                      onClick={() => loadProtectedAdminData()}
+                    >
+                      <RefreshCw size={13} />
+                      <span>Làm mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="admin-list-scroll">
+                  {loadingNotifs ? (
+                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                      Đang tải hộp thư thông báo...
+                    </div>
+                  ) : notifications.length === 0 ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
+                      Chưa có thông báo mới. Khi có khách gửi đơn nhanh hoặc nhắn trực tiếp, thông báo sẽ hiện ngay tại đây, reo chuông báo trên web và chuyển về Gmail/Instagram.
+                    </div>
+                  ) : (
+                    notifications.map((n) => {
+                      const cleanCustomerIg = String(n.customerIg || '')
+                        .trim()
+                        .replace(/^@+/, '')
+                        .replace(/[^a-zA-Z0-9._]/g, '');
+                      return (
+                        <div
+                          key={n.id}
+                          className={`admin-notif-row ${!n.isRead ? 'admin-notif-unread' : ''}`}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              {!n.isRead && (
+                                <span
+                                  style={{
+                                    width: '8px',
+                                    height: '8px',
+                                    borderRadius: '999px',
+                                    background: '#c62828',
+                                    display: 'inline-block',
+                                  }}
+                                />
+                              )}
+                              <span className="sheet-sync-badge" style={{ background: n.type === 'order' ? '#edf9f2' : '#f4eef7', color: n.type === 'order' ? '#13613c' : '#5e2b7a' }}>
+                                {n.type === 'order' ? 'Đơn đặt' : 'Tin nhắn'}
+                              </span>
+                              <strong style={{ fontSize: '13.5px' }}>{n.title}</strong>
+                            </div>
+                            <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                              {new Date(n.createdAt).toLocaleString('vi-VN')}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '12.5px', color: 'var(--ink-body)', lineHeight: 1.45 }}>
+                            {n.body}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                              {n.customerPhone ? `SĐT: ${n.customerPhone}` : ''}
+                              {n.customerPhone && n.customerIg ? ' · ' : ''}
+                              {n.customerIg ? `IG: ${n.customerIg}` : ''}
+                            </span>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              {cleanCustomerIg && (
+                                <a
+                                  href={`https://www.instagram.com/${cleanCustomerIg}/`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn-pick-card"
+                                  style={{ padding: '4px 9px', fontSize: '11.5px', textDecoration: 'none' }}
+                                >
+                                  <Instagram size={12} />
+                                  <span>Nhắn IG khách</span>
+                                </a>
+                              )}
+                              {!n.isRead && (
+                                <button
+                                  type="button"
+                                  className="btn-pick-card"
+                                  style={{ padding: '4px 9px', fontSize: '11.5px' }}
+                                  onClick={() => handleMarkNotifRead(n.id)}
+                                >
+                                  <Check size={12} />
+                                  <span>Đánh dấu đã đọc</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             )}
 
@@ -1647,9 +1909,32 @@ export function OwnerSettingsModal({
 
             {tab === 'settings' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '420px', overflowY: 'auto', paddingRight: '4px' }}>
+                <div className="channel-status-strip">
+                  <div className="channel-status-pill">
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>1. Tài khoản Web (Realtime)</strong>
+                    <span style={{ color: '#13613c', fontWeight: 600 }}>Đang hoạt động · Chuông báo góc trên</span>
+                  </div>
+                  <div className="channel-status-pill">
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'rookie_club26'})</strong>
+                    <span style={{ color: '#13613c', fontWeight: 600 }}>Đang hoạt động · Nút nhắn khách 1 chạm</span>
+                  </div>
+                  <div className="channel-status-pill">
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>3. Gmail ({notifyEmail || 'mafarender@gmail.com'})</strong>
+                    <span style={{ color: adminSecrets.emailMode === 'formsubmit' ? '#92400e' : '#13613c', fontWeight: 600 }}>
+                      {adminSecrets.emailMode === 'gmail_smtp'
+                        ? 'Gmail SMTP tức thì (~1 giây)'
+                        : adminSecrets.emailMode === 'resend'
+                          ? 'Resend API tức thì'
+                          : adminSecrets.emailMode === 'apps_script'
+                            ? 'Google Apps Script MailApp'
+                            : 'FormSubmit dự phòng (cài App Password để gửi 1s)'}
+                    </span>
+                  </div>
+                </div>
+
                 <form onSubmit={handleSaveSettings} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)' }}>
-                    Thông tin cửa hàng &amp; Instagram
+                    Thông tin cửa hàng, Instagram &amp; Kênh gửi Gmail tức thì
                   </strong>
                   <label style={{ fontSize: '13px', fontWeight: 600 }}>
                     Tên cửa hàng
@@ -1705,10 +1990,92 @@ export function OwnerSettingsModal({
                         {testingEmail ? 'Đang gửi...' : 'Gửi email thử'}
                       </button>
                     </div>
-                    <span style={{ display: 'block', marginTop: '4px', fontSize: '11.5px', fontWeight: 400, color: 'var(--ink-muted)' }}>
-                      Lần đầu kích hoạt, mở hộp thư Gmail bấm xác nhận 1 lần ở email FormSubmit để nhận tin tự động.
-                    </span>
                   </label>
+
+                  <div className="admin-form-grid">
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Gmail gửi đi (SMTP User)
+                      <input
+                        type="email"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={smtpUser}
+                        onChange={(e) => setSmtpUser(e.target.value)}
+                        placeholder="mafarender@gmail.com"
+                      />
+                    </label>
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Mật khẩu ứng dụng Gmail 16 ký tự{' '}
+                      {adminSecrets.hasSmtpPass && (
+                        <span style={{ color: '#13613c' }}>(✓ Đã lưu)</span>
+                      )}
+                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                        <input
+                          type="password"
+                          className="chat-input"
+                          style={{ flex: 1 }}
+                          value={smtpPassInput}
+                          onChange={(e) => setSmtpPassInput(e.target.value)}
+                          placeholder={
+                            adminSecrets.hasSmtpPass
+                              ? 'Đã cấu hình (nhập mới nếu muốn đổi)'
+                              : 'abcd efgh ijkl mnop'
+                          }
+                        />
+                        {adminSecrets.hasSmtpPass && (
+                          <button
+                            type="button"
+                            className="btn-pick-card"
+                            style={{ padding: '6px 9px', fontSize: '11.5px' }}
+                            onClick={() => handleClearEmailSecret('clearSmtpPass')}
+                          >
+                            Xoá
+                          </button>
+                        )}
+                      </div>
+                    </label>
+                  </div>
+
+                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                    Resend API Key (tuỳ chọn, miễn phí 3.000 mail/tháng){' '}
+                    {adminSecrets.hasResendKey && (
+                      <span style={{ color: '#13613c' }}>(✓ Đã lưu)</span>
+                    )}
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                      <input
+                        type="password"
+                        className="chat-input"
+                        style={{ flex: 1 }}
+                        value={resendKeyInput}
+                        onChange={(e) => setResendKeyInput(e.target.value)}
+                        placeholder={
+                          adminSecrets.hasResendKey
+                            ? 'Đã lưu key (nhập mới để thay)'
+                            : 're_xxxxxxxxx (nếu không dùng Gmail App Password)'
+                        }
+                      />
+                      {adminSecrets.hasResendKey && (
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '6px 9px', fontSize: '11.5px' }}
+                          onClick={() => handleClearEmailSecret('clearResendKey')}
+                        >
+                          Xoá
+                        </button>
+                      )}
+                    </div>
+                  </label>
+
+                  <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
+                    <MailCheck size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                    Để Gmail nhận thông báo <strong>tức thì 1 giây</strong> không phụ thuộc FormSubmit, vào{' '}
+                    <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--ain-burgundy)', fontWeight: 600 }}>
+                      Google App Passwords
+                    </a>{' '}
+                    tạo 1 mã 16 ký tự rồi dán vào ô trên và bấm Lưu cài đặt.
+                  </span>
+
                   <button type="submit" className="btn-primary" disabled={saving} style={{ alignSelf: 'flex-start' }}>
                     {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt shop'}
                   </button>

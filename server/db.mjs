@@ -240,6 +240,17 @@ async function ensureSchemaAndSeed() {
       size_bytes INTEGER NOT NULL,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS admin_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      ref_code TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      customer_ig TEXT NOT NULL DEFAULT '',
+      customer_phone TEXT NOT NULL DEFAULT '',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
@@ -256,6 +267,21 @@ async function ensureSchemaAndSeed() {
   }
   try {
     await exec('ALTER TABLE shop_settings ADD COLUMN notify_email TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN smtp_user TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN smtp_pass TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN resend_api_key TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
@@ -465,6 +491,9 @@ export async function updateShopSettings(payload) {
     currentRow?.notify_email != null
       ? String(currentRow.notify_email).trim()
       : String(process.env.NOTIFY_EMAIL || 'mafarender@gmail.com').trim();
+  let smtpUser = String(currentRow?.smtp_user || '').trim();
+  let smtpPass = String(currentRow?.smtp_pass || '').trim();
+  let resendApiKey = String(currentRow?.resend_api_key || '').trim();
 
   if (typeof payload.name === 'string' && payload.name.trim()) {
     next.name = payload.name.trim().slice(0, 60);
@@ -506,11 +535,29 @@ export async function updateShopSettings(payload) {
     }
     next.notifyEmail = trimmedEmail;
   }
+  if (typeof payload.smtpUser === 'string') {
+    const trimmedSmtpUser = payload.smtpUser.trim().slice(0, 120);
+    if (trimmedSmtpUser && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedSmtpUser)) {
+      throw new Error('Gmail SMTP gửi đi chưa đúng định dạng.');
+    }
+    smtpUser = trimmedSmtpUser;
+  }
+  if (payload.clearSmtpPass === true) {
+    smtpPass = '';
+  } else if (typeof payload.smtpPass === 'string' && payload.smtpPass.trim()) {
+    smtpPass = payload.smtpPass.replace(/\s+/g, '').trim().slice(0, 120);
+  }
+  if (payload.clearResendKey === true) {
+    resendApiKey = '';
+  } else if (typeof payload.resendApiKey === 'string' && payload.resendApiKey.trim()) {
+    resendApiKey = payload.resendApiKey.trim().slice(0, 180);
+  }
 
   await exec(
     `UPDATE shop_settings
      SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, tagline = ?,
-         zalo_display = ?, hours = ?, location = ?, sheets_webhook_url = ?, notify_email = ?, updated_at = ?
+         zalo_display = ?, hours = ?, location = ?, sheets_webhook_url = ?, notify_email = ?,
+         smtp_user = ?, smtp_pass = ?, resend_api_key = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -523,6 +570,9 @@ export async function updateShopSettings(payload) {
       next.location,
       next.sheetsWebhookUrl || '',
       next.notifyEmail || '',
+      smtpUser,
+      smtpPass,
+      resendApiKey,
       new Date().toISOString(),
     ],
   );
@@ -623,7 +673,7 @@ export async function listAllProductsAdmin() {
 export async function getAdminShopSecrets() {
   await initDb();
   const row = await queryOne(
-    'SELECT sheets_webhook_url, export_token, notify_email FROM shop_settings WHERE id = 1',
+    'SELECT sheets_webhook_url, export_token, notify_email, smtp_user, smtp_pass, resend_api_key FROM shop_settings WHERE id = 1',
   );
   let exportToken = String(row?.export_token || '').trim();
   if (!exportToken) {
@@ -638,7 +688,28 @@ export async function getAdminShopSecrets() {
     row?.notify_email != null
       ? String(row.notify_email).trim()
       : String(process.env.NOTIFY_EMAIL || 'mafarender@gmail.com').trim();
-  return { exportToken, sheetsWebhookUrl, notifyEmail };
+  const smtpUser =
+    String(row?.smtp_user || '').trim() ||
+    String(process.env.SMTP_USER || '').trim() ||
+    notifyEmail;
+  const smtpPass =
+    String(row?.smtp_pass || '').trim() ||
+    String(process.env.SMTP_PASS || '').trim() ||
+    '';
+  const resendApiKey =
+    String(row?.resend_api_key || '').trim() ||
+    String(process.env.RESEND_API_KEY || '').trim() ||
+    '';
+  return {
+    exportToken,
+    sheetsWebhookUrl,
+    notifyEmail,
+    smtpUser,
+    smtpPass,
+    resendApiKey,
+    hasSmtpPass: Boolean(smtpPass),
+    hasResendKey: Boolean(resendApiKey),
+  };
 }
 
 export async function authenticateAdmin(username, password) {
@@ -1317,6 +1388,77 @@ export async function getDataHealthSummary() {
     unsyncedOrders,
     needsNormalizationCount,
   };
+}
+
+export async function createAdminNotification({
+  type = 'order',
+  refCode = '',
+  title = '',
+  body = '',
+  customerIg = '',
+  customerPhone = '',
+}) {
+  await initDb();
+  const now = new Date().toISOString();
+  const res = await exec(
+    `INSERT INTO admin_notifications (type, ref_code, title, body, customer_ig, customer_phone, is_read, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+    [
+      String(type || 'order').slice(0, 24),
+      String(refCode || '').slice(0, 40),
+      String(title || '').slice(0, 180),
+      String(body || '').slice(0, 1200),
+      String(customerIg || '').slice(0, 80),
+      String(customerPhone || '').slice(0, 40),
+      now,
+    ],
+  );
+  const id = Number(res.lastInsertRowid || 0);
+  return {
+    id,
+    type,
+    refCode,
+    title,
+    body,
+    customerIg,
+    customerPhone,
+    isRead: false,
+    createdAt: now,
+  };
+}
+
+export async function listAdminNotifications(limit = 50) {
+  await initDb();
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 50));
+  const [unreadRow, rows] = await Promise.all([
+    queryOne('SELECT COUNT(*) AS cnt FROM admin_notifications WHERE is_read = 0'),
+    queryAll('SELECT * FROM admin_notifications ORDER BY id DESC LIMIT ?', [safeLimit]),
+  ]);
+  return {
+    unreadCount: Number(unreadRow?.cnt || 0),
+    items: rows.map((r) => ({
+      id: Number(r.id),
+      type: String(r.type || 'order'),
+      refCode: String(r.ref_code || ''),
+      title: String(r.title || ''),
+      body: String(r.body || ''),
+      customerIg: String(r.customer_ig || ''),
+      customerPhone: String(r.customer_phone || ''),
+      isRead: Number(r.is_read || 0) === 1,
+      createdAt: String(r.created_at || ''),
+    })),
+  };
+}
+
+export async function markNotificationsRead({ id = null, all = false } = {}) {
+  await initDb();
+  if (all) {
+    await exec('UPDATE admin_notifications SET is_read = 1 WHERE is_read = 0');
+  } else if (id != null && Number.isFinite(Number(id))) {
+    await exec('UPDATE admin_notifications SET is_read = 1 WHERE id = ?', [Number(id)]);
+  }
+  const unreadRow = await queryOne('SELECT COUNT(*) AS cnt FROM admin_notifications WHERE is_read = 0');
+  return { unreadCount: Number(unreadRow?.cnt || 0) };
 }
 
 export async function getDbStatus() {

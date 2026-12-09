@@ -1,9 +1,11 @@
-import { Instagram } from 'lucide-react';
+import { Bell, Instagram } from 'lucide-react';
 
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   selectedCount: number;
+  adminUnreadCount?: number | null;
+  onOpenAdminNotifications?: () => void;
   onOpenZalo: () => void;
 }
 
@@ -11,6 +13,8 @@ export function Navbar({
   shopName,
   shopHandle = '@rookie_club26',
   selectedCount,
+  adminUnreadCount = null,
+  onOpenAdminNotifications,
   onOpenZalo,
 }: NavbarProps) {
   return (
@@ -20,7 +24,7 @@ export function Navbar({
         <a href="#top" className="brand">
           <span className="brand-mark">
             <img
-              src="/images/ain-logo.jpg"
+              src="/images/ain-logo.jpg?v=ad2"
               alt={`${shopName} Seoul Studio Select Shop`}
               className="brand-logo-img"
             />
@@ -38,6 +42,22 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions-right">
+          {adminUnreadCount !== null && onOpenAdminNotifications && (
+            <button
+              type="button"
+              className="nav-admin-bell"
+              onClick={onOpenAdminNotifications}
+              title="Hộp thư thông báo Admin"
+              aria-label="Hộp thư thông báo Admin"
+            >
+              <Bell size={16} />
+              {adminUnreadCount > 0 && (
+                <span className="nav-bell-badge">
+                  {adminUnreadCount > 99 ? '99+' : adminUnreadCount}
+                </span>
+              )}
+            </button>
+          )}
           <button type="button" className="nav-zalo-btn" onClick={onOpenZalo}>
             <Instagram size={16} />
             <span>Hỏi qua IG</span>

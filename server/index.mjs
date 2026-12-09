@@ -3,11 +3,13 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import fs from 'node:fs';
+import nodemailer from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   authenticateAdmin,
   changeAdminPassword,
+  createAdminNotification,
   createOrder,
   createProduct,
   deleteOrder,
@@ -20,11 +22,13 @@ import {
   getShopBundle,
   getUploadedImage,
   initDb,
+  listAdminNotifications,
   listAllProductsAdmin,
   listInquiries,
   listOrders,
   logAiRecommendation,
   logInquiry,
+  markNotificationsRead,
   markOrderSheetSync,
   normalizeCustomerRecords,
   pruneOldAiLogs,
@@ -157,6 +161,7 @@ async function pushOrderToGoogleSheets(order, webhookUrl, options = {}) {
         productName: order.productName,
         note: order.note || '',
         status: order.status || 'Mới',
+        notifyEmail: options.notifyEmail || '',
       }),
     });
     const ok = resp.ok;
@@ -199,21 +204,111 @@ function buildFormSubmitClientRelay({ toEmail, subject, fields = {} }) {
   };
 }
 
-async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
+function maskAdminSecrets(secrets) {
+  const hasSmtpPass = Boolean(secrets?.hasSmtpPass || secrets?.smtpPass || process.env.SMTP_PASS);
+  const hasResendKey = Boolean(secrets?.hasResendKey || secrets?.resendApiKey || process.env.RESEND_API_KEY);
+  const hasSheetsHook = Boolean(String(secrets?.sheetsWebhookUrl || '').trim());
+  const emailMode = hasSmtpPass
+    ? 'gmail_smtp'
+    : hasResendKey
+      ? 'resend'
+      : hasSheetsHook
+        ? 'apps_script'
+        : 'formsubmit';
+  return {
+    exportToken: String(secrets?.exportToken || ''),
+    sheetsWebhookUrl: String(secrets?.sheetsWebhookUrl || ''),
+    notifyEmail: String(secrets?.notifyEmail || ''),
+    smtpUser: String(secrets?.smtpUser || secrets?.notifyEmail || ''),
+    hasSmtpPass,
+    hasResendKey,
+    emailMode,
+  };
+}
+
+function escapeHtmlBasic(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildEmailBodies(subject, fields = {}, customerIg = '') {
+  const rows = Object.entries(fields);
+  const cleanIg = String(customerIg || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/[^a-zA-Z0-9._]/g, '');
+  const igLink = cleanIg ? `https://www.instagram.com/${cleanIg}/` : '';
+  const textLines = rows.map(([k, v]) => `${k}: ${String(v ?? '')}`);
+  if (igLink) {
+    textLines.push(`Mở nhanh Instagram khách (@${cleanIg}): ${igLink}`);
+  }
+  const rowsHtml = rows
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:8px 12px;border:1px solid #ecd6da;background:#fff8f9;font-weight:600;color:#5b101b;width:165px;">${escapeHtmlBasic(k)}</td><td style="padding:8px 12px;border:1px solid #ecd6da;color:#222;">${escapeHtmlBasic(v)}</td></tr>`,
+    )
+    .join('');
+  const igCtaHtml = igLink
+    ? `<p style="margin-top:16px;"><a href="${escapeHtmlBasic(igLink)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#72101e;color:#ffffff;text-decoration:none;font-weight:600;">Nhắn trực tiếp Instagram @${escapeHtmlBasic(cleanIg)}</a></p>`
+    : '';
+  const html = `<div style="font-family:Arial,sans-serif;max-width:600px;color:#222;"><h2 style="margin:0 0 12px;color:#72101e;">${escapeHtmlBasic(subject)}</h2><table style="border-collapse:collapse;width:100%;font-size:14px;">${rowsHtml}</table>${igCtaHtml}<p style="margin-top:14px;font-size:12px;color:#777;">Gửi tự động từ AIN Seoul Studio Select Shop.</p></div>`;
+  return { text: textLines.join('\n'), html };
+}
+
+async function sendOwnerEmailNotification({ toEmail, subject, fields = {}, secrets = null, customerIg = '' }) {
   const cleanEmail = String(toEmail || '').trim();
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { attempted: false, ok: false, error: 'Chưa cấu hình email nhận thông báo.', clientRelay: null };
   }
 
   const clientRelay = buildFormSubmitClientRelay({ toEmail: cleanEmail, subject, fields });
-  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), resendKey ? 6_000 : 4_000);
-  try {
-    if (resendKey) {
-      const lines = Object.entries(fields)
-        .map(([k, v]) => `${k}: ${String(v ?? '')}`)
-        .join('\n');
+  const { text: plainText, html: htmlBody } = buildEmailBodies(subject, fields, customerIg);
+
+  // 1. Direct Gmail SMTP (App Password via nodemailer) - ~1s, zero third-party WAF
+  const smtpPass = String(secrets?.smtpPass || process.env.SMTP_PASS || '').trim();
+  const smtpUser = String(secrets?.smtpUser || process.env.SMTP_USER || cleanEmail).trim();
+  if (smtpPass && smtpUser) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 8_000,
+        greetingTimeout: 8_000,
+        socketTimeout: 10_000,
+      });
+      await transporter.sendMail({
+        from: `"AIN Seoul Studio" <${smtpUser}>`,
+        to: cleanEmail,
+        subject,
+        text: plainText,
+        html: htmlBody,
+      });
+      return {
+        attempted: true,
+        ok: true,
+        provider: 'gmail_smtp',
+        info: 'Đã gửi tức thì qua Gmail SMTP',
+        error: '',
+        clientRelay: null,
+      };
+    } catch (smtpErr) {
+      // Log and fall through to next configured provider
+      const errMsg = smtpErr instanceof Error ? smtpErr.message : 'Gmail SMTP error';
+      console.warn('Gmail SMTP send failed, falling back:', errMsg);
+    }
+  }
+
+  // 2. Resend API (free 3,000/month)
+  const resendKey = String(secrets?.resendApiKey || process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7_000);
+    try {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -225,19 +320,76 @@ async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
           from: process.env.RESEND_FROM || 'AIN Korea Shop <onboarding@resend.dev>',
           to: [cleanEmail],
           subject,
-          text: lines,
+          text: plainText,
+          html: htmlBody,
         }),
       });
       const ok = resp.ok;
-      return {
-        attempted: true,
-        ok,
-        provider: 'resend',
-        error: ok ? '' : `HTTP ${resp.status}`,
-        clientRelay: ok ? null : clientRelay,
-      };
+      if (ok) {
+        return {
+          attempted: true,
+          ok: true,
+          provider: 'resend',
+          info: 'Đã gửi qua Resend API',
+          error: '',
+          clientRelay: null,
+        };
+      }
+    } catch {
+      // fall through
+    } finally {
+      clearTimeout(timer);
     }
+  }
 
+  // 3. Google Apps Script MailApp Relay (zero password via owner's Google Sheet Web App)
+  const sheetsHook = String(secrets?.sheetsWebhookUrl || process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim();
+  if (sheetsHook && /^https:\/\//i.test(sheetsHook)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7_000);
+    try {
+      const resp = await fetch(sheetsHook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'notify_email',
+          notifyEmail: cleanEmail,
+          subject,
+          fields,
+          customerIg,
+          text: plainText,
+        }),
+      });
+      const bodyTxt = await resp.text();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(bodyTxt);
+      } catch {
+        // non-json
+      }
+      if (resp.ok && (parsed?.emailed === true || parsed?.ok === true)) {
+        return {
+          attempted: true,
+          ok: true,
+          provider: 'apps_script',
+          info: 'Đã gửi qua Google Apps Script MailApp',
+          error: '',
+          clientRelay: null,
+        };
+      }
+    } catch {
+      // fall through to FormSubmit
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 4. FormSubmit server attempt + browser fallback relay
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4_000);
+  try {
     const resp = await fetch(clientRelay.endpoint, {
       method: 'POST',
       headers: {
@@ -1053,13 +1205,17 @@ app.post('/api/admin/login', async (req, res) => {
   try {
     const { username, password } = req.body || {};
     const auth = await authenticateAdmin(username, password);
-    const secrets = await getAdminShopSecrets();
+    const [secrets, notifData] = await Promise.all([
+      getAdminShopSecrets(),
+      listAdminNotifications(1),
+    ]);
     setAdminSessionCookie(req, res, auth.token);
     res.json({
       ok: true,
       user: auth.user,
       expiresAt: auth.expiresAt,
-      secrets,
+      secrets: maskAdminSecrets(secrets),
+      unreadNotifications: notifData.unreadCount,
     });
   } catch (err) {
     res.status(401).json({ ok: false, error: err instanceof Error ? err.message : 'Đăng nhập thất bại.' });
@@ -1084,7 +1240,10 @@ app.get('/api/admin/me', async (req, res) => {
     if (!session) {
       return res.json({ ok: true, authenticated: false });
     }
-    const secrets = await getAdminShopSecrets();
+    const [secrets, notifData] = await Promise.all([
+      getAdminShopSecrets(),
+      listAdminNotifications(1),
+    ]);
     res.json({
       ok: true,
       authenticated: true,
@@ -1093,7 +1252,8 @@ app.get('/api/admin/me', async (req, res) => {
         username: session.username,
         displayName: session.displayName,
       },
-      secrets,
+      secrets: maskAdminSecrets(secrets),
+      unreadNotifications: notifData.unreadCount,
     });
   } catch {
     res.json({ ok: true, authenticated: false });
@@ -1115,12 +1275,34 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/admin/notifications', requireAdmin, async (_req, res) => {
+  try {
+    const data = await listAdminNotifications(50);
+    res.json({ ok: true, ...data });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được hộp thư thông báo.' });
+  }
+});
+
+app.post('/api/admin/notifications/read', requireAdmin, async (req, res) => {
+  try {
+    const result = await markNotificationsRead({
+      id: req.body?.id ?? null,
+      all: req.body?.all === true,
+    });
+    res.json({ ok: true, ...result });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không cập nhật được trạng thái thông báo.' });
+  }
+});
+
 app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
   try {
     const secrets = await getAdminShopSecrets();
     const targetEmail = String(req.body?.notifyEmail || secrets.notifyEmail || '').trim();
     const mailRes = await sendOwnerEmailNotification({
       toEmail: targetEmail,
+      secrets,
       subject: '[AIN Korea] Email thử nghiệm kết nối thông báo đơn hàng',
       fields: {
         'Shop': 'AIN (@rookie_club26)',
@@ -1133,6 +1315,7 @@ app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
     }
     res.json({
       ok: mailRes.ok,
+      provider: mailRes.provider || '',
       info: mailRes.info,
       error: mailRes.error,
       targetEmail,
@@ -1174,12 +1357,14 @@ app.put('/api/shop/settings', requireAdmin, async (req, res) => {
     const updatedShop = await updateShopSettings(req.body || {});
     const secrets = await getAdminShopSecrets();
     invalidateShopCache();
-    res.json({ ok: true, shop: updatedShop, secrets });
+    res.json({ ok: true, shop: updatedShop, secrets: maskAdminSecrets(secrets) });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
     res
       .status(
-        msg.includes('ký tự') || msg.includes('https://') || msg.includes('Email') ? 400 : 500,
+        msg.includes('ký tự') || msg.includes('https://') || msg.includes('Email') || msg.includes('Gmail')
+          ? 400
+          : 500,
       )
       .json({ error: msg });
   }
@@ -1221,21 +1406,35 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
 app.post('/api/inquiries', async (req, res) => {
   try {
     const saved = await logInquiry(req.body || {});
+    const contactText = String(req.body?.customerContact || '').trim();
+    const igFromContact = contactText.startsWith('@') ? contactText : '';
+    const itemSummary =
+      saved.items.length > 0
+        ? saved.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')
+        : 'Hỏi tư vấn / Pick riêng';
+    await createAdminNotification({
+      type: 'inquiry',
+      refCode: `INQ-${saved.id}`,
+      title: `Tin nhắn mới từ ${saved.customerName || 'khách trên web'}`,
+      body: `${itemSummary} · ${contactText ? `LH: ${contactText} · ` : ''}${String(saved.message || '').slice(0, 200)}`,
+      customerIg: igFromContact,
+      customerPhone: /^\d/.test(contactText) ? contactText : '',
+    }).catch(() => {});
+
     let emailNotified = false;
     let clientRelay = null;
     if (req.body?.sendEmail === true) {
       const secrets = await getAdminShopSecrets();
       const mailRes = await sendOwnerEmailNotification({
         toEmail: secrets.notifyEmail,
+        secrets,
+        customerIg: igFromContact,
         subject: `[AIN Korea] Tin nhắn mới từ khách ${saved.customerName || 'trên web'}`,
         fields: {
           'Khách hàng': saved.customerName || '(Không ghi tên)',
-          'Liên hệ (IG/SĐT)': String(req.body?.customerContact || '(Xem trong nội dung)'),
+          'Liên hệ (IG/SĐT)': contactText || '(Xem trong nội dung)',
           'Thời gian': formatOrderTimeVn(saved.createdAt),
-          'Sản phẩm đang chọn':
-            saved.items.length > 0
-              ? saved.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')
-              : 'Hỏi tư vấn / Pick riêng',
+          'Sản phẩm đang chọn': itemSummary,
           'Nội dung lời nhắn': saved.message,
         },
       });
@@ -1261,10 +1460,21 @@ app.post('/api/orders', async (req, res) => {
   try {
     const order = await createOrder(req.body || {});
     const secrets = await getAdminShopSecrets();
+    await createAdminNotification({
+      type: 'order',
+      refCode: order.orderCode,
+      title: `Đơn mới ${order.orderCode} · ${order.customerName}`,
+      body: `${order.productName} · Địa chỉ: ${order.address}`,
+      customerIg: order.customerIg,
+      customerPhone: order.phone,
+    }).catch(() => {});
+
     const [syncRes, mailRes] = await Promise.all([
-      pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl),
+      pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl, { notifyEmail: secrets.notifyEmail }),
       sendOwnerEmailNotification({
         toEmail: secrets.notifyEmail,
+        secrets,
+        customerIg: order.customerIg,
         subject: `[AIN Korea] Đơn đặt hàng mới ${order.orderCode} — ${order.customerName}`,
         fields: {
           'Mã đơn': order.orderCode,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Lock } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
@@ -45,6 +45,35 @@ const DEFAULT_SHOP: ShopInfo = {
   greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
 
+function playAdminNotifChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const playNote = (freq: number, start: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + start);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + dur);
+    };
+    playNote(880, 0, 0.14);
+    playNote(1174.66, 0.14, 0.22);
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 600);
+  } catch {
+    // ignore Web Audio block prior to gesture
+  }
+}
+
 export function App() {
   const [shopData, setShopData] = useState<ShopData>({
     shop: DEFAULT_SHOP,
@@ -87,6 +116,10 @@ export function App() {
   const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<'notifications' | 'products'>('products');
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
+  const [adminUnreadCount, setAdminUnreadCount] = useState(0);
+  const prevUnreadRef = useRef<number | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
   const resolvedSeason: SeasonId = useMemo(() => getAutoSeason(), []);
@@ -113,7 +146,44 @@ export function App() {
         if (data?.ok) setAiStatus(data);
       })
       .catch(() => {});
+
+    fetch('/api/admin/me')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.authenticated) {
+          setIsAdminLoggedIn(true);
+          const count = Number(res.unreadNotifications || 0);
+          prevUnreadRef.current = count;
+          setAdminUnreadCount(count);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isAdminLoggedIn) return;
+    let active = true;
+    const poll = () => {
+      fetch('/api/admin/notifications')
+        .then((r) => r.json())
+        .then((res) => {
+          if (!active || !res?.ok) return;
+          const next = Number(res.unreadCount || 0);
+          if (prevUnreadRef.current !== null && next > prevUnreadRef.current) {
+            playAdminNotifChime();
+            showToast(`Có ${next} thông báo đơn hàng / tin nhắn mới!`);
+          }
+          prevUnreadRef.current = next;
+          setAdminUnreadCount(next);
+        })
+        .catch(() => {});
+    };
+    const timer = window.setInterval(poll, 25_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isAdminLoggedIn]);
 
   useEffect(() => {
     if (shopData.products.length === 0) return;
@@ -313,6 +383,11 @@ export function App() {
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
+        adminUnreadCount={isAdminLoggedIn ? adminUnreadCount : null}
+        onOpenAdminNotifications={() => {
+          setAdminInitialTab('notifications');
+          setSettingsOpen(true);
+        }}
         onOpenZalo={() => {
           setChatTab('zalo');
           setChatOpen(true);
@@ -383,7 +458,7 @@ export function App() {
         <div className="container footer-inner">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <img
-              src="/images/ain-logo.jpg"
+              src="/images/ain-logo.jpg?v=ad2"
               alt="AIN Seoul Studio"
               className="footer-logo-img"
             />
@@ -395,7 +470,10 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => {
+              setAdminInitialTab('products');
+              setSettingsOpen(true);
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -465,12 +543,24 @@ export function App() {
         shop={shopData.shop}
         products={shopData.products}
         categories={shopData.categories}
+        initialTab={adminInitialTab}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setShopData((prev) => ({ ...prev, shop: updated }));
-          showToast(`Đã cập nhật Instagram nhận đơn: ${updated.handle || '@rookie_club26'}`);
+          showToast(`Đã cập nhật cài đặt shop: ${updated.handle || '@rookie_club26'}`);
         }}
         onCatalogRefresh={reloadCatalog}
+        onAdminAuthChange={(loggedIn) => {
+          setIsAdminLoggedIn(loggedIn);
+          if (!loggedIn) {
+            prevUnreadRef.current = 0;
+            setAdminUnreadCount(0);
+          }
+        }}
+        onUnreadChange={(count) => {
+          prevUnreadRef.current = count;
+          setAdminUnreadCount(count);
+        }}
         onToast={showToast}
       />
 
