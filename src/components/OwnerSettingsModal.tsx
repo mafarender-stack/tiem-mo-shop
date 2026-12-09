@@ -5,6 +5,7 @@ import {
   enableAdminWebPush,
   getCurrentPushState,
   playShopOrderChime,
+  showLocalOrderNotification,
   type LocalPushState,
 } from '../utils/webPush';
 import {
@@ -274,6 +275,7 @@ export function OwnerSettingsModal({
   const [pushState, setPushState] = useState<LocalPushState>({
     supported: true,
     permission: 'default',
+    mode: 'off',
     subscribed: false,
     endpoint: '',
   });
@@ -545,23 +547,31 @@ export function OwnerSettingsModal({
     setPushBusy(true);
     setError('');
     try {
-      if (pushState.subscribed) {
+      if (pushState.mode !== 'off') {
         const res = await disableAdminWebPush();
         setPushDeviceCount(res.subscribedCount);
         await refreshPushStatus();
-        onToast('Đã tắt chuông báo nền trên thiết bị này.');
+        onToast('Đã tắt chuông báo trên thiết bị này.');
       } else {
         const res = await enableAdminWebPush();
         if (!res.ok) {
-          throw new Error(res.error || 'Không bật được chuông báo nền.');
+          throw new Error(res.error || 'Không bật được chuông báo.');
         }
         setPushDeviceCount(res.subscribedCount);
         await refreshPushStatus();
         playShopOrderChime();
-        onToast('🔔 Đã bật chuông báo đơn mới nền thành công!');
+        if (res.mode === 'local') {
+          showLocalOrderNotification(
+            '🔔 AIN Shop · Đã bật chuông báo!',
+            'Khi có đơn mới, máy sẽ reo chuông & hiện thông báo nổi ngay lập tức.',
+          );
+          onToast(res.note || 'Đã bật chuông + thông báo nổi trên web!');
+        } else {
+          onToast('🔔 Đã bật chuông báo đơn mới nền thành công!');
+        }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi thiết lập chuông báo nền.');
+      setError(err instanceof Error ? err.message : 'Lỗi thiết lập chuông báo.');
     } finally {
       setPushBusy(false);
     }
@@ -580,7 +590,15 @@ export function OwnerSettingsModal({
       if (Number(data.sent || 0) > 0) {
         onToast(`🔔 Đã phát chuông & gửi thông báo đẩy tới ${data.sent} thiết bị!`);
       } else {
-        onToast('Đã phát chuông trên web! Bấm "Bật chuông báo nền" để nhận cả khi đã tắt web.');
+        const showedLocal = showLocalOrderNotification(
+          '🔔 AIN Shop · Chuông báo đang hoạt động!',
+          'Đơn hàng mới sẽ reo chuông & bật thông báo nổi ngay lập tức.',
+        );
+        onToast(
+          showedLocal
+            ? '🔔 Đã phát chuông & bật thông báo nổi trên trình duyệt!'
+            : 'Đã phát chuông trên web! Bấm "Bật chuông báo nền" để bật thêm thông báo nổi.',
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi gửi thử chuông báo.');
@@ -1252,9 +1270,13 @@ export function OwnerSettingsModal({
                         <span>Chuông báo đơn mới nền (kể cả khi tắt web)</span>
                       </strong>
                       <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '3px', lineHeight: 1.45 }}>
-                        {pushState.subscribed ? (
+                        {pushState.mode === 'webpush' ? (
                           <span style={{ color: '#13613c', fontWeight: 600 }}>
-                            ✓ Thiết bị này đang bật nhận thông báo đẩy ({pushDeviceCount} thiết bị đã đăng ký).
+                            ✓ Đã bật thông báo đẩy nền (kể cả khi tắt web) · {pushDeviceCount} thiết bị đã kết nối.
+                          </span>
+                        ) : pushState.mode === 'local' ? (
+                          <span style={{ color: '#13613c', fontWeight: 600 }}>
+                            ✓ Đã bật chuông + thông báo nổi (mở bằng Chrome/Edge/Safari nếu muốn nhận cả khi tắt hẳn tab).
                           </span>
                         ) : pushState.permission === 'denied' ? (
                           <span style={{ color: '#b43c5c', fontWeight: 600 }}>
@@ -1273,16 +1295,16 @@ export function OwnerSettingsModal({
                     <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
-                        className={pushState.subscribed ? 'btn-pick-card' : 'btn-primary'}
+                        className={pushState.mode !== 'off' ? 'btn-pick-card' : 'btn-primary'}
                         style={{ padding: '7px 12px', fontSize: '12.5px' }}
                         disabled={pushBusy}
                         onClick={handleToggleWebPush}
                       >
-                        {pushState.subscribed ? <BellOff size={13} /> : <BellRing size={13} />}
+                        {pushState.mode !== 'off' ? <BellOff size={13} /> : <BellRing size={13} />}
                         <span>
                           {pushBusy
                             ? 'Đang xử lý...'
-                            : pushState.subscribed
+                            : pushState.mode !== 'off'
                               ? 'Tắt chuông máy này'
                               : 'Bật chuông báo nền'}
                         </span>

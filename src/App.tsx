@@ -26,7 +26,7 @@ import type {
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
 import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
-import { playShopOrderChime } from './utils/webPush';
+import { playShopOrderChime, showLocalOrderNotification } from './utils/webPush';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
@@ -158,6 +158,10 @@ export function App() {
           const next = Number(res.unreadCount || 0);
           if (prevUnreadRef.current !== null && next > prevUnreadRef.current) {
             playShopOrderChime();
+            showLocalOrderNotification(
+              '🔔 AIN Shop · Có đơn / tin nhắn mới!',
+              `Bạn có ${next} thông báo chưa đọc — bấm để xem ngay.`,
+            );
             showToast(`Có ${next} thông báo đơn hàng / tin nhắn mới!`);
           }
           prevUnreadRef.current = next;

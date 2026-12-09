@@ -1,3 +1,5 @@
+const LOCAL_NOTIF_KEY = 'ain_local_notif_v1';
+
 export function isWebPushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -24,7 +26,7 @@ export function playShopOrderChime(): void {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(n.freq, ctx.currentTime + n.start);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime + n.start);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime + startOffset(n.start));
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -36,6 +38,36 @@ export function playShopOrderChime(): void {
     }, 750);
   } catch {
     // Ignore Web Audio blocks before first user gesture
+  }
+}
+
+function startOffset(val: number): number {
+  return val;
+}
+
+export function showLocalOrderNotification(title: string, body: string): boolean {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+  try {
+    const notif = new Notification(title, {
+      body,
+      icon: '/images/ain-logo.jpg?v=ad2',
+      tag: 'ain-order-local',
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+        if (!window.location.search.includes('admin=notifications')) {
+          window.history.replaceState(null, '', '/?admin=notifications');
+        }
+      } catch {
+        // ignore focus error
+      }
+      notif.close();
+    };
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -53,32 +85,66 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 export interface LocalPushState {
   supported: boolean;
   permission: NotificationPermission | 'unsupported';
+  mode: 'webpush' | 'local' | 'off';
   subscribed: boolean;
   endpoint: string;
 }
 
 export async function getCurrentPushState(): Promise<LocalPushState> {
-  if (!isWebPushSupported()) {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
     return {
       supported: false,
       permission: 'unsupported',
+      mode: 'off',
       subscribed: false,
       endpoint: '',
     };
   }
+  const perm = Notification.permission;
+  const localEnabled =
+    perm === 'granted' &&
+    (() => {
+      try {
+        return localStorage.getItem(LOCAL_NOTIF_KEY) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+  if (!isWebPushSupported()) {
+    return {
+      supported: false,
+      permission: perm,
+      mode: localEnabled ? 'local' : 'off',
+      subscribed: false,
+      endpoint: '',
+    };
+  }
+
   try {
     const reg = await navigator.serviceWorker.getRegistration('/sw.js');
     const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub?.endpoint) {
+      return {
+        supported: true,
+        permission: perm,
+        mode: 'webpush',
+        subscribed: true,
+        endpoint: sub.endpoint,
+      };
+    }
     return {
       supported: true,
-      permission: Notification.permission,
-      subscribed: Boolean(sub?.endpoint),
-      endpoint: sub?.endpoint || '',
+      permission: perm,
+      mode: localEnabled ? 'local' : 'off',
+      subscribed: false,
+      endpoint: '',
     };
   } catch {
     return {
       supported: true,
-      permission: Notification.permission,
+      permission: perm,
+      mode: localEnabled ? 'local' : 'off',
       subscribed: false,
       endpoint: '',
     };
@@ -87,15 +153,17 @@ export async function getCurrentPushState(): Promise<LocalPushState> {
 
 export async function enableAdminWebPush(): Promise<{
   ok: boolean;
+  mode?: 'webpush' | 'local';
   subscribedCount: number;
+  note?: string;
   error?: string;
 }> {
-  if (!isWebPushSupported()) {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
     return {
       ok: false,
       subscribedCount: 0,
       error:
-        'Trình duyệt này chưa hỗ trợ Web Push (trên iPhone hãy mở bằng Safari → Thêm vào Màn hình chính trước).',
+        'Trình duyệt này chưa hỗ trợ Thông báo (trên iPhone hãy mở Safari → Chia sẻ → Thêm vào Màn hình chính trước).',
     };
   }
 
@@ -104,47 +172,96 @@ export async function enableAdminWebPush(): Promise<{
     return {
       ok: false,
       subscribedCount: 0,
-      error: 'Bạn cần bấm "Cho phép (Allow)" thông báo trong trình duyệt để nhận chuông báo nền.',
+      error: 'Bạn cần bấm "Cho phép (Allow)" thông báo trong trình duyệt để nhận chuông báo.',
     };
   }
 
-  const reg = await navigator.serviceWorker.register('/sw.js');
-  await navigator.serviceWorker.ready;
-
-  const vapidRes = await fetch('/api/admin/push/vapid').then((r) => r.json());
-  if (!vapidRes?.ok || !vapidRes.publicKey) {
-    return { ok: false, subscribedCount: 0, error: 'Chưa lấy được khóa VAPID từ máy chủ.' };
+  try {
+    localStorage.setItem(LOCAL_NOTIF_KEY, '1');
+  } catch {
+    // ignore storage block
   }
 
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    const appServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: appServerKey.buffer as ArrayBuffer,
-    });
+  if (!isWebPushSupported()) {
+    return {
+      ok: true,
+      mode: 'local',
+      subscribedCount: 0,
+      note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.onrender.com bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
+    };
   }
 
-  const saveRes = await fetch('/api/admin/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON() }),
-  }).then((r) => r.json());
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
 
-  if (!saveRes?.ok) {
+    const vapidRes = await fetch('/api/admin/push/vapid').then((r) => r.json());
+    if (!vapidRes?.ok || !vapidRes.publicKey) {
+      return {
+        ok: true,
+        mode: 'local',
+        subscribedCount: 0,
+        note: 'Đã bật chuông + thông báo nổi trên web!',
+      };
+    }
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const appServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey.buffer as ArrayBuffer,
+      });
+    }
+
+    const saveRes = await fetch('/api/admin/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    }).then((r) => r.json());
+
+    if (!saveRes?.ok) {
+      return {
+        ok: true,
+        mode: 'local',
+        subscribedCount: 0,
+        note: 'Đã bật chuông + thông báo nổi trên web!',
+      };
+    }
+    return {
+      ok: true,
+      mode: 'webpush',
+      subscribedCount: Number(saveRes.subscribedCount || 1),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || '');
+    const isMissingPushService =
+      /push service not available|AbortError|NotSupportedError|Registration failed/i.test(msg);
+    if (isMissingPushService || Notification.permission === 'granted') {
+      return {
+        ok: true,
+        mode: 'local',
+        subscribedCount: 0,
+        note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.onrender.com bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
+      };
+    }
     return {
       ok: false,
       subscribedCount: 0,
-      error: saveRes?.error || 'Không lưu được đăng ký thiết bị lên máy chủ.',
+      error: msg || 'Không bật được chuông báo.',
     };
   }
-  return { ok: true, subscribedCount: Number(saveRes.subscribedCount || 1) };
 }
 
 export async function disableAdminWebPush(): Promise<{
   ok: boolean;
   subscribedCount: number;
 }> {
+  try {
+    localStorage.removeItem(LOCAL_NOTIF_KEY);
+  } catch {
+    // ignore
+  }
   if (!isWebPushSupported()) {
     return { ok: true, subscribedCount: 0 };
   }
