@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MessageCircle, Sparkles } from 'lucide-react';
+import { Instagram, Sparkles } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
 import { tryBrowserKeylessAiRecommend } from '../utils/browserFreeAi';
 
@@ -120,7 +120,7 @@ export function AiGiftStudio({
               (p: Product) =>
                 `- ${p.name} (~${formatPriceShort(p.priceMin || p.price)} – ${formatPriceShort(p.priceMax || p.price)})`,
             ),
-            `Tổng tham khảo: ~${formatPriceShort(totalMin)} – ${formatPriceShort(totalMax)}`,
+            `Tổng tham khảo: ~${formatPriceShort(totalMin)} – ${formatPriceShort(totalMax)} (*Giá mang tính chất tham khảo)`,
             `Nhờ shop viết thiệp: "${browserRec.giftNote}"`,
           ].join('\n');
         }
@@ -343,8 +343,8 @@ export function AiGiftStudio({
                     style={{ padding: '11px 16px' }}
                     onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
                   >
-                    <MessageCircle size={16} />
-                    <span>Gửi combo này sang Zalo</span>
+                    <Instagram size={16} />
+                    <span>Gửi combo này sang Instagram</span>
                   </button>
                 </div>
               </>

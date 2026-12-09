@@ -2,14 +2,17 @@
   "shop": {
     "name": "AIN",
     "handle": "@rookie_club26",
+    "instagramHandle": "rookie_club26",
+    "instagramUrl": "https://www.instagram.com/rookie_club26/",
+    "instagramQrImage": "/images/ain-instagram-qr.jpg",
     "tagline": "From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo & phụ kiện chính hãng 100%",
     "zaloPhone": "0900000000",
-    "zaloDisplay": "0900 000 000",
+    "zaloDisplay": "@rookie_club26",
     "hours": "Ngày thường 9h–2h · Cuối tuần 9h–3h",
     "hoursWeekday": "9h – 2h",
     "hoursWeekend": "9h – 3h",
     "location": "Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store",
-    "greeting": "Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ xinh qua Zalo nhé!"
+    "greeting": "Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!"
   },
   "categories": [
     { "id": "all", "label": "Tất cả" },
@@ -76,7 +79,7 @@
       "details": [
         "Chất tint bóng ẩm mịn, giữ màu nhẹ nhàng 4–6 tiếng",
         "Cam kết chính hãng 100%, gửi ảnh bill Olive Young khi nhận hàng",
-        "Hỗ trợ tư vấn chọn tone theo màu da qua Zalo"
+        "Hỗ trợ tư vấn chọn tone theo màu da qua Instagram"
       ],
       "tags": ["mỹ phẩm", "son", "son tint", "dưỡng môi", "hồng đào", "bạn gái", "người yêu", "dưới 200k", "olive young"],
       "image": "/images/prod-korean-liptint.jpg"
@@ -156,7 +159,7 @@
       "details": [
         "Dung tích 350ml, gốm nung an toàn cho đồ nóng lạnh",
         "Kèm nắp giữ nhiệt tai thỏ và hộp giấy kraft thắt nơ",
-        "Hỗ trợ viết thiệp tay miễn phí khi đặt qua Zalo"
+        "Hỗ trợ viết thiệp tay miễn phí khi đặt qua Instagram"
       ],
       "tags": ["đồ lưu niệm", "ly sứ", "cốc", "thỏ", "bàn làm việc", "sinh nhật", "bạn thân", "dễ thương", "dưới 200k"],
       "image": "/images/prod-ceramic-mug.jpg"
@@ -176,7 +179,7 @@
       "details": [
         "Cao khoảng 10cm, nhồi bông gòn bi đàn hồi",
         "Móc khóa hợp kim màu vàng nhạt không gỉ",
-        "Có thể chọn màu khăn len khi nhắn Zalo"
+        "Có thể chọn màu khăn len khi nhắn Instagram"
       ],
       "tags": ["đồ lưu niệm", "móc khóa", "gấu", "len", "nhỏ xinh", "bạn thân", "dưới 200k", "dễ thương"],
       "image": "/images/prod-plush-keychain.jpg"
@@ -195,7 +198,7 @@
       "description": "Mẫu cardigan len dệt mịn chuẩn phong cách Hàn Quốc, dáng vừa dễ phối cùng chân váy, quần jeans hay váy hai dây. AIN nhận pick đủ size S/M/L theo số đo tại store MUSINSA / SPAO.",
       "details": [
         "Chất len mềm mịn không dặm ngứa, mặc 4 mùa đều hợp",
-        "Hỗ trợ tư vấn size & chọn màu (kem sữa, hồng phấn, xanh bơ) qua Zalo",
+        "Hỗ trợ tư vấn size & chọn màu (kem sữa, hồng phấn, xanh bơ) qua Instagram",
         "Hàng về 7–14 ngày kể từ Thứ 2 tiếp theo, kèm bill store"
       ],
       "tags": ["quần áo", "áo", "cardigan", "len", "thời trang", "hàn quốc", "bạn gái", "tối giản", "trendy"],
@@ -216,7 +219,7 @@
       "details": [
         "Sợi len pha cashmere êm nhẹ, không xù lông",
         "Freesize dễ đội, tôn dáng khuôn mặt",
-        "Gói túi giấy xinh & gửi bill store khi đặt qua Zalo"
+        "Gói túi giấy xinh & gửi bill store khi đặt qua Instagram"
       ],
       "tags": ["quần áo", "khăn choàng", "mũ nồi", "thời trang", "giáng sinh", "mùa đông", "bạn gái", "bạn thân"],
       "image": "/images/prod-pastel-scarf.jpg"
@@ -295,7 +298,7 @@
       "description": "Hộp quà hồng phấn thiết kế riêng bởi AIN gồm 1 hũ nến thơm gốm đào sữa, 1 móc khóa gấu bông móc tay, bó hoa bi khô nhỏ và thiệp chúc mừng thắt nơ lụa kem.",
       "details": [
         "Tiết kiệm hơn mua lẻ và được gói hộp cứng cao cấp",
-        "Tặng kèm thiệp viết tay theo nội dung bạn gửi Zalo",
+        "Tặng kèm thiệp viết tay theo nội dung bạn gửi Instagram",
         "Phù hợp tặng sinh nhật, kỷ niệm hoặc cảm ơn"
       ],
       "tags": ["khác", "hộp quà", "combo", "quà tặng", "sinh nhật", "bạn gái", "bạn thân", "nến thơm", "gấu"],

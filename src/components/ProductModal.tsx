@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle, Plus, X } from 'lucide-react';
+import { Instagram, Plus, X } from 'lucide-react';
 import type { Product } from '../types';
-import { formatVnd } from '../utils/zalo';
+import { formatVnd } from '../utils/instagram';
 
 interface ProductModalProps {
   product: Product | null;
@@ -125,8 +125,7 @@ export function ProductModal({
             </div>
 
             <div className="zalo-disclaimer">
-              Đặt hàng trực tiếp qua Zalo, không cần thanh toán trên web. Shop sẽ gửi ảnh thực tế
-              trước khi gói quà nha.
+              Đặt hàng trực tiếp qua Instagram @rookie_club26, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -136,8 +135,8 @@ export function ProductModal({
                 style={{ flex: 1, minHeight: '44px' }}
                 onClick={() => onSendZalo(product, qty)}
               >
-                <MessageCircle size={16} />
-                <span>Nhắn Zalo đặt món này</span>
+                <Instagram size={16} />
+                <span>Nhắn Instagram đặt món này</span>
               </button>
 
               <button

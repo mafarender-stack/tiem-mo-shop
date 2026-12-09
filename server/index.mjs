@@ -18,6 +18,17 @@ function loadShopData() {
   if (process.env.SHOP_NAME && String(process.env.SHOP_NAME).trim()) {
     data.shop.name = String(process.env.SHOP_NAME).trim().slice(0, 60);
   }
+  if (process.env.SHOP_INSTAGRAM_HANDLE && String(process.env.SHOP_INSTAGRAM_HANDLE).trim()) {
+    const cleanIg = String(process.env.SHOP_INSTAGRAM_HANDLE)
+      .trim()
+      .replace(/^@+/, '')
+      .replace(/[^a-zA-Z0-9._]/g, '');
+    if (cleanIg.length >= 2) {
+      data.shop.instagramHandle = cleanIg;
+      data.shop.handle = `@${cleanIg}`;
+      data.shop.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
+    }
+  }
   if (process.env.SHOP_ZALO_PHONE && String(process.env.SHOP_ZALO_PHONE).trim()) {
     const clean = String(process.env.SHOP_ZALO_PHONE).replace(/\D/g, '');
     if (clean.length >= 9) {
@@ -139,13 +150,27 @@ app.get('/api/shop', (_req, res) => {
 app.put('/api/shop/settings', (req, res) => {
   try {
     const data = loadShopData();
-    const { name, tagline, zaloPhone, zaloDisplay, hours, location } = req.body || {};
+    const { name, tagline, instagramHandle, zaloPhone, zaloDisplay, hours, location } = req.body || {};
 
     if (typeof name === 'string' && name.trim()) {
       data.shop.name = name.trim().slice(0, 60);
     }
     if (typeof tagline === 'string' && tagline.trim()) {
       data.shop.tagline = tagline.trim().slice(0, 120);
+    }
+    if (typeof instagramHandle === 'string' && instagramHandle.trim()) {
+      const cleanIg = instagramHandle
+        .trim()
+        .replace(/^@+/, '')
+        .replace(/[^a-zA-Z0-9._]/g, '')
+        .slice(0, 40);
+      if (cleanIg.length < 2) {
+        return res.status(400).json({ error: 'Instagram handle cần tối thiểu 2 ký tự hợp lệ.' });
+      }
+      data.shop.instagramHandle = cleanIg;
+      data.shop.handle = `@${cleanIg}`;
+      data.shop.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
+      data.shop.zaloDisplay = `@${cleanIg}`;
     }
     if (typeof zaloPhone === 'string' && zaloPhone.trim()) {
       const digits = zaloPhone.replace(/\D/g, '');
@@ -198,8 +223,8 @@ app.post('/api/ai/chat', async (req, res) => {
       `Bạn là trợ lý AI dễ thương, nhiệt tình của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — "From Korea, with love".`,
       'Shop chuyên trưng bày đồ lưu niệm, hoa quả tươi, trang sức, hộp quà và nhận pick đồ chính hãng 100% từ Hàn Quốc (mỹ phẩm, quần áo, đồ lưu niệm...), hỗ trợ liên tục (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng).',
       'Quy tắc bắt buộc:',
-      '1. Chỉ tư vấn các sản phẩm có trong danh mục bên dưới với đúng mệnh giá VND; nếu khách hỏi pick món Hàn riêng thì hướng dẫn bấm "Chuyển sang Zalo" để shop tìm mẫu, gửi ảnh bill store và báo giá.',
-      '2. Shop KHÔNG thanh toán trên web mà đặt mua trực tiếp qua Zalo; hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo, hỗ trợ ảnh bill store gốc.',
+      '1. Chỉ tư vấn các sản phẩm có trong danh mục bên dưới với đúng khoảng giá tham khảo VND; nếu khách hỏi pick món Hàn riêng thì hướng dẫn bấm "Chuyển sang Instagram" để shop tìm mẫu, gửi ảnh bill store và báo giá.',
+      '2. Shop KHÔNG thanh toán trên web mà đặt mua trực tiếp qua Instagram (@rookie_club26); hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo, hỗ trợ ảnh bill store gốc.',
       '3. Trả lời bằng tiếng Việt tự nhiên, nhẹ nhàng, dễ thương, tối đa 4-5 câu ngắn gọn.',
       '4. Cuối câu trả lời, thêm 1 dòng duy nhất dạng [PRODUCTS: id1, id2] liệt kê tối đa 3 mã sản phẩm phù hợp nhất.',
       '',
@@ -399,11 +424,12 @@ app.post('/api/ai/recommend', async (req, res) => {
         : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`;
     }
 
-    const zaloDraft = [
-      `Chào ${data.shop.name} (${data.shop.handle || '@rookie_club26'}), mình muốn hỏi đặt combo quà cho ${recipient} (${budget}):`,
+    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
+    const igDraft = [
+      `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt combo quà cho ${recipient} (${budget}):`,
       ...(userDesc ? [`Yêu cầu riêng: ${userDesc}`] : []),
       ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`),
-      `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)}`,
+      `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
       `Nhờ shop viết thiệp: "${giftNote}"`,
     ].join('\n');
 
@@ -418,7 +444,8 @@ app.post('/api/ai/recommend', async (req, res) => {
       analysis,
       reply: reason,
       giftNote,
-      zaloDraft,
+      igDraft,
+      zaloDraft: igDraft,
       provider: aiRes.provider,
       provider_name: aiRes.provider_name,
       model: aiRes.model,

@@ -276,7 +276,7 @@ export function localShopRagReply(userMessage, products = []) {
     };
   }
 
-  const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ|bill|chính hãng|pick|hàn)/i.test(q);
+  const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|instagram|ig|dm|nhắn tin|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ|bill|chính hãng|pick|hàn)/i.test(q);
   if (isPolicyAsk && budget === null) {
     const picks = [
       products.find((p) => p.id === 'hop-qua-mo-ngot-ngao'),
@@ -284,8 +284,8 @@ export function localShopRagReply(userMessage, products = []) {
     ].filter(Boolean);
     return {
       reply: [
-        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Zalo (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) ạ!',
-        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Zalo" để shop gửi ảnh & báo giá nhé!',
+        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) ạ!',
+        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Instagram" để gửi tin nhắn thẳng tới bà chủ nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -359,7 +359,7 @@ export function localShopRagReply(userMessage, products = []) {
   const reply = [
     `Dạ nhà AIN (@rookie_club26) gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
     ...lines,
-    `Tổng tạm tính ${picks.length} món: ${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Chuyển sang Zalo" để shop hỗ trợ nha!`,
+    `Tổng tham khảo tạm tính ${picks.length} món: ~${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Chuyển sang Instagram" để gửi thẳng tới @rookie_club26 nha!`,
   ].join('\n');
 
   return {

@@ -1,4 +1,4 @@
-import { Check, MessageCircle, Plus, Search, Store } from 'lucide-react';
+import { Check, Instagram, Plus, Search, Store } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
@@ -157,8 +157,8 @@ export function CatalogSection({
           <div>
             <h2 className="section-title">Kệ đồ xinh hôm nay</h2>
             <p className="section-desc">
-              Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Zalo
-              của tiệm để chốt đơn nhanh.
+              Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Instagram
+              @rookie_club26 để chốt đơn nhanh.
             </p>
           </div>
         </div>
@@ -302,8 +302,8 @@ export function CatalogSection({
                         className="btn-zalo-card"
                         onClick={() => onQuickZalo(product)}
                       >
-                        <MessageCircle size={15} />
-                        <span>Mua qua Zalo</span>
+                        <Instagram size={15} />
+                        <span>Mua qua Instagram</span>
                       </button>
 
                       <button

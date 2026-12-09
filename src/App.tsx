@@ -21,20 +21,23 @@ import type {
   ShopInfo,
 } from './types';
 import { getAutoSeason, SEASON_META } from './utils/seasonalTheme';
-import { buildZaloOrderMessage, openZaloWithMessage } from './utils/zalo';
+import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
   handle: '@rookie_club26',
+  instagramHandle: 'rookie_club26',
+  instagramUrl: 'https://www.instagram.com/rookie_club26/',
+  instagramQrImage: '/images/ain-instagram-qr.jpg',
   tagline:
-    'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu & trưng bày đồ lưu niệm, hoa quả, trang sức chính hãng 100%',
+    'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo chính hãng 100%',
   zaloPhone: '0900000000',
-  zaloDisplay: '0900 000 000',
+  zaloDisplay: '@rookie_club26',
   hours: 'Ngày thường 9h–2h · Cuối tuần 9h–3h',
   hoursWeekday: '9h – 2h',
   hoursWeekend: '9h – 3h',
   location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
-  greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ xinh qua Zalo nhé!',
+  greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
 
 const VALID_SEASONS: SeasonId[] = ['christmas', 'new_year', 'spring', 'summer', 'autumn'];
@@ -169,7 +172,7 @@ export function App() {
         showToast(`Đã bỏ "${product.name}" khỏi danh sách hỏi`);
         return prev.filter((i) => i.product.id !== product.id);
       }
-      showToast(`Đã thêm "${product.name}" vào danh sách hỏi Zalo`);
+      showToast(`Đã thêm "${product.name}" vào danh sách hỏi qua IG`);
       return [...prev, { product, quantity: 1 }];
     });
   }
@@ -184,7 +187,7 @@ export function App() {
       }
       return [...prev, { product, quantity }];
     });
-    showToast(`Đã thêm ${quantity} x ${product.name} vào danh sách hỏi Zalo`);
+    showToast(`Đã thêm ${quantity} x ${product.name} vào danh sách hỏi qua IG`);
   }
 
   function updateInquiryQty(productId: string, delta: number) {
@@ -204,15 +207,17 @@ export function App() {
   }
 
   async function handleQuickZalo(product: Product, quantity = 1) {
-    const msg = buildZaloOrderMessage({
+    const igTarget = shopData.shop.instagramHandle || shopData.shop.handle || 'rookie_club26';
+    const msg = buildInstagramOrderMessage({
       items: [{ product, quantity }],
       shopName: shopData.shop.name,
+      handle: igTarget,
     });
-    const { copied } = await openZaloWithMessage(shopData.shop.zaloPhone, msg);
+    const { copied, handle } = await openInstagramWithMessage(igTarget, msg);
     showToast(
       copied
-        ? `Đã chép thông tin "${product.name}" và mở Zalo!`
-        : `Đang mở Zalo để đặt "${product.name}"!`,
+        ? `Đã chép thông tin "${product.name}" & mở Instagram ${handle}!`
+        : `Đang mở Instagram ${handle} để đặt "${product.name}"!`,
     );
   }
 
@@ -221,7 +226,7 @@ export function App() {
     setDraftNote(draftMessage);
     setChatTab('zalo');
     setChatOpen(true);
-    showToast('Đã chuẩn bị sẵn combo quà trong khung gửi Zalo!');
+    showToast('Đã chuẩn bị sẵn combo quà trong khung gửi Instagram!');
   }
 
   function handleOpenCustomPick() {
@@ -230,7 +235,7 @@ export function App() {
     );
     setChatTab('zalo');
     setChatOpen(true);
-    showToast('Đã mở khung gửi yêu cầu pick đồ Hàn qua Zalo!');
+    showToast('Đã mở khung gửi yêu cầu pick đồ Hàn qua Instagram!');
   }
 
   return (
@@ -297,7 +302,7 @@ export function App() {
         <div className="container footer-inner">
           <div>
             <strong>{shopData.shop.name}</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
-            {shopData.shop.hours} · Zalo {shopData.shop.zaloDisplay}
+            {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'}
           </div>
 
           <button
@@ -308,7 +313,7 @@ export function App() {
               alignItems: 'center',
               gap: '6px',
               padding: '7px 12px',
-              borderRadius: '999px',
+              borderRadius: '8px',
               border: '1px solid var(--border-soft)',
               background: '#ffffff',
               color: 'var(--ink-muted)',
@@ -316,7 +321,7 @@ export function App() {
             }}
           >
             <Settings size={13} />
-            <span>Cài đặt Zalo shop</span>
+            <span>Cài đặt Instagram shop</span>
           </button>
         </div>
       </footer>
@@ -355,7 +360,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setShopData((prev) => ({ ...prev, shop: updated }));
-          showToast(`Đã cập nhật Zalo nhận đơn: ${updated.zaloDisplay}`);
+          showToast(`Đã cập nhật Instagram nhận đơn: ${updated.handle || '@rookie_club26'}`);
         }}
       />
 

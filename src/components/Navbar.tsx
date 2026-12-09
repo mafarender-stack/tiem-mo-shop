@@ -1,4 +1,4 @@
-import { MessageCircle } from 'lucide-react';
+import { Instagram } from 'lucide-react';
 import type { SeasonId, SeasonMode } from '../types';
 import { SeasonalSwitcher } from './SeasonalSwitcher';
 
@@ -37,7 +37,7 @@ export function Navbar({
                 y="23"
                 textAnchor="middle"
                 fill="#F9E1E5"
-                fontFamily="Quicksand, Georgia, serif"
+                fontFamily="Playfair Display, Georgia, serif"
                 fontWeight="700"
                 fontSize="14.5"
                 letterSpacing="-0.5"
@@ -67,8 +67,8 @@ export function Navbar({
           />
 
           <button type="button" className="nav-zalo-btn" onClick={onOpenZalo}>
-            <MessageCircle size={16} />
-            <span>Hỏi Zalo</span>
+            <Instagram size={16} />
+            <span>Hỏi qua IG</span>
             <span className="nav-count-pill">{selectedCount}</span>
           </button>
         </div>

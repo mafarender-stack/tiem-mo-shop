@@ -1,5 +1,5 @@
 import type { Product } from '../types';
-import { formatVnd } from './zalo';
+import { formatVnd } from './instagram';
 
 const PII_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PII_PHONE_RE = /(?<!\d)(?:\+84|0)(?:[\s.-]?\d){8,9}(?!\d)/g;
@@ -82,7 +82,7 @@ export async function tryBrowserKeylessAiChat(params: {
   const systemPrompt = [
     `Bạn là trợ lý AI dễ thương của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
     'Shop trưng bày đồ lưu niệm, hoa quả tươi, trang sức và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2, hỗ trợ Ngày thường 9h–2h & Cuối tuần 9h–3h).',
-    'Quy tắc: Chỉ gợi ý món có trong danh mục bên dưới với đúng mệnh giá VND; nhắc khách bấm "Chuyển sang Zalo" hoặc "Mua qua Zalo" để đặt hàng; trả lời 3-4 câu tiếng Việt tự nhiên, ấm áp; cuối câu thêm 1 dòng [PRODUCTS: id1, id2].',
+    'Quy tắc: Chỉ gợi ý món có trong danh mục bên dưới với đúng khoảng giá tham khảo VND; nhắc khách bấm "Chuyển sang Instagram" hoặc "Mua qua Instagram" để đặt hàng với @rookie_club26; trả lời 3-4 câu tiếng Việt tự nhiên, ấm áp; cuối câu thêm 1 dòng [PRODUCTS: id1, id2].',
     '',
     'Danh mục sản phẩm:',
     buildCatalogSnippet(products),

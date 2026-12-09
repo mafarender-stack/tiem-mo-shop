@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   ArrowRightLeft,
-  MessageCircle,
+  Copy,
+  Instagram,
   QrCode,
   Send,
   Sparkles,
@@ -12,11 +12,14 @@ import {
 import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
 import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
 import {
-  buildZaloOrderMessage,
-  buildZaloUrl,
+  buildInstagramOrderMessage,
+  buildInstagramProfileUrl,
+  cleanHandle,
+  copyTextSafely,
+  formatHandleDisplay,
   formatVnd,
-  openZaloWithMessage,
-} from '../utils/zalo';
+  openInstagramWithMessage,
+} from '../utils/instagram';
 
 export type ChatTab = 'zalo' | 'ai';
 
@@ -77,13 +80,12 @@ export function FloatingChatZalo({
 }: FloatingChatZaloProps) {
   const [customerName, setCustomerName] = useState('');
   const [showQr, setShowQr] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState('');
 
   const [aiMessages, setAiMessages] = useState<AiMessage[]>([
     {
       id: 'welcome',
       role: 'bot',
-      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@rookie_club26'})! Bạn muốn tìm đồ lưu niệm, hoa quả tươi, trang sức hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển sang Zalo nha?`,
+      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@rookie_club26'})! Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển thẳng sang Instagram bà chủ nha?`,
     },
   ]);
   const [aiInput, setAiInput] = useState('');
@@ -91,6 +93,9 @@ export function FloatingChatZalo({
   const [liveModel, setLiveModel] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const qrRef = useRef<HTMLDivElement | null>(null);
+  const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
+  const igDisplay = formatHandleDisplay(igUsername);
+  const igQrSrc = shop.instagramQrImage || '/images/ain-instagram-qr.jpg';
 
   useEffect(() => {
     if (aiStatus?.active_model && !liveModel) {
@@ -100,20 +105,10 @@ export function FloatingChatZalo({
 
   useEffect(() => {
     if (!showQr) return;
-    const url = buildZaloUrl(shop.zaloPhone);
-    QRCode.toDataURL(url, {
-      width: 180,
-      margin: 1,
-      color: { dark: '#3B2F2F', light: '#FFFFFF' },
-    })
-      .then((dataUrl) => {
-        setQrDataUrl(dataUrl);
-        requestAnimationFrame(() => {
-          qrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        });
-      })
-      .catch(() => setQrDataUrl(''));
-  }, [showQr, shop.zaloPhone]);
+    requestAnimationFrame(() => {
+      qrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, [showQr]);
 
   useEffect(() => {
     if (activeTab === 'ai' && open) {
@@ -126,18 +121,29 @@ export function FloatingChatZalo({
     0,
   );
 
-  async function handleSendToZalo() {
-    const fullMessage = buildZaloOrderMessage({
+  function getComposedMessage(): string {
+    return buildInstagramOrderMessage({
       items: inquiryItems,
       customMessage: draftNote,
       customerName,
       shopName: shop.name,
+      handle: igUsername,
     });
-    const { copied } = await openZaloWithMessage(shop.zaloPhone, fullMessage);
+  }
+
+  async function handleCopyDraftOnly() {
+    const fullMessage = getComposedMessage();
+    const ok = await copyTextSafely(fullMessage);
+    onToast(ok ? 'Đã chép nội dung tin nhắn — chỉ cần dán vào IG DM!' : 'Không sao chép được tự động, bạn copy thủ công giúp mình nhé.');
+  }
+
+  async function handleSendToZalo() {
+    const fullMessage = getComposedMessage();
+    const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
     onToast(
       copied
-        ? 'Đã chép nội dung đơn và mở Zalo của tiệm!'
-        : 'Đang mở Zalo để gửi tin nhắn tới tiệm!',
+        ? `Đã chép tin nhắn & mở Instagram ${igDisplay} — chỉ cần dán (Ctrl+V) gửi bà chủ!`
+        : `Đang mở Instagram ${igDisplay} để nhắn cho ${shop.name}!`,
     );
   }
 
@@ -220,15 +226,15 @@ export function FloatingChatZalo({
     const itemsText =
       msg.matchedProducts && msg.matchedProducts.length > 0
         ? msg.matchedProducts
-            .map((p) => `- ${p.name} (${formatVnd(p.price)} / ${p.unit})`)
+            .map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`)
             .join('\n')
         : '';
     const drafted = itemsText
-      ? `Bé Mơ AI gợi ý giúp mình các món này:\n${itemsText}\n\nNhờ tiệm tư vấn thêm và báo ship qua Zalo giúp mình nhé!`
-      : `Mình vừa chat với AI của tiệm:\n${msg.text}\n\nNhờ tiệm tư vấn thêm qua Zalo giúp mình nhé!`;
+      ? `AI nhà AIN gợi ý giúp mình các món này:\n${itemsText}\n\nNhờ ${igDisplay} tìm hàng, gửi ảnh bill và báo giá giúp mình nhé!`
+      : `Mình vừa hỏi AI nhà ${shop.name}:\n${msg.text}\n\nNhờ ${igDisplay} tư vấn thêm qua Instagram nhé!`;
     onDraftNoteChange(drafted);
     onTabChange('zalo');
-    onToast('Đã đưa gợi ý AI sang khung gửi Zalo!');
+    onToast('Đã đưa gợi ý AI sang khung gửi Instagram!');
   }
 
   if (!open) {
@@ -237,10 +243,10 @@ export function FloatingChatZalo({
         type="button"
         className="floating-launcher"
         onClick={() => onOpenChange(true)}
-        aria-label="Mở hộp chat Zalo và trợ lý AI"
+        aria-label="Mở hộp chat Instagram và trợ lý AI"
       >
-        <img src="/images/mascot-mo.jpg" alt="Bé Mơ" />
-        <span className="launcher-label">Chat Zalo &amp; AI</span>
+        <img src="/images/mascot-mo.jpg" alt="Trợ lý AIN" />
+        <span className="launcher-label">Chat IG &amp; AI</span>
         {inquiryItems.length > 0 && (
           <span className="nav-count-pill">{inquiryItems.length}</span>
         )}
@@ -249,17 +255,17 @@ export function FloatingChatZalo({
   }
 
   return (
-    <aside className="chatbox-panel" aria-label="Hộp chat Zalo và trợ lý AI">
+    <aside className="chatbox-panel" aria-label="Hộp chat Instagram và trợ lý AI">
       <div className="chatbox-head">
         <div className="chatbox-head-info">
-          <img src="/images/mascot-mo.jpg" alt="Bé Mơ Tiệm Mơ" />
+          <img src="/images/mascot-mo.jpg" alt="AIN Shop" />
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '15px' }}>
-              {shop.name} · Zalo &amp; Trợ lý AI
+              {shop.name} · Instagram &amp; Trợ lý AI
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-              Zalo {shop.zaloDisplay} · Trả lời nhanh
-            </div>
+            <small style={{ fontSize: '12px' }}>
+              IG {igDisplay} · Trả lời nhanh
+            </small>
           </div>
         </div>
         <button
@@ -281,8 +287,8 @@ export function FloatingChatZalo({
           className={`chat-tab-btn ${activeTab === 'zalo' ? 'active' : ''}`}
           onClick={() => onTabChange('zalo')}
         >
-          <MessageCircle size={15} />
-          <span>Nhắn thẳng Zalo</span>
+          <Instagram size={15} />
+          <span>Nhắn thẳng IG</span>
         </button>
 
         <button
@@ -403,10 +409,10 @@ export function FloatingChatZalo({
 
           <textarea
             className="chat-textarea"
-            placeholder="Nhập lời nhắn gửi thẳng tới Zalo của tiệm (ví dụ: món muốn mua, giờ nhận hàng, lời chúc ghi thiệp)..."
+            placeholder={`Nhập lời nhắn gửi thẳng tới Instagram ${igDisplay} (ví dụ: tên món muốn pick, lời chúc ghi thiệp)...`}
             value={draftNote}
             onChange={(e) => onDraftNoteChange(e.target.value)}
-            aria-label="Lời nhắn gửi tới Zalo"
+            aria-label="Lời nhắn gửi tới Instagram"
           />
 
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -416,8 +422,18 @@ export function FloatingChatZalo({
               style={{ flex: 1, minHeight: '42px' }}
               onClick={handleSendToZalo}
             >
-              <MessageCircle size={16} />
-              <span>Gửi thẳng sang Zalo</span>
+              <Instagram size={16} />
+              <span>Gửi thẳng sang Instagram</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-pick-card"
+              onClick={handleCopyDraftOnly}
+              title="Sao chép nội dung tin nhắn"
+              aria-label="Sao chép nội dung tin nhắn"
+            >
+              <Copy size={15} />
             </button>
 
             <button
@@ -425,17 +441,32 @@ export function FloatingChatZalo({
               className="btn-pick-card"
               onClick={() => setShowQr((v) => !v)}
               aria-expanded={showQr}
-              title="Hiện mã QR Zalo"
+              title={`Hiện mã QR Instagram ${igDisplay}`}
             >
               <QrCode size={16} />
               <span>QR</span>
             </button>
           </div>
 
-          {showQr && qrDataUrl && (
+          {showQr && (
             <div ref={qrRef} className="qr-card">
-              <img src={qrDataUrl} alt={`Mã QR Zalo ${shop.zaloDisplay}`} width={150} height={150} />
-              <span>Quét bằng Zalo trên điện thoại để nhắn trực tiếp cho {shop.name}</span>
+              <img
+                src={igQrSrc}
+                alt={`Mã QR Instagram ${igDisplay}`}
+                className="ig-qr-photo"
+              />
+              <span>
+                Quét mã QR bằng Instagram trên điện thoại để nhắn trực tiếp cho bà chủ{' '}
+                <strong>{igDisplay}</strong>
+              </span>
+              <a
+                href={buildInstagramProfileUrl(igUsername)}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}
+              >
+                Mở trang Instagram {igDisplay} →
+              </a>
             </div>
           )}
         </div>
@@ -513,16 +544,16 @@ export function FloatingChatZalo({
                         alignItems: 'center',
                         gap: '5px',
                         padding: '5px 10px',
-                        borderRadius: '999px',
-                        border: '1px solid rgba(0,104,255,0.22)',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(143, 21, 38, 0.25)',
                         background: '#ffffff',
-                        color: 'var(--accent-zalo)',
+                        color: 'var(--ain-burgundy)',
                         fontSize: '12px',
                         fontWeight: 600,
                       }}
                     >
                       <ArrowRightLeft size={12} />
-                      <span>Chuyển sang Zalo</span>
+                      <span>Chuyển sang Instagram</span>
                     </button>
                   )}
                 </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, MessageCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, Instagram } from 'lucide-react';
 
 interface HowToBuyAndFaqProps {
   shopName: string;
@@ -10,7 +10,7 @@ const BUY_STEPS = [
   {
     num: '1',
     title: 'Nhắn gửi món bạn muốn mua',
-    desc: 'Chọn đồ trưng bày có sẵn giá trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô chat Zalo của shop.',
+    desc: 'Chọn đồ trưng bày trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô nhắn tin để chuyển thẳng tới Instagram @rookie_club26.',
   },
   {
     num: '2',
@@ -20,7 +20,7 @@ const BUY_STEPS = [
   {
     num: '3',
     title: 'Chốt đơn & lên đơn ngay',
-    desc: 'Sau khi ưng ý, bạn chuyển khoản cọc hoặc full qua hướng dẫn trên Zalo để shop tiến hành lên đơn.',
+    desc: 'Sau khi ưng ý, bạn chuyển khoản cọc hoặc full qua hướng dẫn trên Instagram DM để shop tiến hành lên đơn.',
   },
   {
     num: '4',
@@ -32,11 +32,11 @@ const BUY_STEPS = [
 const FAQ_ITEMS = [
   {
     q: '1. Giá của sản phẩm có được công khai không?',
-    a: 'Có ạ! Toàn bộ sản phẩm trưng bày trên web đều niêm yết mệnh giá VND công khai. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, skincare, quần áo, phụ kiện...), AIN luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.',
+    a: 'Có ạ! Toàn bộ sản phẩm trưng bày trên web đều ghi rõ khoảng giá VND tham khảo. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, đồ ăn vặt, quần áo, phụ kiện...), AIN luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.',
   },
   {
     q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
-    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món lưu niệm, hoa quả, trang sức có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Zalo theo địa chỉ của bạn.',
+    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Instagram @rookie_club26 theo địa chỉ của bạn.',
   },
   {
     q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
@@ -59,14 +59,14 @@ export function HowToBuyAndFaq({ shopName, onOpenCustomPick }: HowToBuyAndFaqPro
             <div>
               <h2 className="section-title">How to buy · Cách mua hàng tại {shopName}</h2>
               <p className="section-desc">
-                Web chỉ trưng bày sản phẩm và mệnh giá — toàn bộ bước tìm đồ, xác nhận bill và
-                chốt đơn đều thực hiện trực tiếp qua Zalo.
+                Web chỉ trưng bày sản phẩm và khoảng giá tham khảo — toàn bộ bước tìm đồ, xác nhận bill và
+                chốt đơn đều thực hiện trực tiếp qua Instagram (@rookie_club26).
               </p>
             </div>
 
             <button type="button" className="btn-zalo-card" onClick={onOpenCustomPick}>
-              <MessageCircle size={15} />
-              <span>Nhờ {shopName} pick đồ Hàn qua Zalo</span>
+              <Instagram size={15} />
+              <span>Nhờ {shopName} pick đồ Hàn qua IG</span>
             </button>
           </div>
 

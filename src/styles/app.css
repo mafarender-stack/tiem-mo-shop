@@ -262,18 +262,19 @@ a {
   gap: 8px;
   padding: 10px 16px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(0, 104, 255, 0.18);
-  background: #eff5ff;
-  color: var(--accent-zalo);
+  border: 1px solid rgba(143, 21, 38, 0.26);
+  background: #ffffff;
+  color: var(--ain-burgundy);
   font-weight: 600;
   font-size: 13.5px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  transition: background-color 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
 }
 
 .nav-zalo-btn:hover {
-  background: #e1ecff;
+  background: #fff3f5;
+  border-color: var(--ain-burgundy);
   transform: translateY(-1px);
 }
 
@@ -281,8 +282,8 @@ a {
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-zalo);
+  border-radius: 4px;
+  background: var(--ain-burgundy);
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
@@ -293,14 +294,20 @@ a {
 
 /* Hero */
 .hero {
-  padding: 48px 0 36px;
+  padding: 36px 0 32px;
 }
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
+  grid-template-columns: 1.06fr 0.94fr;
   align-items: center;
-  gap: 44px;
+  gap: 40px;
+  background: linear-gradient(135deg, #ffffff 0%, #fff8f9 58%, #ffffff 100%);
+  border: 1px solid var(--border-warm);
+  border-top: 4px solid var(--ain-burgundy);
+  border-radius: var(--radius-xl);
+  padding: 34px;
+  box-shadow: var(--shadow-card);
 }
 
 .hero-note {
@@ -417,19 +424,50 @@ a {
 
 .hero-status-chip {
   position: absolute;
-  left: 18px;
-  bottom: 18px;
+  left: 14px;
+  bottom: 14px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid var(--border-soft);
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border-warm);
   box-shadow: var(--shadow-card);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-cocoa);
+  max-width: calc(100% - 148px);
+}
+
+.hero-season-sticker {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 110px;
+  padding: 6px;
+  background: #ffffff;
+  border: 1.5px solid var(--ain-burgundy);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
+  text-align: center;
+}
+
+.hero-season-sticker img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.hero-season-sticker span {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ain-burgundy);
 }
 
 .status-dot {
@@ -756,17 +794,18 @@ a {
   justify-content: center;
   gap: 6px;
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   border: none;
-  background: var(--accent-zalo);
+  background: linear-gradient(135deg, #8f1526 0%, #c1213d 100%);
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
-  transition: background-color 0.15s ease;
+  transition: filter 0.15s ease, transform 0.15s ease;
 }
 
 .btn-zalo-card:hover {
-  background: var(--accent-zalo-hover);
+  filter: brightness(1.06);
+  transform: translateY(-1px);
 }
 
 .btn-pick-card {
@@ -775,9 +814,9 @@ a {
   justify-content: center;
   gap: 5px;
   padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border-soft);
-  background: var(--bg-milk);
+  border-radius: 10px;
+  border: 1px solid var(--border-warm);
+  background: #ffffff;
   color: var(--ink-cocoa);
   font-size: 13px;
   font-weight: 600;
@@ -792,8 +831,8 @@ a {
 
 /* AI Gift Studio */
 .ai-studio-card {
-  background: linear-gradient(135deg, #fff5f8 0%, #fffdf8 55%, #f2f9f4 100%);
-  border: 1px solid var(--border-soft);
+  background: linear-gradient(135deg, #ffffff 0%, #fff4f6 55%, #ffffff 100%);
+  border: 1px solid var(--border-warm);
   border-radius: var(--radius-xl);
   padding: 30px;
   box-shadow: var(--shadow-card);
@@ -1119,12 +1158,23 @@ a {
 
 .chatbox-head {
   padding: 14px 16px;
-  background: linear-gradient(135deg, #fff1f5 0%, #f1f6ff 100%);
+  background: linear-gradient(135deg, #8f1526 0%, #b81d39 100%);
+  color: #ffffff;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.chatbox-head small {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.chatbox-head .modal-close {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .chatbox-head-info {
@@ -1400,6 +1450,15 @@ a {
   line-height: 1.6;
 }
 
+.ig-qr-photo {
+  width: 156px;
+  height: 156px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-warm);
+  box-shadow: var(--shadow-card);
+}
+
 /* Seasonal Decor Overlays & Music Player */
 .seasonal-decor-layer {
   position: fixed;
@@ -1409,58 +1468,37 @@ a {
   overflow: hidden;
 }
 
-.santa-sleigh-track {
-  position: fixed;
-  top: 76px;
-  left: -220px;
-  opacity: 0.9;
-  animation: santaGlide 34s linear infinite;
-}
-
-@keyframes santaGlide {
-  0% {
-    transform: translateX(0) translateY(0);
-  }
-  25% {
-    transform: translateX(35vw) translateY(8px);
-  }
-  50% {
-    transform: translateX(70vw) translateY(-6px);
-  }
-  75% {
-    transform: translateX(105vw) translateY(6px);
-  }
-  100% {
-    transform: translateX(calc(100vw + 260px)) translateY(0);
-  }
-}
-
-.decor-top-left-sway {
-  position: fixed;
-  top: 66px;
-  left: 8px;
-  transform-origin: top center;
-  animation: gentleSway 5.5s ease-in-out infinite;
-  opacity: 0.92;
-}
-
 .decor-corner-left {
   position: fixed;
-  left: 10px;
-  bottom: 72px;
-  opacity: 0.94;
-  transform: scale(0.76);
-  transform-origin: bottom left;
+  left: 16px;
+  bottom: 74px;
+  opacity: 0.98;
 }
 
-@keyframes gentleSway {
-  0%,
-  100% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
+.decor-season-card {
+  width: 108px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid var(--border-warm);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.decor-season-card img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.decor-season-card span {
+  display: block;
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ain-burgundy);
+  letter-spacing: 0.02em;
 }
 
 .music-pill {
@@ -1571,8 +1609,7 @@ a {
 }
 
 @media (max-width: 1420px) {
-  .decor-corner-left,
-  .decor-top-left-sway {
+  .decor-corner-left {
     display: none;
   }
 
@@ -1623,6 +1660,25 @@ a {
   .decor-corner-left,
   .music-meta {
     display: none;
+  }
+
+  .hero-grid {
+    padding: 20px;
+    gap: 24px;
+  }
+
+  .hero-season-sticker {
+    width: 84px;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .hero-status-chip {
+    max-width: calc(100% - 110px);
+    left: 10px;
+    bottom: 10px;
+    font-size: 11.5px;
+    padding: 7px 10px;
   }
 
   .music-pill {

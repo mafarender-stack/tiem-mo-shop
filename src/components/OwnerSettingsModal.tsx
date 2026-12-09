@@ -11,14 +11,18 @@ interface OwnerSettingsModalProps {
 
 export function OwnerSettingsModal({ open, shop, onClose, onSaved }: OwnerSettingsModalProps) {
   const [name, setName] = useState(shop.name);
-  const [zaloPhone, setZaloPhone] = useState(shop.zaloPhone);
+  const [instagramHandle, setInstagramHandle] = useState(
+    shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
+  );
   const [hours, setHours] = useState(shop.hours);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setName(shop.name);
-    setZaloPhone(shop.zaloPhone);
+    setInstagramHandle(
+      shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
+    );
     setHours(shop.hours);
     setError('');
   }, [shop, open]);
@@ -33,7 +37,7 @@ export function OwnerSettingsModal({ open, shop, onClose, onSaved }: OwnerSettin
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, zaloPhone, hours }),
+        body: JSON.stringify({ name, instagramHandle, hours }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
@@ -67,10 +71,10 @@ export function OwnerSettingsModal({ open, shop, onClose, onSaved }: OwnerSettin
           id="owner-settings-title"
           style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '20px' }}
         >
-          Cài đặt Zalo của chủ tiệm
+          Cài đặt Instagram của chủ shop
         </h3>
         <p style={{ margin: '0 0 18px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
-          Thay số Zalo nhận đơn thật của bạn để mọi nút “Mua qua Zalo” và mã QR mở đúng tài khoản.
+          Cập nhật username Instagram nhận đơn để mọi nút “Mua qua Instagram” mở đúng hộp thư của bà chủ.
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -87,20 +91,20 @@ export function OwnerSettingsModal({ open, shop, onClose, onSaved }: OwnerSettin
           </label>
 
           <label style={{ fontSize: '13px', fontWeight: 600 }}>
-            Số điện thoại Zalo (9–13 chữ số)
+            Tài khoản Instagram nhận đơn (không cần @)
             <input
-              type="tel"
+              type="text"
               className="chat-input"
               style={{ marginTop: '6px' }}
-              value={zaloPhone}
-              onChange={(e) => setZaloPhone(e.target.value)}
-              placeholder="0912345678"
+              value={instagramHandle}
+              onChange={(e) => setInstagramHandle(e.target.value)}
+              placeholder="rookie_club26"
               required
             />
           </label>
 
           <label style={{ fontSize: '13px', fontWeight: 600 }}>
-            Giờ nhận nhắn Zalo
+            Giờ hỗ trợ khách hàng
             <input
               type="text"
               className="chat-input"
@@ -113,7 +117,7 @@ export function OwnerSettingsModal({ open, shop, onClose, onSaved }: OwnerSettin
           {error && <div style={{ color: '#b43c5c', fontSize: '13px' }}>{error}</div>}
 
           <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? 'Đang lưu...' : 'Lưu số Zalo'}
+            {saving ? 'Đang lưu...' : 'Lưu cài đặt Instagram'}
           </button>
         </form>
       </div>

@@ -1,6 +1,9 @@
 export interface ShopInfo {
   name: string;
   handle?: string;
+  instagramHandle?: string;
+  instagramUrl?: string;
+  instagramQrImage?: string;
   tagline: string;
   zaloPhone: string;
   zaloDisplay: string;
