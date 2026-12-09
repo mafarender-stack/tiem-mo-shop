@@ -979,9 +979,15 @@ a {
   color: var(--ink-cocoa);
 }
 
-.custom-pick-modal-art span {
+.custom-pick-modal-art > span {
   font-size: 13px;
   color: var(--ink-muted);
+}
+
+.custom-pick-modal-badge,
+.custom-pick-modal-badge span {
+  color: #ffffff;
+  font-size: 11px;
 }
 
 .custom-pick-badge {
