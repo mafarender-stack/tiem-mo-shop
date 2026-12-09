@@ -176,6 +176,55 @@ async function pushOrderToGoogleSheets(order, webhookUrl, options = {}) {
   }
 }
 
+function cleanAiProse(text) {
+  return String(text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+\*/g, ' ')
+    .trim();
+}
+
+function matchCatalogProductsInProse(proseText, products, maxItems = 3) {
+  const normProse = normalizeAscii(proseText);
+  if (!normProse) return [];
+  const hits = [];
+
+  for (const p of products) {
+    const idNorm = normalizeAscii(p.id);
+    const nameNorm = normalizeAscii(p.name);
+    const words = nameNorm.split(/\s+/).filter(Boolean);
+    const prefix4 = words.length >= 4 ? words.slice(0, 4).join(' ') : '';
+    const prefix3 = words.length >= 3 ? words.slice(0, 3).join(' ') : '';
+
+    const candidates = [idNorm, nameNorm];
+    if (prefix4.length >= 12) candidates.push(prefix4);
+    if (prefix3.length >= 10) candidates.push(prefix3);
+
+    let bestIdx = -1;
+    for (const cand of candidates) {
+      if (!cand) continue;
+      const idx = normProse.indexOf(cand);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+      }
+    }
+    if (bestIdx !== -1) {
+      hits.push({ product: p, pos: bestIdx });
+    }
+  }
+
+  hits.sort((a, b) => a.pos - b.pos);
+  const picked = [];
+  for (const h of hits) {
+    if (!picked.some((x) => x.id === h.product.id)) {
+      picked.push(h.product);
+      if (picked.length >= maxItems) break;
+    }
+  }
+  return picked;
+}
+
 function buildCompactCatalogBlock(products) {
   return products
     .map(
@@ -1338,9 +1387,11 @@ app.post('/api/ai/chat', async (req, res) => {
         : extractProductIdsFromText(result.text, data.products);
 
     const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
-    const cleanReply = stripProductTag(result.text)
-      .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
-      .replace(/\bZalo\b/gi, `Instagram ${igHandle}`);
+    const cleanReply = cleanAiProse(
+      stripProductTag(result.text)
+        .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
+        .replace(/\bZalo\b/gi, `Instagram ${igHandle}`),
+    );
 
     res.json({
       ok: true,
@@ -1407,10 +1458,10 @@ app.post('/api/ai/recommend', async (req, res) => {
       'NGUYÊN TẮC CỐT LÕI:',
       '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip bên trên nếu khách đang hỏi chuyện khác.',
       '2. Chọn CHÍNH XÁC 1 trong 3 mode:',
-      '   - "catalog": Khi 1–2 món trong KHO SẴN thật sự đúng nhu cầu khách (tổng giá <= ngân sách tối đa). Điền ID thật trong KHO SẴN vào "catalogIds".',
+      '   - "catalog": Khi 1–2 món trong KHO SẴN phù hợp nhu cầu khách (hoặc khi khách bấm chọn quà mà không hỏi chuyện ngoài lề). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds" (1–3 mã) để web hiển thị ảnh minh họa sản phẩm đẹp bên dưới.',
       '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da cụ thể ngoài kho (ví dụ: da dầu mụn cần COSRX/Skin1004/Round Lab, tặng sếp nữ cần Sulwhasoo/túi da, giày MLB size 42, bánh cá Orion, son Rom&nd...). Đề xuất 1–2 sản phẩm Hàn Quốc THẬT vào "customPicks". Đặc biệt nếu khách hỏi vấn đề da chuyên biệt (như da dầu mụn), TUYỆT ĐỐI không gượng ép ghép son môi, phấn má hay kẹo trong kho sẵn.',
-      '   - "advice_only": Khi khách hỏi thông tin shop (giờ mở cửa, ship, bill, cách đặt), hỏi chuyện vu vơ, hoặc xin lời khuyên chung chưa cần chọn món cụ thể. Đặt "catalogIds": [] và "customPicks": [].',
-      '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm ký tự Trung Quốc/Nhật hay từ tiếng Anh rườm rà trừ tên thương hiệu/sản phẩm). Luôn xưng hô thân thiện "AIN" / "mình" – "bạn" (tuyệt đối KHÔNG xưng "tôi"). Phần "analysis" và "reply" PHẢI nhất quán với các món đã chọn, và nếu chọn món đã có trong KHO SẴN thì BẮT BUỘC dùng "mode":"catalog" và "catalogIds", KHÔNG đưa món đã có trong KHO SẴN vào "customPicks".',
+      '   - "advice_only": CHỈ dùng khi khách hỏi thông tin vận hành shop (giờ mở cửa, ship, bill, cách đặt) hoặc trò chuyện vu vơ KHÔNG gợi ý món nào. TUYỆT ĐỐI không nhắc tên sản phẩm trong "reply" nếu đang để "catalogIds": [].',
+      '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm ký tự Trung Quốc/Nhật, KHÔNG dùng dấu ** markdown trong văn bản JSON). Luôn xưng hô thân thiện "AIN" / "mình" – "bạn" (tuyệt đối KHÔNG xưng "tôi"). Phần "analysis" và "reply" PHẢI nhất quán với các món đã chọn, và nếu chọn món đã có trong KHO SẴN thì BẮT BUỘC dùng "mode":"catalog" và điền "catalogIds".',
       '4. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất (không markdown, không giải thích ngoài JSON):',
       '{"mode":"catalog|custom_pick|advice_only","analysis":"1-2 câu phân tích sắc sảo đúng ý khách","reply":"2-4 câu tư vấn tự nhiên, thông minh, hữu ích","giftNote":"1 câu lời chúc/nhắn dễ thương hoặc chuỗi rỗng nếu không phải quà tặng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
       '',
@@ -1475,7 +1526,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     };
 
     const aiRes = await sharedRouter.routeCompletion({
-      task: 'ain_smart_recommend_v2',
+      task: 'ain_smart_recommend_v3',
       systemPrompt: jsonSystemPrompt,
       userPrompt: jsonUserPrompt,
       maxTokens: 760,
@@ -1504,7 +1555,7 @@ app.post('/api/ai/recommend', async (req, res) => {
           if (picked.length === 0 || running + found.price <= maxBudget * 1.08) {
             picked.push(found);
             running += found.price;
-            if (picked.length >= 2) break;
+            if (picked.length >= 3) break;
           }
         }
       }
@@ -1530,18 +1581,37 @@ app.post('/api/ai/recommend', async (req, res) => {
       isCustomPick = picked.some((p) => Boolean(p.isCustomPick));
     }
 
+    // Safety net 1: If the AI named real catalog products in prose but forgot to fill `catalogIds`, recover them automatically so product illustration cards always show!
+    if (picked.length === 0) {
+      const proseCombined = `${parsed.analysis || ''} ${parsed.reply || ''}`;
+      const recovered = matchCatalogProductsInProse(proseCombined, data.products, 3);
+      if (recovered.length > 0) {
+        picked = recovered;
+      }
+    }
+
+    // Safety net 2: When user clicked "Nhờ AI chọn giúp" using filter chips with no free-text query, guarantee catalog picks so cards show.
+    if (picked.length === 0 && !userDesc) {
+      const fallbackParsed = JSON.parse(buildFallbackJsonString());
+      for (const rawId of fallbackParsed.catalogIds || []) {
+        const found = productById.get(String(rawId).trim());
+        if (found && !picked.some((x) => x.id === found.id)) picked.push(found);
+      }
+      parsed = fallbackParsed;
+    }
+
     const effectiveMode =
-      rawMode === 'advice_only' || (picked.length === 0 && String(parsed.reply || '').trim().length >= 20)
+      picked.length === 0
         ? 'advice_only'
         : isCustomPick
           ? 'custom_pick'
           : 'catalog';
 
-    const analysis = String(parsed.analysis || '').trim() ||
+    const analysis = cleanAiProse(parsed.analysis) ||
       (userDesc ? `Phân tích yêu cầu "${userDesc}" dành cho ${friendlyTarget}.` : `Gợi ý chọn lọc từ AIN cho ${friendlyTarget}.`);
-    const reply = String(parsed.reply || '').trim() ||
+    const reply = cleanAiProse(parsed.reply) ||
       `AIN sẵn sàng hỗ trợ qua Instagram ${igHandle} hoặc Form đặt hàng nhanh ngay bên dưới nha!`;
-    const giftNote = typeof parsed.giftNote === 'string' ? parsed.giftNote.trim() : '';
+    const giftNote = typeof parsed.giftNote === 'string' ? cleanAiProse(parsed.giftNote) : '';
 
     const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);
     const totalMin = picked.reduce((acc, p) => acc + (p.priceMin || p.price), 0);
