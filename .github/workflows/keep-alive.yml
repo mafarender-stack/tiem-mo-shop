@@ -1,4 +1,4 @@
-name: Keep Tiem Mo Shop Awake 24/7
+name: Keep AIN Shop Awake 24/7
 
 on:
   schedule:
@@ -13,6 +13,6 @@ jobs:
         run: |
           TARGET_URL="${{ vars.RENDER_APP_URL }}"
           if [ -z "$TARGET_URL" ]; then
-            TARGET_URL="https://tiem-mo-shop.onrender.com"
+            TARGET_URL="https://ain-korea.onrender.com"
           fi
           curl -fsS --max-time 30 "${TARGET_URL}/api/health"

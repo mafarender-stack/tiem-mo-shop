@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: tiem-mo-shop
+    name: ain-korea
     runtime: node
     plan: free
     region: singapore
@@ -12,8 +12,10 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
-      - key: SHOP_ZALO_PHONE
-        value: "0900000000"
+      - key: SHOP_NAME
+        value: AIN
+      - key: SHOP_INSTAGRAM_HANDLE
+        value: rookie_club26
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY
