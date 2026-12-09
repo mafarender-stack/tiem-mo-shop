@@ -2839,6 +2839,8 @@ a {
   color: var(--ain-burgundy);
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease;
 }
@@ -2856,11 +2858,20 @@ a {
   margin-bottom: 10px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1100px) {
+  .brand-handle {
+    display: none;
+  }
   .nav-admin-btn {
     padding: 0 10px;
   }
   .nav-admin-label {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .nav-links {
     display: none;
   }
 }
