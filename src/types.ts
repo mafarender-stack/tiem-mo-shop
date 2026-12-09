@@ -49,6 +49,8 @@ export interface Product {
   details: string[];
   tags: string[];
   image: string;
+  isCustomPick?: boolean;
+  customStoreName?: string;
 }
 
 export interface ShopData {

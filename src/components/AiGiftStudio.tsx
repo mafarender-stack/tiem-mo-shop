@@ -273,11 +273,21 @@ export function AiGiftStudio({
                         >
                           <img src={p.image} alt={p.name} />
                           <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</span>
+                              {p.isCustomPick && (
+                                <span className="custom-pick-badge">Pick theo yêu cầu</span>
+                              )}
+                            </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
                               ~{formatPriceShort(p.priceMin || p.price)} –{' '}
                               {formatPriceShort(p.priceMax || p.price)} / {p.unit}
                             </div>
+                            {p.isCustomPick && p.customStoreName && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--ain-burgundy)', marginTop: '2px' }}>
+                                Nơi pick tại Hàn: {p.customStoreName}
+                              </div>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -311,7 +321,11 @@ export function AiGiftStudio({
                         onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
                       >
                         <Instagram size={16} />
-                        <span>Gửi combo này sang Instagram</span>
+                        <span>
+                          {result.products.some((p) => p.isCustomPick)
+                            ? 'Gửi yêu cầu pick sang Instagram'
+                            : 'Gửi combo này sang Instagram'}
+                        </span>
                       </button>
                     </div>
                   </>

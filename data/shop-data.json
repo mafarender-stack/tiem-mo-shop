@@ -543,6 +543,66 @@
       ],
       "tags": ["khác", "hộp quà", "combo", "quà tặng", "sinh nhật", "bạn gái", "bạn thân", "nến thơm", "gấu"],
       "image": "/images/prod-gift-box.jpg"
+    },
+    {
+      "id": "nho-mau-don-han-quoc",
+      "name": "Nho Mẫu Đơn Shine Muscat Hàn Quốc",
+      "category": "snack",
+      "price": 280000,
+      "priceMin": 250000,
+      "priceMax": 320000,
+      "stores": ["lottemart", "emart"],
+      "unit": "chùm ~600g",
+      "badge": "Trái cây tuyển chọn",
+      "shortDesc": "Nho xanh không hạt vỏ giòn, vị ngọt thanh và hương thơm xoài nhẹ.",
+      "description": "Chùm nho mẫu đơn Shine Muscat nhập khẩu trực tiếp từ Hàn Quốc, trái to mọng nước, giòn ngọt tự nhiên không hạt, cực hợp thưởng thức tại nhà hoặc làm quà biếu sang xịn.",
+      "details": [
+        "Đóng hộp bảo quản lạnh chuẩn siêu thị Lotte Mart / E-Mart Korea",
+        "Trái to đều, vị ngọt thanh không gắt cổ",
+        "Hỗ trợ đóng giỏ/hộp quà kèm thiệp khi nhắn Instagram"
+      ],
+      "tags": ["nho", "nho mẫu đơn", "nho xanh", "shine muscat", "hoa quả", "trái cây", "đồ ăn vặt", "ngọt", "hàn quốc", "bạn gái", "gia đình"],
+      "image": "/images/prod-muscat.jpg"
+    },
+    {
+      "id": "cherry-do-han-quoc",
+      "name": "Hộp Cherry Đỏ Tuyển Chọn Hàn Quốc",
+      "category": "snack",
+      "price": 295000,
+      "priceMin": 260000,
+      "priceMax": 330000,
+      "stores": ["lottemart", "emart"],
+      "unit": "hộp 500g",
+      "badge": "Quả mọng cao cấp",
+      "shortDesc": "Cherry đỏ thẫm cuống xanh tươi giòn ngọt, hộp quà tinh tế.",
+      "description": "Những trái cherry đỏ đậm mọng nước chọn lọc kỹ từng quả, thịt chắc giòn ngọt dịu tự nhiên. Đựng trong hộp giấy kem tối giản rất lịch sự để biếu tặng.",
+      "details": [
+        "Hộp 500g size lớn đều trái",
+        "Bảo quản lạnh xuyên suốt quy trình pick",
+        "Có bill siêu thị Hàn Quốc rõ ràng"
+      ],
+      "tags": ["cherry", "hoa quả", "trái cây", "đồ ăn vặt", "quà tặng", "bạn gái", "gia đình", "hàn quốc"],
+      "image": "/images/prod-cherry.jpg"
+    },
+    {
+      "id": "gio-hoa-qua-qua-bieu",
+      "name": "Giỏ Trái Cây Tươi Quà Biếu Hàn Quốc",
+      "category": "other",
+      "price": 450000,
+      "priceMin": 420000,
+      "priceMax": 495000,
+      "stores": ["lottemart", "emart"],
+      "unit": "giỏ quà",
+      "badge": "Quà biếu sang xịn",
+      "shortDesc": "Giỏ hoa quả mix nho mẫu đơn, dâu tây & cherry thắt ruy-băng lụa.",
+      "description": "Giỏ quà hoa quả tuyển chọn gồm nho xanh mẫu đơn, dâu tây đỏ và cherry mọng nước được sắp gọn trong giỏ mây thắt nơ lụa kèm thiệp viết tay theo yêu cầu.",
+      "details": [
+        "Mix nhiều loại quả tươi ngon theo mùa từ Hàn Quốc",
+        "Tặng kèm thiệp chúc mừng & túi giấy sang trọng",
+        "Phù hợp biếu gia đình, thăm hỏi hoặc tặng dịp lễ"
+      ],
+      "tags": ["hoa quả", "trái cây", "nho", "dâu tây", "cherry", "quà biếu", "gia đình", "giỏ quà", "hàn quốc"],
+      "image": "/images/prod-fruit-basket.jpg"
     }
   ]
 }
