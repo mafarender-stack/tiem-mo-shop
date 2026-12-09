@@ -365,6 +365,7 @@ export function App() {
 
         <QuickOrderForm
           shop={shopData.shop}
+          products={shopData.products}
           inquiryItems={inquiryItems}
           prefillProductText={orderPrefillText}
           onToast={showToast}

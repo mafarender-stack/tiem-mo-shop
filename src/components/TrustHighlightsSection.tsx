@@ -1,7 +1,7 @@
-import { Award, Clock, Gift, Quote, Receipt } from 'lucide-react';
+import { Award, Clock, Gift, Receipt } from 'lucide-react';
 
 interface TrustHighlightsSectionProps {
-  shopName: string;
+  shopName?: string;
 }
 
 const PROMISES = [
@@ -27,30 +27,9 @@ const PROMISES = [
   },
 ];
 
-const FEEDBACKS = [
-  {
-    quote:
-      '“Mình đặt son Rom&nd với set hạnh nhân tặng sinh nhật bạn thân, AIN chụp sẵn ảnh bill Olive Young rồi gói kèm thiệp cực kỳ chỉn chu.”',
-    author: 'Khánh Vy · Q.3, TP.HCM',
-    tag: 'Pick mỹ phẩm & snack',
-  },
-  {
-    quote:
-      '“Lúc khuya 1h nhắn qua Instagram @rookie_club26 vẫn được tư vấn chọn size cardigan, có hẳn form đặt nhanh phòng lúc IG bị lag rất tiện.”',
-    author: 'Minh Anh · Cầu Giấy, Hà Nội',
-    tag: 'Pick áo cardigan & khăn len',
-  },
-  {
-    quote:
-      '“Nhờ AI chọn combo nến thơm đào sữa với dâu sấy, bạn gái mình thích mê luôn vì đồ nhẹ nhàng mà nhìn sang lắm.”',
-    author: 'Hoàng Nam · Hải Châu, Đà Nẵng',
-    tag: 'Combo quà tặng',
-  },
-];
-
-export function TrustHighlightsSection({ shopName }: TrustHighlightsSectionProps) {
+export function TrustHighlightsSection(_props: TrustHighlightsSectionProps) {
   return (
-    <section className="section trust-section" aria-label="Cam kết và đánh giá khách hàng">
+    <section className="section trust-section" aria-label="Cam kết dịch vụ tại AIN">
       <div className="container">
         <div className="trust-pillars-grid">
           {PROMISES.map((item) => {
@@ -67,28 +46,6 @@ export function TrustHighlightsSection({ shopName }: TrustHighlightsSectionProps
               </div>
             );
           })}
-        </div>
-
-        <div className="feedback-wrap">
-          <div className="feedback-head">
-            <span className="feedback-kicker">Góc cảm nhận · Khách nhà {shopName}</span>
-            <h2 className="section-title" style={{ margin: '6px 0 0', fontSize: 'clamp(21px, 2.6vw, 27px)' }}>
-              Khách hàng nói gì sau khi nhận hàng Hàn?
-            </h2>
-          </div>
-
-          <div className="feedback-grid">
-            {FEEDBACKS.map((fb) => (
-              <blockquote key={fb.author} className="feedback-card">
-                <Quote size={16} className="feedback-quote-icon" aria-hidden="true" />
-                <p>{fb.quote}</p>
-                <footer>
-                  <strong>{fb.author}</strong>
-                  <span>{fb.tag}</span>
-                </footer>
-              </blockquote>
-            ))}
-          </div>
         </div>
       </div>
     </section>

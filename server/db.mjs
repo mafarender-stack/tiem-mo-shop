@@ -156,6 +156,7 @@ async function ensureSchemaAndSeed() {
       greeting TEXT NOT NULL,
       sheets_webhook_url TEXT,
       export_token TEXT,
+      notify_email TEXT,
       updated_at TEXT NOT NULL
     )`,
     `CREATE TABLE IF NOT EXISTS categories (
@@ -253,6 +254,11 @@ async function ensureSchemaAndSeed() {
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN notify_email TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
 
   const seed = readSeedJson();
   const now = new Date().toISOString();
@@ -325,11 +331,17 @@ async function ensureSchemaAndSeed() {
     await execBatch(prodStmts);
   }
 
-  // Ensure shop export_token exists for secure Google Sheets IMPORTDATA links
-  const secretRow = await queryOne('SELECT export_token FROM shop_settings WHERE id = 1');
-  if (secretRow && !String(secretRow.export_token || '').trim()) {
-    const newExportToken = crypto.randomBytes(12).toString('hex');
-    await exec('UPDATE shop_settings SET export_token = ? WHERE id = 1', [newExportToken]);
+  // Ensure shop export_token & default notify_email exist
+  const secretRow = await queryOne('SELECT export_token, notify_email FROM shop_settings WHERE id = 1');
+  if (secretRow) {
+    if (!String(secretRow.export_token || '').trim()) {
+      const newExportToken = crypto.randomBytes(12).toString('hex');
+      await exec('UPDATE shop_settings SET export_token = ? WHERE id = 1', [newExportToken]);
+    }
+    if (secretRow.notify_email == null) {
+      const defaultEmail = String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
+      await exec('UPDATE shop_settings SET notify_email = ? WHERE id = 1', [defaultEmail]);
+    }
   }
 
   // Seed default Admin user on first boot
@@ -449,6 +461,10 @@ export async function updateShopSettings(payload) {
   const currentRow = await queryOne('SELECT * FROM shop_settings WHERE id = 1');
   const next = rowToShop(currentRow || {});
   next.sheetsWebhookUrl = String(currentRow?.sheets_webhook_url || '').trim();
+  next.notifyEmail =
+    currentRow?.notify_email != null
+      ? String(currentRow.notify_email).trim()
+      : String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
 
   if (typeof payload.name === 'string' && payload.name.trim()) {
     next.name = payload.name.trim().slice(0, 60);
@@ -483,11 +499,18 @@ export async function updateShopSettings(payload) {
     }
     next.sheetsWebhookUrl = trimmedHook;
   }
+  if (typeof payload.notifyEmail === 'string') {
+    const trimmedEmail = payload.notifyEmail.trim().slice(0, 120);
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      throw new Error('Email nhận thông báo chưa đúng định dạng.');
+    }
+    next.notifyEmail = trimmedEmail;
+  }
 
   await exec(
     `UPDATE shop_settings
      SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, tagline = ?,
-         zalo_display = ?, hours = ?, location = ?, sheets_webhook_url = ?, updated_at = ?
+         zalo_display = ?, hours = ?, location = ?, sheets_webhook_url = ?, notify_email = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -499,6 +522,7 @@ export async function updateShopSettings(payload) {
       next.hours,
       next.location,
       next.sheetsWebhookUrl || '',
+      next.notifyEmail || '',
       new Date().toISOString(),
     ],
   );
@@ -598,7 +622,9 @@ export async function listAllProductsAdmin() {
 
 export async function getAdminShopSecrets() {
   await initDb();
-  const row = await queryOne('SELECT sheets_webhook_url, export_token FROM shop_settings WHERE id = 1');
+  const row = await queryOne(
+    'SELECT sheets_webhook_url, export_token, notify_email FROM shop_settings WHERE id = 1',
+  );
   let exportToken = String(row?.export_token || '').trim();
   if (!exportToken) {
     exportToken = crypto.randomBytes(12).toString('hex');
@@ -608,7 +634,11 @@ export async function getAdminShopSecrets() {
     (row?.sheets_webhook_url && String(row.sheets_webhook_url).trim()) ||
     String(process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim() ||
     '';
-  return { exportToken, sheetsWebhookUrl };
+  const notifyEmail =
+    row?.notify_email != null
+      ? String(row.notify_email).trim()
+      : String(process.env.NOTIFY_EMAIL || 'mafender@gmail.com').trim();
+  return { exportToken, sheetsWebhookUrl, notifyEmail };
 }
 
 export async function authenticateAdmin(username, password) {
@@ -674,22 +704,51 @@ export async function revokeAdminSession(token) {
   await exec('DELETE FROM admin_sessions WHERE token = ?', [cleanToken]);
 }
 
-export async function changeAdminPassword(userId, currentPassword, newPassword) {
+export async function changeAdminPassword(userId, currentPassword, newPassword, newUsername) {
   await initDb();
   const user = await queryOne('SELECT * FROM admin_users WHERE id = ?', [Number(userId)]);
   if (!user || !verifyPassword(String(currentPassword || ''), user.password_hash)) {
     throw new Error('Mật khẩu hiện tại không đúng.');
   }
-  const cleanNew = String(newPassword || '').trim();
-  if (cleanNew.length < 6) {
+
+  let nextUsername = String(user.username);
+  if (typeof newUsername === 'string' && newUsername.trim()) {
+    const candidate = newUsername
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '');
+    if (candidate.length < 3 || candidate.length > 32) {
+      throw new Error('Tên đăng nhập mới cần 3–32 ký tự (chữ thường, số, ., _, -).');
+    }
+    if (candidate !== nextUsername) {
+      const conflict = await queryOne(
+        'SELECT id FROM admin_users WHERE LOWER(username) = ? AND id != ?',
+        [candidate, Number(userId)],
+      );
+      if (conflict) throw new Error('Tên đăng nhập này đã tồn tại.');
+      nextUsername = candidate;
+    }
+  }
+
+  const cleanNewPass = String(newPassword || '').trim();
+  if (!cleanNewPass && nextUsername === String(user.username)) {
+    throw new Error('Vui lòng nhập Tên đăng nhập mới hoặc Mật khẩu mới.');
+  }
+  if (cleanNewPass && cleanNewPass.length < 6) {
     throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
   }
-  await exec('UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?', [
-    hashPassword(cleanNew),
-    new Date().toISOString(),
+
+  const nextHash = cleanNewPass ? hashPassword(cleanNewPass) : user.password_hash;
+  const now = new Date().toISOString();
+  await exec(
+    'UPDATE admin_users SET username = ?, password_hash = ?, updated_at = ? WHERE id = ?',
+    [nextUsername, nextHash, now, Number(userId)],
+  );
+  await exec('UPDATE admin_sessions SET username = ? WHERE user_id = ?', [
+    nextUsername,
     Number(userId),
   ]);
-  return { ok: true };
+  return { ok: true, username: nextUsername };
 }
 
 export async function saveUploadedImage({ mimeType, dataBase64 }) {
@@ -917,16 +976,51 @@ export async function createOrder(input) {
   await initDb();
   const customerName = String(input.customerName || '').trim().slice(0, 100);
   const address = String(input.address || '').trim().slice(0, 240);
-  const phone = String(input.phone || '').trim().slice(0, 32);
+  const rawPhone = String(input.phone || '').trim().slice(0, 32);
   const customerIg = String(input.customerIg || '').trim().slice(0, 80);
-  const productName = String(input.productName || '').trim().slice(0, 500);
+  const rawProductName = String(input.productName || '').trim().slice(0, 500);
   const note = String(input.note || '').trim().slice(0, 400);
 
-  if (!customerName) throw new Error('Vui lòng nhập tên của bạn.');
-  if (!address) throw new Error('Vui lòng nhập địa chỉ nhận hàng.');
-  if (!phone) throw new Error('Vui lòng nhập số điện thoại.');
+  if (customerName.length < 2) throw new Error('Vui lòng nhập tên đầy đủ của bạn.');
+  if (address.length < 4) throw new Error('Vui lòng nhập địa chỉ nhận hàng rõ ràng.');
+  const phoneDigits = rawPhone.replace(/\D/g, '');
+  if (phoneDigits.length < 9 || phoneDigits.length > 12) {
+    throw new Error('Số điện thoại chưa hợp lệ (cần 9–11 chữ số).');
+  }
+  const phone = rawPhone.startsWith('+') ? `+${phoneDigits}` : phoneDigits;
   if (!customerIg) throw new Error('Vui lòng nhập Instagram của bạn.');
-  if (!productName) throw new Error('Vui lòng nhập tên sản phẩm muốn mua.');
+
+  // Strictly validate ordered item(s) against active products in shop database
+  const activeRows = await queryAll('SELECT id, name FROM products WHERE is_active = 1');
+  const byId = new Map(activeRows.map((r) => [String(r.id), String(r.name)]));
+  const byNameLower = new Map(activeRows.map((r) => [String(r.name).trim().toLowerCase(), String(r.name)]));
+
+  const resolvedParts = [];
+  if (Array.isArray(input.productIds) && input.productIds.length > 0) {
+    for (const entry of input.productIds) {
+      const pid = typeof entry === 'string' ? entry : String(entry?.id || '');
+      const qty = Math.max(1, Math.min(20, Number(typeof entry === 'object' ? entry?.quantity : 1) || 1));
+      const matchedName = byId.get(pid);
+      if (matchedName) {
+        resolvedParts.push(`${qty}x ${matchedName}`);
+      }
+    }
+  } else if (rawProductName) {
+    for (const chunk of rawProductName.split(',').map((s) => s.trim()).filter(Boolean)) {
+      const qtyMatch = chunk.match(/^(\d+)\s*x\s+(.+)$/i);
+      const qty = qtyMatch ? Math.max(1, Math.min(20, Number(qtyMatch[1]) || 1)) : 1;
+      const cleanName = (qtyMatch ? qtyMatch[2] : chunk).trim().toLowerCase();
+      const matchedName = byNameLower.get(cleanName);
+      if (matchedName) {
+        resolvedParts.push(`${qty}x ${matchedName}`);
+      }
+    }
+  }
+
+  if (resolvedParts.length === 0) {
+    throw new Error('Vui lòng chọn ít nhất 1 sản phẩm có trong danh sách hàng của shop.');
+  }
+  const productName = resolvedParts.join(', ').slice(0, 500);
 
   const nowDate = new Date();
   const yymmdd = nowDate.toISOString().slice(2, 10).replace(/-/g, '');

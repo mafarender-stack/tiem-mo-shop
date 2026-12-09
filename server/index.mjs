@@ -176,6 +176,75 @@ async function pushOrderToGoogleSheets(order, webhookUrl, options = {}) {
   }
 }
 
+async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
+  const cleanEmail = String(toEmail || '').trim();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { attempted: false, ok: false, error: 'Chưa cấu hình email nhận thông báo.' };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+    if (resendKey) {
+      const lines = Object.entries(fields)
+        .map(([k, v]) => `${k}: ${String(v ?? '')}`)
+        .join('\n');
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${resendKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || 'AIN Korea Shop <onboarding@resend.dev>',
+          to: [cleanEmail],
+          subject,
+          text: lines,
+        }),
+      });
+      const ok = resp.ok;
+      return { attempted: true, ok, provider: 'resend', error: ok ? '' : `HTTP ${resp.status}` };
+    }
+
+    const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(cleanEmail)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Referer: 'https://ain-korea.onrender.com',
+        Origin: 'https://ain-korea.onrender.com',
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        _subject: subject,
+        _template: 'table',
+        _captcha: 'false',
+        ...fields,
+      }),
+    });
+    const text = await resp.text();
+    let parsed = null;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      // non-json
+    }
+    const ok = resp.ok && (parsed?.success === 'true' || parsed?.success === true || !parsed);
+    const msg = parsed?.message ? String(parsed.message) : '';
+    return { attempted: true, ok, provider: 'formsubmit', info: msg, error: ok ? '' : msg || `HTTP ${resp.status}` };
+  } catch (err) {
+    return {
+      attempted: true,
+      ok: false,
+      error: err instanceof Error ? err.message : 'Lỗi gửi email thông báo',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function cleanAiProse(text) {
   return String(text || '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -998,11 +1067,38 @@ app.get('/api/admin/me', async (req, res) => {
 
 app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   try {
-    const { currentPassword, newPassword } = req.body || {};
-    await changeAdminPassword(req.adminUser.userId, currentPassword, newPassword);
-    res.json({ ok: true });
+    const { currentPassword, newPassword, newUsername } = req.body || {};
+    const out = await changeAdminPassword(
+      req.adminUser.userId,
+      currentPassword,
+      newPassword,
+      newUsername,
+    );
+    res.json({ ok: true, username: out.username });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không đổi được mật khẩu.' });
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không cập nhật được tài khoản.' });
+  }
+});
+
+app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
+  try {
+    const secrets = await getAdminShopSecrets();
+    const targetEmail = String(req.body?.notifyEmail || secrets.notifyEmail || '').trim();
+    const mailRes = await sendOwnerEmailNotification({
+      toEmail: targetEmail,
+      subject: '[AIN Korea] Email thử nghiệm kết nối thông báo đơn hàng',
+      fields: {
+        'Shop': 'AIN (@rookie_club26)',
+        'Thời gian': formatOrderTimeVn(new Date().toISOString()),
+        'Nội dung': 'Đây là email kiểm tra từ trang Quản trị AIN. Khi có đơn đặt hàng hoặc lời nhắn mới, thông báo sẽ tự gửi về hộp thư này.',
+      },
+    });
+    if (!mailRes.attempted) {
+      return res.status(400).json({ ok: false, error: mailRes.error });
+    }
+    res.json({ ok: mailRes.ok, info: mailRes.info, error: mailRes.error, targetEmail });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi gửi email thử.' });
   }
 });
 
@@ -1040,7 +1136,11 @@ app.put('/api/shop/settings', requireAdmin, async (req, res) => {
     res.json({ ok: true, shop: updatedShop, secrets });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
-    res.status(msg.includes('ký tự') || msg.includes('https://') ? 400 : 500).json({ error: msg });
+    res
+      .status(
+        msg.includes('ký tự') || msg.includes('https://') || msg.includes('Email') ? 400 : 500,
+      )
+      .json({ error: msg });
   }
 });
 
@@ -1080,7 +1180,26 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
 app.post('/api/inquiries', async (req, res) => {
   try {
     const saved = await logInquiry(req.body || {});
-    res.status(201).json({ ok: true, inquiry: saved });
+    let emailNotified = false;
+    if (req.body?.sendEmail === true) {
+      const secrets = await getAdminShopSecrets();
+      const mailRes = await sendOwnerEmailNotification({
+        toEmail: secrets.notifyEmail,
+        subject: `[AIN Korea] Tin nhắn mới từ khách ${saved.customerName || 'trên web'}`,
+        fields: {
+          'Khách hàng': saved.customerName || '(Không ghi tên)',
+          'Liên hệ (IG/SĐT)': String(req.body?.customerContact || '(Xem trong nội dung)'),
+          'Thời gian': formatOrderTimeVn(saved.createdAt),
+          'Sản phẩm đang chọn':
+            saved.items.length > 0
+              ? saved.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')
+              : 'Hỏi tư vấn / Pick riêng',
+          'Nội dung lời nhắn': saved.message,
+        },
+      });
+      emailNotified = mailRes.ok;
+    }
+    res.status(201).json({ ok: true, inquiry: saved, emailNotified });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được yêu cầu.' });
   }
@@ -1099,7 +1218,22 @@ app.post('/api/orders', async (req, res) => {
   try {
     const order = await createOrder(req.body || {});
     const secrets = await getAdminShopSecrets();
-    const syncRes = await pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl);
+    const [syncRes, mailRes] = await Promise.all([
+      pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl),
+      sendOwnerEmailNotification({
+        toEmail: secrets.notifyEmail,
+        subject: `[AIN Korea] Đơn đặt hàng mới ${order.orderCode} — ${order.customerName}`,
+        fields: {
+          'Mã đơn': order.orderCode,
+          'Khách hàng': order.customerName,
+          'Số điện thoại': order.phone,
+          'Instagram khách': order.customerIg,
+          'Địa chỉ nhận hàng': order.address,
+          'Sản phẩm muốn mua': order.productName,
+          'Thời gian gửi': formatOrderTimeVn(order.createdAt),
+        },
+      }),
+    ]);
     const updatedOrder = {
       ...order,
       sheetSynced: syncRes.ok,
@@ -1109,6 +1243,7 @@ app.post('/api/orders', async (req, res) => {
       ok: true,
       order: updatedOrder,
       sheetSynced: syncRes.ok,
+      emailNotified: mailRes.ok,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được đơn đặt hàng.' });

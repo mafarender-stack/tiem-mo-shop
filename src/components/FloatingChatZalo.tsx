@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
+  CheckCircle2,
   Copy,
   Instagram,
+  Mail,
   QrCode,
   Send,
   Sparkles,
@@ -81,6 +83,9 @@ export function FloatingChatZalo({
   onToast,
 }: FloatingChatZaloProps) {
   const [customerName, setCustomerName] = useState('');
+  const [customerContact, setCustomerContact] = useState('');
+  const [sendingDirect, setSendingDirect] = useState(false);
+  const [directSentOk, setDirectSentOk] = useState(false);
   const [showQr, setShowQr] = useState(false);
 
   const [aiMessages, setAiMessages] = useState<AiMessage[]>([
@@ -137,6 +142,50 @@ export function FloatingChatZalo({
     const fullMessage = getComposedMessage();
     const ok = await copyTextSafely(fullMessage);
     onToast(ok ? 'Đã chép nội dung tin nhắn — chỉ cần dán vào IG DM!' : 'Không sao chép được tự động, bạn copy thủ công giúp mình nhé.');
+  }
+
+  async function handleSendDirectNow() {
+    const fullMessage = getComposedMessage();
+    if (!customerContact.trim()) {
+      onToast('Bạn nhập giúp AIN Instagram (@...) hoặc SĐT để bà chủ nhắn lại nhé!');
+      return;
+    }
+    setSendingDirect(true);
+    setDirectSentOk(false);
+    try {
+      const resp = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName,
+          customerContact: customerContact.trim(),
+          sendEmail: true,
+          message: `${fullMessage}\n\nLiên hệ khách: ${customerContact.trim()}`,
+          items: inquiryItems.map((e) => ({
+            id: e.product.id,
+            name: e.product.name,
+            quantity: e.quantity,
+            price: e.product.price,
+          })),
+          totalEstimate,
+          source: 'direct_web_email',
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa gửi được tin nhắn lúc này.');
+      }
+      setDirectSentOk(true);
+      onToast(
+        data.emailNotified
+          ? 'Đã gửi tin nhắn trực tiếp tới email & trang quản trị của bà chủ!'
+          : 'Đã gửi tin nhắn vào hộp thư quản trị của shop AIN!',
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Có lỗi nhỏ khi gửi tin nhắn.');
+    } finally {
+      setSendingDirect(false);
+    }
   }
 
   async function handleSendToZalo() {
@@ -416,32 +465,69 @@ export function FloatingChatZalo({
             </div>
           </div>
 
-          <input
-            type="text"
-            className="chat-input"
-            placeholder="Tên của bạn (tùy chọn)"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            aria-label="Tên của bạn"
-          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+            <input
+              type="text"
+              className="chat-input"
+              placeholder="Tên của bạn"
+              value={customerName}
+              onChange={(e) => {
+                setCustomerName(e.target.value);
+                setDirectSentOk(false);
+              }}
+              aria-label="Tên của bạn"
+            />
+            <input
+              type="text"
+              className="chat-input"
+              placeholder="IG (@...) hoặc SĐT *"
+              value={customerContact}
+              onChange={(e) => {
+                setCustomerContact(e.target.value);
+                setDirectSentOk(false);
+              }}
+              aria-label="Instagram hoặc số điện thoại liên hệ"
+            />
+          </div>
 
           <textarea
             className="chat-textarea"
-            placeholder={`Nhập lời nhắn gửi thẳng tới Instagram ${igDisplay} (ví dụ: tên món muốn pick, lời chúc ghi thiệp)...`}
+            placeholder={`Nhập lời nhắn gửi tới ${shop.name} (${igDisplay}) — bấm "Gửi ngay tới shop" là bà chủ nhận được qua email & hệ thống luôn...`}
             value={draftNote}
-            onChange={(e) => onDraftNoteChange(e.target.value)}
-            aria-label="Lời nhắn gửi tới Instagram"
+            onChange={(e) => {
+              onDraftNoteChange(e.target.value);
+              setDirectSentOk(false);
+            }}
+            aria-label="Lời nhắn gửi tới shop"
           />
+
+          {directSentOk && (
+            <div className="chat-sent-banner" role="status">
+              <CheckCircle2 size={15} />
+              <span>Đã gửi thẳng tới email &amp; quản trị của bà chủ! Shop sẽ nhắn lại bạn sớm nhất.</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ width: '100%', minHeight: '40px', justifyContent: 'center' }}
+            disabled={sendingDirect}
+            onClick={handleSendDirectNow}
+          >
+            <Mail size={15} />
+            <span>{sendingDirect ? 'Đang gửi thẳng tới shop...' : 'Gửi ngay tới shop (báo Email bà chủ)'}</span>
+          </button>
 
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              className="btn-zalo-card"
-              style={{ flex: 1, minHeight: '42px' }}
+              className="btn-pick-card"
+              style={{ flex: 1, minHeight: '40px', justifyContent: 'center' }}
               onClick={handleSendToZalo}
             >
               <Instagram size={16} />
-              <span>Gửi thẳng sang Instagram</span>
+              <span>Mở IG {igDisplay} (đã copy)</span>
             </button>
 
             <button

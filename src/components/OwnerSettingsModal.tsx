@@ -50,6 +50,7 @@ interface AdminUser {
 interface AdminSecrets {
   exportToken: string;
   sheetsWebhookUrl: string;
+  notifyEmail: string;
 }
 
 interface InquiryRecord {
@@ -210,6 +211,7 @@ export function OwnerSettingsModal({
   const [adminSecrets, setAdminSecrets] = useState<AdminSecrets>({
     exportToken: '',
     sheetsWebhookUrl: '',
+    notifyEmail: 'mafender@gmail.com',
   });
   const [loginUsername, setLoginUsername] = useState('admin');
   const [loginPassword, setLoginPassword] = useState('');
@@ -219,15 +221,18 @@ export function OwnerSettingsModal({
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
 
-  // Shop settings + password change
+  // Shop settings + email + account credentials change
   const [name, setName] = useState(shop.name);
   const [instagramHandle, setInstagramHandle] = useState(
     shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
+  const [notifyEmail, setNotifyEmail] = useState('mafender@gmail.com');
   const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState('');
   const [saving, setSaving] = useState(false);
+  const [testingEmail, setTestingEmail] = useState(false);
 
+  const [newUsernameInput, setNewUsernameInput] = useState('');
   const [curPassword, setCurPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -310,9 +315,11 @@ export function OwnerSettingsModal({
       const res = await fetch('/api/admin/me').then((r) => r.json());
       if (res?.authenticated && res.user) {
         setAdminUser(res.user);
+        setNewUsernameInput(res.user.username);
         if (res.secrets) {
           setAdminSecrets(res.secrets);
           setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
+          setNotifyEmail(res.secrets.notifyEmail || 'mafender@gmail.com');
         }
         await loadProtectedAdminData();
       } else {
@@ -375,9 +382,11 @@ export function OwnerSettingsModal({
         throw new Error(data.error || 'Sai tài khoản hoặc mật khẩu.');
       }
       setAdminUser(data.user);
+      setNewUsernameInput(data.user.username);
       if (data.secrets) {
         setAdminSecrets(data.secrets);
         setSheetsWebhookUrl(data.secrets.sheetsWebhookUrl || '');
+        setNotifyEmail(data.secrets.notifyEmail || 'mafender@gmail.com');
       }
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
@@ -583,12 +592,13 @@ export function OwnerSettingsModal({
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, instagramHandle, hours }),
+        body: JSON.stringify({ name, instagramHandle, hours, notifyEmail }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Không lưu được cài đặt.');
       }
+      if (data.secrets) setAdminSecrets(data.secrets);
       onSaved(data.shop);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu.');
@@ -597,9 +607,34 @@ export function OwnerSettingsModal({
     }
   }
 
+  async function handleTestNotifyEmail() {
+    setTestingEmail(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/test-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notifyEmail }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa gửi được email thử.');
+      }
+      onToast(
+        data.info
+          ? `Đã gửi tới ${data.targetEmail}: ${data.info}`
+          : `Đã gửi email thử nghiệm tới ${data.targetEmail}!`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi gửi email thử.');
+    } finally {
+      setTestingEmail(false);
+    }
+  }
+
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
-    if (newPassword !== confirmPassword) {
+    if (newPassword && newPassword !== confirmPassword) {
       setError('Mật khẩu mới nhập lại chưa khớp.');
       return;
     }
@@ -609,16 +644,23 @@ export function OwnerSettingsModal({
       const resp = await fetch('/api/admin/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword: curPassword, newPassword }),
+        body: JSON.stringify({
+          currentPassword: curPassword,
+          newUsername: newUsernameInput.trim(),
+          newPassword,
+        }),
       });
       const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không đổi được mật khẩu.');
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không cập nhật được tài khoản.');
+      if (data.username && adminUser) {
+        setAdminUser({ ...adminUser, username: data.username });
+      }
       setCurPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      onToast('Đã đổi mật khẩu Quản trị thành công!');
+      onToast(`Đã cập nhật tài khoản Admin (@${data.username || adminUser?.username}) thành công!`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi đổi mật khẩu.');
+      setError(err instanceof Error ? err.message : 'Lỗi cập nhật tài khoản.');
     } finally {
       setChangingPwd(false);
     }
@@ -1626,6 +1668,31 @@ export function OwnerSettingsModal({
                       onChange={(e) => setHours(e.target.value)}
                     />
                   </label>
+                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
+                    Email nhận thông báo đơn &amp; tin nhắn mới
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '5px' }}>
+                      <input
+                        type="email"
+                        className="chat-input"
+                        style={{ flex: 1, minWidth: '200px' }}
+                        value={notifyEmail}
+                        onChange={(e) => setNotifyEmail(e.target.value)}
+                        placeholder="mafender@gmail.com"
+                      />
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                        disabled={testingEmail || !notifyEmail.trim()}
+                        onClick={handleTestNotifyEmail}
+                      >
+                        {testingEmail ? 'Đang gửi...' : 'Gửi email thử'}
+                      </button>
+                    </div>
+                    <span style={{ display: 'block', marginTop: '4px', fontSize: '11.5px', fontWeight: 400, color: 'var(--ink-muted)' }}>
+                      Lần đầu kích hoạt, mở hộp thư Gmail bấm xác nhận 1 lần ở email FormSubmit để nhận tin tự động.
+                    </span>
+                  </label>
                   <button type="submit" className="btn-primary" disabled={saving} style={{ alignSelf: 'flex-start' }}>
                     {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt shop'}
                   </button>
@@ -1634,9 +1701,16 @@ export function OwnerSettingsModal({
                 <form onSubmit={handleChangePassword} className="admin-pwd-card">
                   <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <KeyRound size={15} />
-                    <span>Đổi mật khẩu tài khoản Admin (@{adminUser.username})</span>
+                    <span>Đổi Tài khoản / Mật khẩu Admin (@{adminUser.username})</span>
                   </strong>
                   <div className="admin-form-grid">
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Tên đăng nhập mới (để trống nếu giữ nguyên)"
+                      value={newUsernameInput}
+                      onChange={(e) => setNewUsernameInput(e.target.value)}
+                    />
                     <input
                       type="password"
                       className="chat-input"
@@ -1648,23 +1722,21 @@ export function OwnerSettingsModal({
                     <input
                       type="password"
                       className="chat-input"
-                      placeholder="Mật khẩu mới (>= 6 ký tự) *"
+                      placeholder="Mật khẩu mới (>= 6 ký tự, tùy chọn)"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      required
+                    />
+                    <input
+                      type="password"
+                      className="chat-input"
+                      placeholder="Nhập lại mật khẩu mới"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
                     />
                   </div>
-                  <input
-                    type="password"
-                    className="chat-input"
-                    placeholder="Nhập lại mật khẩu mới *"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                  />
                   <button type="submit" className="btn-pick-card" disabled={changingPwd} style={{ alignSelf: 'flex-start' }}>
                     <KeyRound size={14} />
-                    <span>{changingPwd ? 'Đang cập nhật...' : 'Cập nhật mật khẩu Admin'}</span>
+                    <span>{changingPwd ? 'Đang cập nhật...' : 'Cập nhật tài khoản Admin'}</span>
                   </button>
                 </form>
               </div>
