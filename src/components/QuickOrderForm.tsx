@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { CustomerOrder, InquiryItem, Product, ShopInfo } from '../types';
+import { dispatchClientEmailRelay } from '../utils/emailRelay';
 import {
   cleanHandle,
   formatHandleDisplay,
@@ -178,6 +179,13 @@ export function QuickOrderForm({
       }
       setSubmittedOrder(data.order);
       setEmailSentFlag(Boolean(data.emailNotified));
+      if (!data.emailNotified && data.clientRelay) {
+        dispatchClientEmailRelay(data.clientRelay)
+          .then((r) => {
+            if (r.ok) setEmailSentFlag(true);
+          })
+          .catch(() => {});
+      }
       onOrderCreated?.(data.order);
       onToast(`Đã ghi nhận đơn ${data.order.orderCode} thành công!`);
       setSelectedItems([]);

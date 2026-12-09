@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
 import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
+import { dispatchClientEmailRelay } from '../utils/emailRelay';
 import {
   buildInstagramOrderMessage,
   buildInstagramProfileUrl,
@@ -175,9 +176,14 @@ export function FloatingChatZalo({
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Chưa gửi được tin nhắn lúc này.');
       }
+      let deliveredByEmail = Boolean(data.emailNotified);
+      if (!deliveredByEmail && data.clientRelay) {
+        const relayRes = await dispatchClientEmailRelay(data.clientRelay);
+        deliveredByEmail = relayRes.ok;
+      }
       setDirectSentOk(true);
       onToast(
-        data.emailNotified
+        deliveredByEmail
           ? 'Đã gửi tin nhắn trực tiếp tới email & trang quản trị của bà chủ!'
           : 'Đã gửi tin nhắn vào hộp thư quản trị của shop AIN!',
       );

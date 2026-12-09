@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { dispatchClientEmailRelay } from '../utils/emailRelay';
 import {
   Activity,
   Check,
@@ -617,7 +618,22 @@ export function OwnerSettingsModal({
         body: JSON.stringify({ notifyEmail }),
       });
       const data = await resp.json();
-      if (!resp.ok || !data.ok) {
+      if (!resp.ok) {
+        throw new Error(data.error || 'Chưa gửi được email thử.');
+      }
+      if (!data.ok) {
+        if (data.clientRelay) {
+          const relayRes = await dispatchClientEmailRelay(data.clientRelay);
+          if (relayRes.ok) {
+            onToast(
+              relayRes.info
+                ? `Đã gửi tới ${data.targetEmail}: ${relayRes.info}`
+                : `Đã gửi email thử nghiệm tới ${data.targetEmail}!`,
+            );
+            return;
+          }
+          throw new Error(relayRes.error || data.error || 'Chưa gửi được email thử.');
+        }
         throw new Error(data.error || 'Chưa gửi được email thử.');
       }
       onToast(

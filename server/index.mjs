@@ -176,16 +176,40 @@ async function pushOrderToGoogleSheets(order, webhookUrl, options = {}) {
   }
 }
 
+const FORMSUBMIT_ACTIVATED_ALIAS = '3def2b75537ea20fbb343052703531e0';
+
+function resolveFormSubmitTarget(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return '';
+  if (clean === 'mafarender@gmail.com') return FORMSUBMIT_ACTIVATED_ALIAS;
+  return clean;
+}
+
+function buildFormSubmitClientRelay({ toEmail, subject, fields = {} }) {
+  const target = resolveFormSubmitTarget(toEmail);
+  if (!target) return null;
+  return {
+    endpoint: `https://formsubmit.co/ajax/${encodeURIComponent(target)}`,
+    payload: {
+      _subject: subject,
+      _template: 'table',
+      _captcha: 'false',
+      ...fields,
+    },
+  };
+}
+
 async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
   const cleanEmail = String(toEmail || '').trim();
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return { attempted: false, ok: false, error: 'Chưa cấu hình email nhận thông báo.' };
+    return { attempted: false, ok: false, error: 'Chưa cấu hình email nhận thông báo.', clientRelay: null };
   }
 
+  const clientRelay = buildFormSubmitClientRelay({ toEmail: cleanEmail, subject, fields });
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6_000);
+  const timer = setTimeout(() => controller.abort(), resendKey ? 6_000 : 4_000);
   try {
-    const resendKey = String(process.env.RESEND_API_KEY || '').trim();
     if (resendKey) {
       const lines = Object.entries(fields)
         .map(([k, v]) => `${k}: ${String(v ?? '')}`)
@@ -205,24 +229,27 @@ async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
         }),
       });
       const ok = resp.ok;
-      return { attempted: true, ok, provider: 'resend', error: ok ? '' : `HTTP ${resp.status}` };
+      return {
+        attempted: true,
+        ok,
+        provider: 'resend',
+        error: ok ? '' : `HTTP ${resp.status}`,
+        clientRelay: ok ? null : clientRelay,
+      };
     }
 
-    const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(cleanEmail)}`, {
+    const resp = await fetch(clientRelay.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Referer: 'https://ain-korea.onrender.com',
         Origin: 'https://ain-korea.onrender.com',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       },
       signal: controller.signal,
-      body: JSON.stringify({
-        _subject: subject,
-        _template: 'table',
-        _captcha: 'false',
-        ...fields,
-      }),
+      body: JSON.stringify(clientRelay.payload),
     });
     const text = await resp.text();
     let parsed = null;
@@ -233,12 +260,20 @@ async function sendOwnerEmailNotification({ toEmail, subject, fields = {} }) {
     }
     const ok = resp.ok && (parsed?.success === 'true' || parsed?.success === true || !parsed);
     const msg = parsed?.message ? String(parsed.message) : '';
-    return { attempted: true, ok, provider: 'formsubmit', info: msg, error: ok ? '' : msg || `HTTP ${resp.status}` };
+    return {
+      attempted: true,
+      ok,
+      provider: 'formsubmit',
+      info: msg,
+      error: ok ? '' : msg || `HTTP ${resp.status}`,
+      clientRelay: ok ? null : clientRelay,
+    };
   } catch (err) {
     return {
       attempted: true,
       ok: false,
       error: err instanceof Error ? err.message : 'Lỗi gửi email thông báo',
+      clientRelay,
     };
   } finally {
     clearTimeout(timer);
@@ -1096,7 +1131,13 @@ app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
     if (!mailRes.attempted) {
       return res.status(400).json({ ok: false, error: mailRes.error });
     }
-    res.json({ ok: mailRes.ok, info: mailRes.info, error: mailRes.error, targetEmail });
+    res.json({
+      ok: mailRes.ok,
+      info: mailRes.info,
+      error: mailRes.error,
+      targetEmail,
+      clientRelay: mailRes.clientRelay || null,
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi gửi email thử.' });
   }
@@ -1181,6 +1222,7 @@ app.post('/api/inquiries', async (req, res) => {
   try {
     const saved = await logInquiry(req.body || {});
     let emailNotified = false;
+    let clientRelay = null;
     if (req.body?.sendEmail === true) {
       const secrets = await getAdminShopSecrets();
       const mailRes = await sendOwnerEmailNotification({
@@ -1198,8 +1240,9 @@ app.post('/api/inquiries', async (req, res) => {
         },
       });
       emailNotified = mailRes.ok;
+      clientRelay = mailRes.clientRelay || null;
     }
-    res.status(201).json({ ok: true, inquiry: saved, emailNotified });
+    res.status(201).json({ ok: true, inquiry: saved, emailNotified, clientRelay });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được yêu cầu.' });
   }
@@ -1244,6 +1287,7 @@ app.post('/api/orders', async (req, res) => {
       order: updatedOrder,
       sheetSynced: syncRes.ok,
       emailNotified: mailRes.ok,
+      clientRelay: mailRes.clientRelay || null,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được đơn đặt hàng.' });
