@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Instagram, Plus, X } from 'lucide-react';
+import { Instagram, Plus, Sparkles, Store, X } from 'lucide-react';
 import type { Product } from '../types';
 import { formatVnd } from '../utils/instagram';
 
@@ -50,7 +50,19 @@ export function ProductModal({
 
         <div className="modal-grid">
           <div className="modal-photo">
-            <img src={product.image} alt={product.name} />
+            {product.isCustomPick ? (
+              <div className="custom-pick-modal-art">
+                <div className="custom-pick-modal-badge">
+                  <Sparkles size={14} />
+                  <span>AIN PICK HÀN QUỐC</span>
+                </div>
+                <Store size={38} />
+                <strong>{product.customStoreName || 'Store Chính Hãng Hàn Quốc'}</strong>
+                <span>Pick trực tiếp theo yêu cầu · Kèm bill gốc</span>
+              </div>
+            ) : (
+              <img src={product.image} alt={product.name} />
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>

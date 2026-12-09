@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Instagram, Sparkles } from 'lucide-react';
+import { Instagram, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
 
 interface AiGiftStudioProps {
@@ -271,7 +271,14 @@ export function AiGiftStudio({
                           style={{ cursor: 'pointer' }}
                           onClick={() => onInspectProduct(p)}
                         >
-                          <img src={p.image} alt={p.name} />
+                          {p.isCustomPick ? (
+                            <div className="custom-pick-thumb" aria-hidden="true">
+                              <Store size={18} />
+                              <span>AIN PICK HÀN</span>
+                            </div>
+                          ) : (
+                            <img src={p.image} alt={p.name} />
+                          )}
                           <div style={{ flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                               <span style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</span>
