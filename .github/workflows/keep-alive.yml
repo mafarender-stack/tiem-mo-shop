@@ -1,0 +1,18 @@
+name: Keep Tiem Mo Shop Awake 24/7
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render health endpoint
+        run: |
+          TARGET_URL="${{ vars.RENDER_APP_URL }}"
+          if [ -z "$TARGET_URL" ]; then
+            TARGET_URL="https://tiem-mo-shop.onrender.com"
+          fi
+          curl -fsS --max-time 30 "${TARGET_URL}/api/health"

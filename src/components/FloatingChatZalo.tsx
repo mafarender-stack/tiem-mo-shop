@@ -1,0 +1,536 @@
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  ArrowRightLeft,
+  MessageCircle,
+  QrCode,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
+import {
+  buildZaloOrderMessage,
+  buildZaloUrl,
+  formatVnd,
+  openZaloWithMessage,
+} from '../utils/zalo';
+
+export type ChatTab = 'zalo' | 'ai';
+
+interface FloatingChatZaloProps {
+  open: boolean;
+  activeTab: ChatTab;
+  shop: ShopInfo;
+  aiStatus: AiStatusResponse | null;
+  inquiryItems: InquiryItem[];
+  draftNote: string;
+  onOpenChange: (open: boolean) => void;
+  onTabChange: (tab: ChatTab) => void;
+  onDraftNoteChange: (val: string) => void;
+  onUpdateQty: (productId: string, delta: number) => void;
+  onRemoveItem: (productId: string) => void;
+  onClearItems: () => void;
+  onInspectProduct: (product: Product) => void;
+  onToast: (msg: string) => void;
+}
+
+interface AiMessage {
+  id: string;
+  role: 'user' | 'bot';
+  text: string;
+  matchedProducts?: Product[];
+  model?: string;
+}
+
+const QUICK_ZALO_CHIPS = [
+  'Kiểm tra giúp mình còn hàng không ạ?',
+  'Nhờ shop gói quà và viết thiệp giúp mình nhé!',
+  'Tư vấn ship nhanh nội thành hôm nay nha.',
+];
+
+const QUICK_AI_PROMPTS = [
+  'Tư vấn quà sinh nhật bạn gái tầm 350k',
+  'Gợi ý hoa quả tươi tặng gia đình',
+  'Có món lưu niệm nào dưới 200k không?',
+];
+
+export function FloatingChatZalo({
+  open,
+  activeTab,
+  shop,
+  aiStatus,
+  inquiryItems,
+  draftNote,
+  onOpenChange,
+  onTabChange,
+  onDraftNoteChange,
+  onUpdateQty,
+  onRemoveItem,
+  onClearItems,
+  onInspectProduct,
+  onToast,
+}: FloatingChatZaloProps) {
+  const [customerName, setCustomerName] = useState('');
+  const [showQr, setShowQr] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+
+  const [aiMessages, setAiMessages] = useState<AiMessage[]>([
+    {
+      id: 'welcome',
+      role: 'bot',
+      text: `Chào bạn, mình là Bé Mơ AI của ${shop.name}! Bạn cần tìm đồ lưu niệm, hoa quả tươi hay trang sức tầm giá bao nhiêu để mình chọn giúp rồi chuyển sang Zalo nha?`,
+    },
+  ]);
+  const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const qrRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showQr) return;
+    const url = buildZaloUrl(shop.zaloPhone);
+    QRCode.toDataURL(url, {
+      width: 180,
+      margin: 1,
+      color: { dark: '#3B2F2F', light: '#FFFFFF' },
+    })
+      .then((dataUrl) => {
+        setQrDataUrl(dataUrl);
+        requestAnimationFrame(() => {
+          qrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      })
+      .catch(() => setQrDataUrl(''));
+  }, [showQr, shop.zaloPhone]);
+
+  useEffect(() => {
+    if (activeTab === 'ai' && open) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [aiMessages, activeTab, open]);
+
+  const totalEstimate = inquiryItems.reduce(
+    (sum, item) => sum + item.product.price * item.quantity,
+    0,
+  );
+
+  async function handleSendToZalo() {
+    const fullMessage = buildZaloOrderMessage({
+      items: inquiryItems,
+      customMessage: draftNote,
+      customerName,
+      shopName: shop.name,
+    });
+    const { copied } = await openZaloWithMessage(shop.zaloPhone, fullMessage);
+    onToast(
+      copied
+        ? 'Đã chép nội dung đơn và mở Zalo của tiệm!'
+        : 'Đang mở Zalo để gửi tin nhắn tới tiệm!',
+    );
+  }
+
+  async function sendAiPrompt(promptText: string) {
+    const clean = promptText.trim();
+    if (!clean || aiLoading) return;
+
+    const userMsg: AiMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: clean,
+    };
+    const nextHistory = [...aiMessages, userMsg];
+    setAiMessages(nextHistory);
+    setAiInput('');
+    setAiLoading(true);
+
+    try {
+      const resp = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: clean,
+          history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Bé Mơ chưa phản hồi được.');
+      }
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          id: `b-${Date.now()}`,
+          role: 'bot',
+          text: data.reply,
+          matchedProducts: data.matchedProducts || [],
+          model: data.model,
+        },
+      ]);
+    } catch (err) {
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          id: `b-err-${Date.now()}`,
+          role: 'bot',
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Bé Mơ đang bận một chút, bạn bấm sang tab Nhắn thẳng Zalo để hỏi tiệm nha.',
+        },
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function handleTransferAiReplyToZalo(msg: AiMessage) {
+    const itemsText =
+      msg.matchedProducts && msg.matchedProducts.length > 0
+        ? msg.matchedProducts
+            .map((p) => `- ${p.name} (${formatVnd(p.price)} / ${p.unit})`)
+            .join('\n')
+        : '';
+    const drafted = itemsText
+      ? `Bé Mơ AI gợi ý giúp mình các món này:\n${itemsText}\n\nNhờ tiệm tư vấn thêm và báo ship qua Zalo giúp mình nhé!`
+      : `Mình vừa chat với AI của tiệm:\n${msg.text}\n\nNhờ tiệm tư vấn thêm qua Zalo giúp mình nhé!`;
+    onDraftNoteChange(drafted);
+    onTabChange('zalo');
+    onToast('Đã đưa gợi ý AI sang khung gửi Zalo!');
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="floating-launcher"
+        onClick={() => onOpenChange(true)}
+        aria-label="Mở hộp chat Zalo và trợ lý AI"
+      >
+        <img src="/images/mascot-mo.jpg" alt="Bé Mơ" />
+        <span className="launcher-label">Chat Zalo &amp; AI</span>
+        {inquiryItems.length > 0 && (
+          <span className="nav-count-pill">{inquiryItems.length}</span>
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <aside className="chatbox-panel" aria-label="Hộp chat Zalo và trợ lý AI">
+      <div className="chatbox-head">
+        <div className="chatbox-head-info">
+          <img src="/images/mascot-mo.jpg" alt="Bé Mơ Tiệm Mơ" />
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '15px' }}>
+              {shop.name} · Zalo &amp; Bé Mơ AI
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+              Zalo {shop.zaloDisplay} · Trả lời nhanh
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="modal-close"
+          style={{ position: 'static', width: '32px', height: '32px' }}
+          onClick={() => onOpenChange(false)}
+          aria-label="Thu gọn hộp chat"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="chatbox-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'zalo'}
+          className={`chat-tab-btn ${activeTab === 'zalo' ? 'active' : ''}`}
+          onClick={() => onTabChange('zalo')}
+        >
+          <MessageCircle size={15} />
+          <span>Nhắn thẳng Zalo</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ai'}
+          className={`chat-tab-btn ${activeTab === 'ai' ? 'active' : ''}`}
+          onClick={() => onTabChange('ai')}
+        >
+          <Sparkles size={15} />
+          <span>Trợ lý AI</span>
+        </button>
+      </div>
+
+      {activeTab === 'zalo' ? (
+        <div className="chatbox-body">
+          {inquiryItems.length > 0 && (
+            <div className="zalo-items-box">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                }}
+              >
+                <span>Món bạn đang chọn hỏi ({inquiryItems.length})</span>
+                <button
+                  type="button"
+                  onClick={onClearItems}
+                  style={{
+                    border: 'none',
+                    background: 'none',
+                    color: 'var(--ink-muted)',
+                    fontSize: '12px',
+                  }}
+                >
+                  Xóa hết
+                </button>
+              </div>
+
+              {inquiryItems.map((entry) => (
+                <div key={entry.product.id} className="zalo-item-row">
+                  <span style={{ flex: 1, fontWeight: 500 }}>{entry.product.name}</span>
+                  <div className="qty-stepper" style={{ transform: 'scale(0.88)' }}>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQty(entry.product.id, -1)}
+                      aria-label="Giảm"
+                    >
+                      −
+                    </button>
+                    <span>{entry.quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateQty(entry.product.id, 1)}
+                      aria-label="Tăng"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveItem(entry.product.id)}
+                    aria-label={`Bỏ ${entry.product.name}`}
+                    style={{ border: 'none', background: 'none', color: 'var(--ink-soft)' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+
+              <div
+                style={{
+                  borderTop: '1px dashed var(--border-warm)',
+                  paddingTop: '6px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                }}
+              >
+                <span>Tổng tạm tính</span>
+                <span>{formatVnd(totalEstimate)}</span>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div style={{ fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+              Mẫu câu hỏi nhanh
+            </div>
+            <div className="quick-msg-chips">
+              {QUICK_ZALO_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  className="quick-msg-chip"
+                  onClick={() =>
+                    onDraftNoteChange(draftNote ? `${draftNote}\n${chip}` : chip)
+                  }
+                >
+                  + {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <input
+            type="text"
+            className="chat-input"
+            placeholder="Tên của bạn (tùy chọn)"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            aria-label="Tên của bạn"
+          />
+
+          <textarea
+            className="chat-textarea"
+            placeholder="Nhập lời nhắn gửi thẳng tới Zalo của tiệm (ví dụ: món muốn mua, giờ nhận hàng, lời chúc ghi thiệp)..."
+            value={draftNote}
+            onChange={(e) => onDraftNoteChange(e.target.value)}
+            aria-label="Lời nhắn gửi tới Zalo"
+          />
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn-zalo-card"
+              style={{ flex: 1, minHeight: '42px' }}
+              onClick={handleSendToZalo}
+            >
+              <MessageCircle size={16} />
+              <span>Gửi thẳng sang Zalo</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn-pick-card"
+              onClick={() => setShowQr((v) => !v)}
+              aria-expanded={showQr}
+              title="Hiện mã QR Zalo"
+            >
+              <QrCode size={16} />
+              <span>QR</span>
+            </button>
+          </div>
+
+          {showQr && qrDataUrl && (
+            <div ref={qrRef} className="qr-card">
+              <img src={qrDataUrl} alt={`Mã QR Zalo ${shop.zaloDisplay}`} width={150} height={150} />
+              <span>Quét bằng Zalo trên điện thoại để nhắn trực tiếp cho {shop.name}</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="chatbox-body">
+            {aiStatus && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="model-pill">
+                  <Sparkles size={12} />
+                  <span>{aiStatus.active_model}</span>
+                </span>
+                <span style={{ fontSize: '11.5px', color: 'var(--ink-soft)' }}>
+                  Zopalish Free AI
+                </span>
+              </div>
+            )}
+
+            <div className="quick-msg-chips">
+              {QUICK_AI_PROMPTS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className="quick-msg-chip"
+                  onClick={() => sendAiPrompt(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+
+            <div className="ai-messages">
+              {aiMessages.map((msg) => (
+                <div key={msg.id} className={`ai-bubble ${msg.role}`}>
+                  <div>{msg.text}</div>
+
+                  {msg.role === 'bot' && msg.matchedProducts && msg.matchedProducts.length > 0 && (
+                    <div className="ai-matched-products">
+                      {msg.matchedProducts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="ai-mini-card"
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => onInspectProduct(p)}
+                        >
+                          <img src={p.image} alt={p.name} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                fontSize: '12.5px',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {p.name}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                              {formatVnd(p.price)} / {p.unit}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {msg.role === 'bot' && msg.id !== 'welcome' && (
+                    <button
+                      type="button"
+                      onClick={() => handleTransferAiReplyToZalo(msg)}
+                      style={{
+                        marginTop: '8px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(0,104,255,0.22)',
+                        background: '#ffffff',
+                        color: 'var(--accent-zalo)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <ArrowRightLeft size={12} />
+                      <span>Chuyển sang Zalo</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+
+              {aiLoading && (
+                <div className="ai-bubble bot">Bé Mơ đang tìm món xinh cho bạn nha...</div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
+
+          <form
+            className="ai-chat-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendAiPrompt(aiInput);
+            }}
+          >
+            <input
+              type="text"
+              className="chat-input"
+              placeholder="Hỏi Bé Mơ (vd: quà 300k cho bạn gái)..."
+              value={aiInput}
+              onChange={(e) => setAiInput(e.target.value)}
+              aria-label="Nhập câu hỏi cho trợ lý AI"
+            />
+            <button
+              type="submit"
+              className="btn-primary"
+              style={{ padding: '10px 14px', borderRadius: '13px' }}
+              disabled={aiLoading || !aiInput.trim()}
+              aria-label="Gửi cho AI"
+            >
+              <Send size={15} />
+            </button>
+          </form>
+        </>
+      )}
+    </aside>
+  );
+}

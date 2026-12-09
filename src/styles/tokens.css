@@ -1,0 +1,34 @@
+:root {
+  --bg-milk: #fffdf9;
+  --surface-cloud: #ffffff;
+  --surface-cream: #fff7f2;
+  --tint-blush: #ffeff3;
+  --tint-matcha: #eef7f0;
+  --tint-butter: #fff8e6;
+  --tint-lavender: #f4f1ff;
+
+  --ink-cocoa: #3b2f2f;
+  --ink-muted: #7c6b6b;
+  --ink-soft: #a08f8f;
+
+  --accent-berry: #e86a8c;
+  --accent-berry-hover: #d85579;
+  --accent-zalo: #0068ff;
+  --accent-zalo-hover: #0055d4;
+  --accent-sage: #4a8f63;
+
+  --border-soft: #f3e4e8;
+  --border-warm: #efe0d9;
+
+  --shadow-card: 0 10px 28px -16px rgba(96, 62, 68, 0.16);
+  --shadow-float: 0 18px 42px -12px rgba(74, 45, 52, 0.22);
+
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-pill: 999px;
+
+  --font-display: 'Quicksand', 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+}

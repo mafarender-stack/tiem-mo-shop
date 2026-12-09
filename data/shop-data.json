@@ -1,0 +1,224 @@
+{
+  "shop": {
+    "name": "Tiệm Mơ",
+    "tagline": "Góc nhỏ đồ lưu niệm, hoa quả tươi & trang sức xinh",
+    "zaloPhone": "0900000000",
+    "zaloDisplay": "0900 000 000",
+    "hours": "08:30 – 21:30 mỗi ngày",
+    "location": "Giao nhanh nội thành & gói quà theo yêu cầu",
+    "greeting": "Chào bạn! Mình muốn hỏi mua đồ xinh tại Tiệm Mơ nhé."
+  },
+  "categories": [
+    { "id": "all", "label": "Tất cả" },
+    { "id": "souvenir", "label": "Đồ lưu niệm" },
+    { "id": "fruit", "label": "Hoa quả tươi" },
+    { "id": "jewelry", "label": "Trang sức" },
+    { "id": "combo", "label": "Hộp quà" }
+  ],
+  "products": [
+    {
+      "id": "ly-su-tho-kem",
+      "name": "Ly Sứ Tai Thỏ Vẽ Tay",
+      "category": "souvenir",
+      "price": 165000,
+      "unit": "chiếc",
+      "badge": "Bán chạy",
+      "shortDesc": "Gốm men kem vẽ tay kèm nắp tai thỏ xinh xắn.",
+      "description": "Chiếc ly gốm men kem mịn ấm tay, nắp sứ có đôi tai thỏ nhỏ và chấm má hồng vẽ thủ công. Hợp làm quà bàn làm việc hoặc uống trà sữa, cacao mỗi sáng.",
+      "details": [
+        "Dung tích 350ml, gốm nung an toàn cho đồ nóng lạnh",
+        "Kèm nắp giữ nhiệt tai thỏ và hộp giấy kraft thắt nơ",
+        "Hỗ trợ viết thiệp tay miễn phí khi đặt qua Zalo"
+      ],
+      "tags": ["lưu niệm", "ly sứ", "cốc", "thỏ", "bàn làm việc", "sinh nhật", "bạn thân", "dễ thương", "dưới 200k"],
+      "image": "/images/prod-ceramic-mug.jpg"
+    },
+    {
+      "id": "qua-cau-hoa-anh-dao",
+      "name": "Quả Cầu Tuyết Mèo Anh Đào",
+      "category": "souvenir",
+      "price": 235000,
+      "unit": "chiếc",
+      "badge": "Mộng mơ",
+      "shortDesc": "Cây anh đào hồng và bé mèo trắng trong vòm thủy tinh.",
+      "description": "Quả cầu thủy tinh trong veo đặt trên đế gỗ kem mịn, bên trong là cây anh đào phấn hồng và bé mèo trắng ngồi ngắm hoa. Lắc nhẹ là tuyết nhũ rơi lấp lánh rất thư giãn.",
+      "details": [
+        "Đường kính cầu 8.5cm, đế gỗ tự nhiên sơn mịn",
+        "Tuyết nhũ ánh ngọc trai rơi chậm nhẹ nhàng",
+        "Đóng hộp chống sốc và bọc giấy gói pastel"
+      ],
+      "tags": ["lưu niệm", "quả cầu tuyết", "mèo", "anh đào", "trang trí", "bạn gái", "sinh nhật", "mộng mơ"],
+      "image": "/images/prod-snowglobe.jpg"
+    },
+    {
+      "id": "nen-thom-dao-sua",
+      "name": "Nến Thơm Gốm Đào Sữa",
+      "category": "souvenir",
+      "price": 185000,
+      "unit": "hũ 160g",
+      "badge": "Thư giãn",
+      "shortDesc": "Sáp đậu nành hương đào chín dịu và hoa nhài trắng.",
+      "description": "Hũ gốm màu đào nhám dịu mắt đựng sáp đậu nành thiên nhiên, điểm xuyết hoa khô trắng và nắp gỗ ấm áp. Hương đào sữa ngọt nhẹ giúp căn phòng dễ chịu cả buổi tối.",
+      "details": [
+        "100% sáp đậu nành & bấc cotton không khói đen",
+        "Thời gian đốt 32–36 giờ, an toàn cho phòng ngủ",
+        "Hương đầu đào chín, hương cuối vani sữa ấm"
+      ],
+      "tags": ["lưu niệm", "nến thơm", "đào", "thư giãn", "phòng ngủ", "bạn gái", "bạn thân", "dưới 200k"],
+      "image": "/images/prod-candle.jpg"
+    },
+    {
+      "id": "moc-khoa-gau-moc-len",
+      "name": "Móc Khóa Gấu Bông Móc Tay",
+      "category": "souvenir",
+      "price": 95000,
+      "unit": "bé",
+      "badge": "Thủ công",
+      "shortDesc": "Len milk cotton mềm mịn quàng khăn hồng phấn.",
+      "description": "Bé gấu kem được móc tay tỉ mỉ từ sợi milk cotton êm ái, quàng chiếc khăn len hồng nhỏ và gắn móc đồng thanh lịch. Treo túi tote, balo hay chìa khóa đều rất cưng.",
+      "details": [
+        "Cao khoảng 10cm, nhồi bông gòn bi đàn hồi",
+        "Móc khóa hợp kim màu vàng nhạt không gỉ",
+        "Có thể chọn màu khăn len khi nhắn Zalo"
+      ],
+      "tags": ["lưu niệm", "móc khóa", "gấu", "len", "thủ công", "nhỏ xinh", "bạn thân", "dưới 200k"],
+      "image": "/images/prod-plush-keychain.jpg"
+    },
+    {
+      "id": "hop-dau-tay-da-lat",
+      "name": "Hộp Dâu Tây Đà Lạt Giống Nhật",
+      "category": "fruit",
+      "price": 245000,
+      "unit": "hộp 500g",
+      "badge": "Mùa này ngọt",
+      "shortDesc": "Trái chín mọng, thơm dịu, đóng hộp thắt nơ lụa hồng.",
+      "description": "Tuyển chọn từng trái dâu tây Đà Lạt giống Nhật chín đỏ đều, mọng nước và ít chua. Hộp quà kem thắt dây ruy băng lụa hồng sẵn sàng mang đi tặng hoặc thưởng thức ngay.",
+      "details": [
+        "Thu hoạch sáng sớm tại vườn Đà Lạt, bảo quản lạnh chuẩn",
+        "Trọng lượng 500g (size trung – lớn, đều trái)",
+        "Tặng kèm muối xí muội và thiệp chúc mừng nhỏ"
+      ],
+      "tags": ["hoa quả", "trái cây", "dâu tây", "tươi", "ngọt", "quà tặng", "bạn gái", "gia đình"],
+      "image": "/images/prod-strawberry.jpg"
+    },
+    {
+      "id": "hop-nho-sua-shine-muscat",
+      "name": "Hộp Nho Sữa Shine Muscat",
+      "category": "fruit",
+      "price": 320000,
+      "unit": "hộp 700g",
+      "badge": "Giòn ngọt",
+      "shortDesc": "Chùm xanh ngọc không hạt, giòn tan thơm hương sữa.",
+      "description": "Nho sữa xanh ngọc trái tròn căng mọng, vỏ mỏng giòn ngọt thanh kèm hậu hương sữa đặc trưng và hoàn toàn không hạt. Đặt gọn trong hộp kem – xanh xô thơm sang nhã.",
+      "details": [
+        "Trọng lượng 700g/chùm tuyển chọn cuống xanh tươi",
+        "Độ ngọt cao, không hạt, hợp cho cả trẻ nhỏ & người lớn",
+        "Đóng hộp quà giữ lạnh giao nhanh trong ngày"
+      ],
+      "tags": ["hoa quả", "trái cây", "nho sữa", "nho xanh", "giòn ngọt", "gia đình", "biếu tặng"],
+      "image": "/images/prod-muscat.jpg"
+    },
+    {
+      "id": "hop-cherry-do-nhap-khau",
+      "name": "Hộp Cherry Đỏ Tuyển Chọn",
+      "category": "fruit",
+      "price": 295000,
+      "unit": "hộp 500g",
+      "badge": "Tươi giòn",
+      "shortDesc": "Cherry đỏ thẫm size 9.5+, cuống xanh mọng nước.",
+      "description": "Những trái cherry đỏ đậm bóng bẩy, thịt giòn ngọt đậm vị được chọn lọc kỹ lưỡng theo từng hộp 500g xinh xắn. Rất hợp làm quà thăm hỏi, sinh nhật hoặc tự thưởng cuối tuần.",
+      "details": [
+        "Size 9.5+ trái to đều, cuống xanh tươi mới",
+        "Hộp giấy pastel hồng – kem lót đệm êm",
+        "Kiểm tra trái kỹ trước khi giao hàng qua Zalo"
+      ],
+      "tags": ["hoa quả", "trái cây", "cherry", "ngọt", "gia đình", "bạn gái", "tự thưởng"],
+      "image": "/images/prod-cherry.jpg"
+    },
+    {
+      "id": "gio-hoa-qua-may-nang-som",
+      "name": "Giỏ Mây Hoa Quả Nắng Sớm",
+      "category": "fruit",
+      "price": 460000,
+      "unit": "giỏ vừa",
+      "badge": "Quà biếu xinh",
+      "shortDesc": "Dâu tây, nho xanh, đào thơm kèm hoa cúc họa mi.",
+      "description": "Giỏ mây đan tay nhỏ nhắn kết hợp dâu tây đỏ, nho xanh giòn, đào má hồng cùng vài nhánh cúc họa mi trắng và thiệp treo ruy băng. Món quà vừa đẹp mắt vừa tốt cho sức khỏe.",
+      "details": [
+        "Tổng trọng lượng trái cây khoảng 1.3kg – 1.5kg",
+        "Kèm hoa tươi trang trí, ruy băng và thiệp viết tay",
+        "Có thể đổi loại quả theo mùa khi nhắn Zalo"
+      ],
+      "tags": ["hoa quả", "trái cây", "giỏ quà", "gia đình", "thăm hỏi", "sức khỏe", "trên 400k"],
+      "image": "/images/prod-fruit-basket.jpg"
+    },
+    {
+      "id": "day-chuyen-co-bon-la",
+      "name": "Dây Chuyền Bạc Cỏ Bốn Lá",
+      "category": "jewelry",
+      "price": 345000,
+      "unit": "sợi",
+      "badge": "May mắn",
+      "shortDesc": "Bạc S925 mảnh mai đính mặt xà cừ trắng ánh hồng.",
+      "description": "Sợi dây chuyền bạc S925 thanh mảnh ôm nhẹ xương quai xanh, mặt cỏ bốn lá khảm xà cừ tự nhiên ánh sắc dịu nhẹ dưới nắng. Món trang sức tối giản mang lời chúc may mắn.",
+      "details": [
+        "Chất liệu bạc S925 chuẩn, ít gây kích ứng da",
+        "Chiều dài 40cm + 5cm dây nối tùy chỉnh",
+        "Kèm hộp nhung kem, khăn lau bạc và túi giấy"
+      ],
+      "tags": ["trang sức", "dây chuyền", "bạc", "cỏ bốn lá", "may mắn", "bạn gái", "người yêu", "tối giản"],
+      "image": "/images/prod-clover-necklace.jpg"
+    },
+    {
+      "id": "vong-tay-ngoc-trai-hoa-nho",
+      "name": "Vòng Tay Ngọc Trai Hoa Nhỏ",
+      "category": "jewelry",
+      "price": 265000,
+      "unit": "chiếc",
+      "badge": "Thanh lịch",
+      "shortDesc": "Ngọc trai nước ngọt kết hợp charm hoa men pastel.",
+      "description": "Từng viên ngọc trai nước ngọt dáng tự nhiên dịu dàng phối cùng charm hoa năm cánh tráng men pastel nhỏ xíu. Đeo đi học, đi làm hay hẹn hò đều tôn nét nữ tính.",
+      "details": [
+        "Ngọc trai nuôi nước ngọt 5–6mm ánh xà cừ tự nhiên",
+        "Khóa chỉnh size linh hoạt từ 14.5cm – 18.5cm",
+        "Tặng kèm hộp quà lót vải và thiệp nhỏ"
+      ],
+      "tags": ["trang sức", "vòng tay", "lắc tay", "ngọc trai", "hoa", "bạn gái", "nữ tính", "thanh lịch"],
+      "image": "/images/prod-pearl-bracelet.jpg"
+    },
+    {
+      "id": "khuyen-tai-cuc-hoa-mi",
+      "name": "Khuyên Tai Cúc Họa Mi Men Sứ",
+      "category": "jewelry",
+      "price": 175000,
+      "unit": "đôi",
+      "badge": "Nhỏ xinh",
+      "shortDesc": "Chuôi bạc S925 không dị ứng, cánh hoa men kem.",
+      "description": "Đôi khuyên nụ hoa cúc trắng nhụy vàng bơ nhỏ xíu tráng men bóng mịn, chuôi bạc S925 nhẹ bẫng êm tai suốt cả ngày. Phù hợp với mọi kiểu tóc và trang phục nhẹ nhàng.",
+      "details": [
+        "Kích thước bông hoa 8mm, chuôi bạc S925 an toàn",
+        "Kèm 2 cặp nút giữ silicon và bạc dự phòng",
+        "Đựng trong hộp giấy nhỏ xinh sẵn sàng làm quà"
+      ],
+      "tags": ["trang sức", "khuyên tai", "bông tai", "cúc họa mi", "dưới 200k", "bạn thân", "tối giản"],
+      "image": "/images/prod-daisy-earrings.jpg"
+    },
+    {
+      "id": "hop-qua-mo-ngot-ngao",
+      "name": "Hộp Quà Tiệm Mơ Ngọt Ngào",
+      "category": "combo",
+      "price": 360000,
+      "unit": "set",
+      "badge": "Gói sẵn quà",
+      "shortDesc": "Combo nến thơm đào sữa, gấu móc len & hoa khô.",
+      "description": "Hộp quà hồng phấn thiết kế riêng bởi Tiệm Mơ gồm 1 hũ nến thơm gốm đào sữa, 1 móc khóa gấu bông móc tay, bó hoa bi khô nhỏ và thiệp chúc mừng thắt nơ lụa kem.",
+      "details": [
+        "Tiết kiệm hơn mua lẻ và được gói hộp cứng cao cấp",
+        "Tặng kèm thiệp viết tay theo nội dung bạn gửi Zalo",
+        "Phù hợp tặng sinh nhật, kỷ niệm hoặc cảm ơn"
+      ],
+      "tags": ["hộp quà", "combo", "quà tặng", "sinh nhật", "bạn gái", "bạn thân", "nến thơm", "gấu"],
+      "image": "/images/prod-gift-box.jpg"
+    }
+  ]
+}

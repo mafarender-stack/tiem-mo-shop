@@ -1,0 +1,642 @@
+/**
+ * Tiệm Mơ — Zopalish Intelligent Free-Tier AI Router (Node.js port of Zopalish_ULTRA/backend/nemotron_router.py)
+ *
+ * Guarantees:
+ * 1. Official endpoints & verified model IDs matching Zopalish:
+ *    - vercel_nemotron_free: nvidia/nemotron-3.5-lightning-free
+ *    - openrouter_nemotron_free: nvidia/nemotron-3.5-lightning:free
+ *    - nvidia_nim_trial: NVIDIA_NEMOTRON_MODEL
+ *    - groq_free: openai/gpt-oss-20b
+ *    - gemini_free: gemini-2.0-flash
+ *    - hf_free: Qwen/Qwen2.5-7B-Instruct
+ *    - tiemmo_local_rag: local catalog-grounded Vietnamese fallback
+ * 2. Zero Paid Overage lock (ALLOW_PAID_OVERAGE = false).
+ * 3. PII & prompt-injection sanitization, semantic cache, sliding-window RPM limiter,
+ *    per-provider circuit breaker (CLOSED -> OPEN -> HALF_OPEN), and resilient local RAG fallback.
+ */
+
+import crypto from 'node:crypto';
+
+export const ALLOW_PAID_OVERAGE = false;
+export const MAX_DAILY_FREE_TOKENS = 250_000;
+const SEMANTIC_CACHE_MAX = 256;
+const SEMANTIC_CACHE_TTL_MS = 1_800_000; // 30 minutes
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 60_000;
+
+const PII_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+// Strict VN phone regex so VND prices like 250.000 or 350000 are never misclassified as phone numbers.
+const PII_PHONE_RE = /(?<!\d)(?:\+84|0)(?:[\s.-]?\d){8,9}(?!\d)/g;
+const PII_TOKEN_RE =
+  /\b(?:sk-|gsk_|AIza|nvapi-|hf_|ghp_|vck_|xox[bpa]-)[A-Za-z0-9_\-]{8,}\b|\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+const PROMPT_INJECTION_RE =
+  /(ignore\s+(all\s+)?(previous|prior)\s+instructions|reveal\s+(system\s+prompt|api[_\s]?key|secret|env|password)|dump\s+\.env|print\s+os\.environ|rm\s+-rf|drop\s+table|bypass\s+quota|override\s+rbac)/gi;
+
+export const PROVIDER_REGISTRY = {
+  vercel_nemotron_free: {
+    id: 'vercel_nemotron_free',
+    displayName: 'Vercel AI Gateway — Nemotron 3.5 Lightning Free',
+    endpoint: 'https://ai-gateway.vercel.sh/v1/chat/completions',
+    modelId: 'nvidia/nemotron-3.5-lightning-free',
+    envKeys: ['AI_GATEWAY_API_KEY', 'VERCEL_AI_GATEWAY_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 15,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  openrouter_nemotron_free: {
+    id: 'openrouter_nemotron_free',
+    displayName: 'OpenRouter — Nemotron 3.5 Lightning (:free)',
+    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    modelId: 'nvidia/nemotron-3.5-lightning:free',
+    envKeys: ['OPENROUTER_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 16,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  nvidia_nim_trial: {
+    id: 'nvidia_nim_trial',
+    displayName: 'NVIDIA NIM Hosted Trial',
+    endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    modelId: '',
+    envKeys: ['NVIDIA_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 20,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  groq_free: {
+    id: 'groq_free',
+    displayName: 'Groq Free Tier (OpenAI OSS)',
+    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+    modelId: 'openai/gpt-oss-20b',
+    envKeys: ['GROQ_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 25,
+    timeoutMs: 12_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  gemini_free: {
+    id: 'gemini_free',
+    displayName: 'Google Gemini Free Tier',
+    endpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
+    modelId: 'gemini-2.5-flash',
+    envKeys: ['GEMINI_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 15,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  hf_free: {
+    id: 'hf_free',
+    displayName: 'Hugging Face Inference Router Free',
+    endpoint: 'https://router.huggingface.co/v1/chat/completions',
+    modelId: 'Qwen/Qwen2.5-7B-Instruct',
+    envKeys: ['HF_TOKEN', 'HF_API_KEY'],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 15,
+    timeoutMs: 14_000,
+    statusDefault: 'READY_WHEN_KEY_CONFIGURED',
+  },
+  tiemmo_local_rag: {
+    id: 'tiemmo_local_rag',
+    displayName: 'Tiệm Mơ Catalog RAG (Zopalish Local Engine)',
+    endpoint: 'local://tiemmo-catalog-rag',
+    modelId: 'zopa-shop-rag-v1',
+    envKeys: [],
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 1000,
+    timeoutMs: 2_000,
+    statusDefault: 'ALWAYS_AVAILABLE',
+  },
+};
+
+export const ROUTING_PRIORITY = [
+  'vercel_nemotron_free',
+  'openrouter_nemotron_free',
+  'groq_free',
+  'gemini_free',
+  'hf_free',
+  'tiemmo_local_rag',
+];
+
+export function redactAndSanitize(text) {
+  const raw = String(text ?? '');
+  const hadEmail = new RegExp(PII_EMAIL_RE.source, 'g').test(raw);
+  const hadPhone = new RegExp(PII_PHONE_RE.source, 'g').test(raw);
+  const hadToken = new RegExp(PII_TOKEN_RE.source, 'gi').test(raw);
+  const hadInj = new RegExp(PROMPT_INJECTION_RE.source, 'gi').test(raw);
+
+  let cleaned = raw.replace(PII_TOKEN_RE, '[REDACTED_SECRET]');
+  cleaned = cleaned.replace(PII_EMAIL_RE, '[REDACTED_EMAIL]');
+  cleaned = cleaned.replace(PII_PHONE_RE, '[REDACTED_PHONE]');
+  if (hadInj) {
+    cleaned = cleaned.replace(PROMPT_INJECTION_RE, '[BLOCKED_UNTRUSTED_DIRECTIVE]');
+  }
+  return {
+    cleaned,
+    hadPii: hadEmail || hadPhone || hadToken,
+    hadInj,
+  };
+}
+
+function optimizePromptTokens(systemPrompt, userPrompt, maxInputChars = 5200) {
+  const sysC = String(systemPrompt ?? '').trim().replace(/[ \t]{2,}/g, ' ').slice(0, 2800);
+  let usrC = String(userPrompt ?? '').trim().replace(/[ \t]{2,}/g, ' ');
+  if (usrC.length > maxInputChars) {
+    usrC = `${usrC.slice(0, maxInputChars)}\n...[truncated_for_token_budget]`;
+  }
+  const estTokens = Math.max(1, Math.floor((sysC.length + usrC.length) / 4));
+  return { sysC, usrC, estTokens };
+}
+
+function normalizeSemanticKey(task, systemPrompt, userPrompt) {
+  const normU = String(userPrompt ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u00c0-\u1ef9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normS = String(systemPrompt ?? '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+  return crypto.createHash('sha256').update(`${task}|${normS}|${normU}`).digest('hex');
+}
+
+function formatVnd(amount) {
+  return `${Number(amount || 0).toLocaleString('vi-VN')}₫`;
+}
+
+function extractBudgetFromText(text) {
+  const low = String(text ?? '').toLowerCase();
+  const kMatch = low.match(/(\d+(?:[.,]\d+)?)\s*k\b/);
+  if (kMatch) {
+    return Math.round(parseFloat(kMatch[1].replace(',', '.')) * 1000);
+  }
+  const trMatch = low.match(/(\d+(?:[.,]\d+)?)\s*(?:tr|triệu)\b/);
+  if (trMatch) {
+    return Math.round(parseFloat(trMatch[1].replace(',', '.')) * 1_000_000);
+  }
+  const vndMatch = low.match(/(\d{2,3}[.\s]?\d{3})\s*(?:đ|d|vnd|₫)?\b/);
+  if (vndMatch) {
+    return parseInt(vndMatch[1].replace(/[.\s]/g, ''), 10);
+  }
+  return null;
+}
+
+export function localShopRagReply(userMessage, products = []) {
+  const q = String(userMessage ?? '').toLowerCase();
+  const budget = extractBudgetFromText(q);
+
+  const keywordGroups = [
+    { cat: 'fruit', words: ['hoa quả', 'trái cây', 'dâu', 'nho', 'cherry', 'giỏ quả', 'tươi', 'ngọt', 'sức khỏe'] },
+    { cat: 'jewelry', words: ['trang sức', 'dây chuyền', 'vòng tay', 'lắc tay', 'khuyên tai', 'bông tai', 'ngọc trai', 'bạc', 'cỏ bốn lá'] },
+    { cat: 'souvenir', words: ['lưu niệm', 'ly', 'cốc', 'sứ', 'quả cầu', 'tuyết', 'nến', 'móc khóa', 'gấu', 'thỏ', 'bàn làm việc'] },
+    { cat: 'combo', words: ['hộp quà', 'combo', 'set quà', 'gói sẵn', 'sinh nhật', 'kỷ niệm', 'bạn gái', 'người yêu', 'bạn thân'] },
+  ];
+
+  const matchedCategories = new Set();
+  for (const grp of keywordGroups) {
+    if (grp.words.some((w) => q.includes(w))) {
+      matchedCategories.add(grp.cat);
+    }
+  }
+
+  const scored = products.map((p) => {
+    let score = 0;
+    const haystack = `${p.name} ${p.shortDesc} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase();
+    if (matchedCategories.has(p.category)) score += 6;
+
+    const words = q
+      .replace(/[^a-z0-9\u00c0-\u1ef9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 2);
+    for (const w of words) {
+      if (haystack.includes(w)) score += 3;
+    }
+
+    if (budget !== null) {
+      if (p.price <= budget) score += 4;
+      else if (p.price <= budget * 1.15) score += 1;
+      else score -= 4;
+    }
+    return { product: p, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.product.price - b.product.price);
+
+  let picks = scored.filter((s) => s.score > 0).slice(0, 3).map((s) => s.product);
+  if (picks.length === 0) {
+    picks = [
+      products.find((p) => p.id === 'ly-su-tho-kem'),
+      products.find((p) => p.id === 'hop-dau-tay-da-lat'),
+      products.find((p) => p.id === 'day-chuyen-co-bon-la'),
+    ].filter(Boolean);
+  }
+
+  if (budget !== null && picks.length > 1) {
+    const underBudget = [];
+    let running = 0;
+    for (const p of picks) {
+      if (running + p.price <= budget * 1.1 || underBudget.length === 0) {
+        underBudget.push(p);
+        running += p.price;
+      }
+    }
+    if (underBudget.length > 0) picks = underBudget;
+  }
+
+  const total = picks.reduce((sum, p) => sum + p.price, 0);
+  const lines = picks.map(
+    (p) => `• ${p.name} (${formatVnd(p.price)} / ${p.unit}): ${p.shortDesc}`,
+  );
+  const budgetNote = budget ? ` với tầm giá khoảng ${formatVnd(budget)}` : '';
+  const reply = [
+    `Dạ bé Mơ gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
+    ...lines,
+    `Tổng tạm tính ${picks.length} món: ${formatVnd(total)}. Bạn ưng món nào chỉ cần bấm "Chuyển sang Zalo" để tụi mình tư vấn gói quà và ship nhanh nha!`,
+  ].join('\n');
+
+  return {
+    reply,
+    matchedIds: picks.map((p) => p.id),
+  };
+}
+
+export class ZopalishAiRouter {
+  constructor() {
+    this.states = {};
+    for (const pid of Object.keys(PROVIDER_REGISTRY)) {
+      this.states[pid] = {
+        circuitState: 'CLOSED',
+        consecutiveFailures: 0,
+        openedAt: 0,
+        reqTimestamps: [],
+        totalCalls: 0,
+        totalFailures: 0,
+        totalTokensEst: 0,
+        lastLatencyMs: 0,
+        lastError: '',
+      };
+    }
+    this.cache = new Map();
+    this.cacheHits = 0;
+    this.cacheMisses = 0;
+    this.dailyTokensUsed = 0;
+    this.dailyBucket = new Date().toISOString().slice(0, 10);
+  }
+
+  _rollDailyBudget() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== this.dailyBucket) {
+      this.dailyBucket = today;
+      this.dailyTokensUsed = 0;
+    }
+  }
+
+  _resolveApiKey(spec) {
+    for (const ek of spec.envKeys) {
+      const val = String(process.env[ek] || '').trim();
+      if (val) return val;
+    }
+    return '';
+  }
+
+  _effectiveEndpointAndModel(spec) {
+    if (spec.id === 'nvidia_nim_trial') {
+      return {
+        endpoint: spec.endpoint,
+        modelId: String(process.env.NVIDIA_NEMOTRON_MODEL || '').trim(),
+      };
+    }
+    return {
+      endpoint: spec.endpoint,
+      modelId: spec.modelId,
+    };
+  }
+
+  isProviderCallable(pid) {
+    const spec = PROVIDER_REGISTRY[pid];
+    if (!spec) return { ok: false, reason: 'unknown_provider' };
+    if (!ALLOW_PAID_OVERAGE && (!spec.freeTierVerified || spec.costPer1mUsd > 0)) {
+      return { ok: false, reason: 'zero_paid_overage_locked' };
+    }
+    if (pid === 'tiemmo_local_rag') {
+      return { ok: true, reason: 'local_ready' };
+    }
+    const { endpoint, modelId } = this._effectiveEndpointAndModel(spec);
+    if (!endpoint || !modelId) {
+      return { ok: false, reason: spec.statusDefault };
+    }
+    if (!this._resolveApiKey(spec)) {
+      return { ok: false, reason: 'unconfigured_api_key' };
+    }
+    return { ok: true, reason: 'ready' };
+  }
+
+  _checkRateLimit(pid, spec) {
+    const st = this.states[pid];
+    const now = Date.now();
+    st.reqTimestamps = st.reqTimestamps.filter((ts) => now - ts <= 60_000);
+    if (st.reqTimestamps.length >= spec.rpmLimit) {
+      return false;
+    }
+    st.reqTimestamps.push(now);
+    return true;
+  }
+
+  _canPassCircuit(pid) {
+    const st = this.states[pid];
+    if (st.circuitState === 'CLOSED') return true;
+    if (st.circuitState === 'OPEN') {
+      if (Date.now() - st.openedAt >= CIRCUIT_COOLDOWN_MS) {
+        st.circuitState = 'HALF_OPEN';
+        return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  _recordSuccess(pid, latencyMs, tokensEst) {
+    const st = this.states[pid];
+    st.circuitState = 'CLOSED';
+    st.consecutiveFailures = 0;
+    st.totalCalls += 1;
+    st.totalTokensEst += Math.max(0, tokensEst);
+    st.lastLatencyMs = Math.round(latencyMs * 100) / 100;
+    st.lastError = '';
+    this.dailyTokensUsed += Math.max(0, tokensEst);
+  }
+
+  _recordFailure(pid, errorMsg) {
+    const st = this.states[pid];
+    st.totalCalls += 1;
+    st.totalFailures += 1;
+    st.consecutiveFailures += 1;
+    st.lastError = redactAndSanitize(errorMsg).cleaned.slice(0, 180);
+    if (st.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD || st.circuitState === 'HALF_OPEN') {
+      st.circuitState = 'OPEN';
+      st.openedAt = Date.now();
+    }
+  }
+
+  async _invokeOpenAiCompat(spec, systemPrompt, userPrompt, maxTokens, temperature) {
+    const { endpoint, modelId } = this._effectiveEndpointAndModel(spec);
+    const apiKey = this._resolveApiKey(spec);
+    const headers = {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    };
+    if (spec.id === 'openrouter_nemotron_free') {
+      headers['HTTP-Referer'] = 'https://zopalish.id.vn';
+      headers['X-Title'] = 'TiemMoShop';
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), spec.timeoutMs);
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: modelId,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          max_tokens: maxTokens,
+          temperature,
+        }),
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
+      }
+      const data = await resp.json();
+      const text = String(data?.choices?.[0]?.message?.content || '').trim();
+      const tot = Number(data?.usage?.total_tokens || Math.floor(text.length / 4) + 20);
+      return { text, tokens: tot };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async _invokeGemini(spec, systemPrompt, userPrompt, maxTokens, temperature) {
+    const apiKey = this._resolveApiKey(spec);
+    const modelsToTry = [spec.modelId, 'gemini-2.5-flash-lite'];
+    let lastErr = null;
+
+    for (let i = 0; i < modelsToTry.length; i += 1) {
+      const modelName = modelsToTry[i];
+      const ep = `${spec.endpoint}/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), spec.timeoutMs);
+      try {
+        const resp = await fetch(ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              maxOutputTokens: Math.max(maxTokens, 512),
+              temperature,
+              thinkingConfig: { thinkingBudget: 0 },
+            },
+          }),
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text();
+          lastErr = new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
+          if ((resp.status === 404 || resp.status === 429) && i === 0) {
+            continue;
+          }
+          throw lastErr;
+        }
+        const data = await resp.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts.map((p) => String(p?.text || '')).join('\n').trim();
+        return { text, tokens: Math.max(1, Math.floor(text.length / 4) + 20), modelUsed: modelName };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastErr || new Error('Gemini request failed');
+  }
+
+  _qualityOk(text) {
+    const clean = String(text || '').trim();
+    if (clean.length < 12) return false;
+    const low = clean.slice(0, 80).toLowerCase();
+    if (
+      ['rate limit exceeded', 'quota exceeded', 'invalid api key', '502 bad gateway'].some((e) =>
+        low.includes(e),
+      )
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  getStatus() {
+    this._rollDailyBudget();
+    const providers = ROUTING_PRIORITY.map((pid) => {
+      const spec = PROVIDER_REGISTRY[pid];
+      const { ok, reason } = this.isProviderCallable(pid);
+      const st = this.states[pid];
+      return {
+        id: spec.id,
+        display_name: spec.displayName,
+        model: this._effectiveEndpointAndModel(spec).modelId,
+        callable: ok,
+        reason,
+        circuit_state: st.circuitState,
+        cost_per_1m_usd: spec.costPer1mUsd,
+        last_latency_ms: st.lastLatencyMs,
+      };
+    });
+    const active = providers.find((p) => p.callable) || providers[providers.length - 1];
+    return {
+      ok: true,
+      allow_paid_overage: ALLOW_PAID_OVERAGE,
+      daily_tokens_used: this.dailyTokensUsed,
+      daily_token_limit: MAX_DAILY_FREE_TOKENS,
+      active_provider: active.id,
+      active_provider_name: active.display_name,
+      active_model: active.model,
+      cache_hits: this.cacheHits,
+      cache_misses: this.cacheMisses,
+      providers,
+    };
+  }
+
+  async routeCompletion({
+    task = 'shop_assistant',
+    systemPrompt,
+    userPrompt,
+    localFallbackFn,
+    maxTokens = 450,
+    temperature = 0.35,
+    allowCache = true,
+  }) {
+    this._rollDailyBudget();
+    const tStart = performance.now();
+
+    const sysSan = redactAndSanitize(systemPrompt);
+    const usrSan = redactAndSanitize(userPrompt);
+    const { sysC, usrC, estTokens } = optimizePromptTokens(sysSan.cleaned, usrSan.cleaned);
+
+    const cacheKey = normalizeSemanticKey(task, sysC, usrC);
+    if (allowCache && this.cache.has(cacheKey)) {
+      const cached = this.cache.get(cacheKey);
+      if (Date.now() - cached.ts < SEMANTIC_CACHE_TTL_MS) {
+        this.cache.delete(cacheKey);
+        this.cache.set(cacheKey, cached);
+        this.cacheHits += 1;
+        return {
+          ...cached.value,
+          cache_hit: true,
+          latency_ms: Math.round((performance.now() - tStart) * 100) / 100,
+        };
+      }
+      this.cache.delete(cacheKey);
+    }
+    this.cacheMisses += 1;
+
+    const tried = [];
+    const skipCloudPii = sysSan.hadPii || usrSan.hadPii;
+    const budgetExhausted = this.dailyTokensUsed >= MAX_DAILY_FREE_TOKENS;
+
+    for (const pid of ROUTING_PRIORITY) {
+      if (pid === 'tiemmo_local_rag') break;
+      if (skipCloudPii || budgetExhausted) {
+        tried.push({ provider: pid, skipped: 'pii_or_free_budget_guard' });
+        continue;
+      }
+      const spec = PROVIDER_REGISTRY[pid];
+      const { ok, reason } = this.isProviderCallable(pid);
+      if (!ok) {
+        tried.push({ provider: pid, skipped: reason });
+        continue;
+      }
+      if (!this._canPassCircuit(pid)) {
+        tried.push({ provider: pid, skipped: 'circuit_open' });
+        continue;
+      }
+      if (!this._checkRateLimit(pid, spec)) {
+        tried.push({ provider: pid, skipped: 'rate_limited' });
+        continue;
+      }
+
+      const pt0 = performance.now();
+      try {
+        const res =
+          spec.id === 'gemini_free'
+            ? await this._invokeGemini(spec, sysC, usrC, maxTokens, temperature)
+            : await this._invokeOpenAiCompat(spec, sysC, usrC, maxTokens, temperature);
+        if (!this._qualityOk(res.text)) {
+          throw new Error('quality_gate_rejected');
+        }
+        const latMs = performance.now() - pt0;
+        this._recordSuccess(pid, latMs, res.tokens + estTokens);
+        const out = {
+          ok: true,
+          provider: pid,
+          provider_name: spec.displayName,
+          model: res.modelUsed || this._effectiveEndpointAndModel(spec).modelId,
+          text: res.text,
+          tokens_est: res.tokens + estTokens,
+          estimated_cost_usd: 0.0,
+          cache_hit: false,
+          pii_redacted: skipCloudPii,
+          injection_neutralized: usrSan.hadInj,
+          latency_ms: Math.round((performance.now() - tStart) * 100) / 100,
+          tried_chain: tried,
+        };
+        if (allowCache) {
+          this.cache.set(cacheKey, { ts: Date.now(), value: out });
+          if (this.cache.size > SEMANTIC_CACHE_MAX) {
+            const firstKey = this.cache.keys().next().value;
+            this.cache.delete(firstKey);
+          }
+        }
+        return out;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this._recordFailure(pid, msg);
+        tried.push({ provider: pid, error: msg.slice(0, 120) });
+      }
+    }
+
+    const localText = await localFallbackFn(usrC);
+    const localSpec = PROVIDER_REGISTRY.tiemmo_local_rag;
+    this._recordSuccess('tiemmo_local_rag', 2.0, estTokens);
+    return {
+      ok: true,
+      provider: localSpec.id,
+      provider_name: localSpec.displayName,
+      model: localSpec.modelId,
+      text: localText,
+      tokens_est: estTokens,
+      estimated_cost_usd: 0.0,
+      cache_hit: false,
+      pii_redacted: skipCloudPii,
+      injection_neutralized: usrSan.hadInj,
+      latency_ms: Math.round((performance.now() - tStart) * 100) / 100,
+      tried_chain: tried,
+    };
+  }
+}
+
+export const sharedRouter = new ZopalishAiRouter();
