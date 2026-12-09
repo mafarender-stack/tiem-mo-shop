@@ -245,7 +245,7 @@ export function FloatingChatZalo({
         onClick={() => onOpenChange(true)}
         aria-label="Mở hộp chat Instagram và trợ lý AI"
       >
-        <img src="/images/mascot-mo.jpg" alt="Trợ lý AIN" />
+        <img src="/images/ain-avatar.jpg" alt="Trợ lý AIN" />
         <span className="launcher-label">Chat IG &amp; AI</span>
         {inquiryItems.length > 0 && (
           <span className="nav-count-pill">{inquiryItems.length}</span>
@@ -258,7 +258,7 @@ export function FloatingChatZalo({
     <aside className="chatbox-panel" aria-label="Hộp chat Instagram và trợ lý AI">
       <div className="chatbox-head">
         <div className="chatbox-head-info">
-          <img src="/images/mascot-mo.jpg" alt="AIN Shop" />
+          <img src="/images/ain-avatar.jpg" alt="AIN Shop" />
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '15px' }}>
               {shop.name} · Instagram &amp; Trợ lý AI

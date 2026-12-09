@@ -267,7 +267,52 @@ const VN_FILLER_WORDS = new Set([
   'banh',
   'phu',
   'kien',
+  // Relationship & occasion words so vibe queries stay in curated boutique picks instead of literal custom picks
+  'gai',
+  'trai',
+  'tan',
+  'crush',
+  'cam',
+  'to',
+  'tinh',
+  'hen',
+  'ho',
+  'sinh',
+  'nhat',
+  'ky',
+  'niem',
+  'noel',
+  'giang',
+  'tet',
+  'valentine',
+  'lang',
+  'man',
+  'nang',
 ]);
+
+function detectOccasionIntent(rawText) {
+  const norm = normalizeAscii(rawText);
+  if (!norm) return null;
+  if (/\b(tan gai|cua gai|cua cam|crush|to tinh|hen ho|lang man|lam quen|ghi diem)\b/.test(norm)) {
+    return 'romantic_crush';
+  }
+  if (/\b(sinh nhat|snvv|birthday)\b/.test(norm)) {
+    return 'birthday';
+  }
+  if (/\b(noel|giang sinh|christmas|mua dong)\b/.test(norm)) {
+    return 'christmas';
+  }
+  return null;
+}
+
+function friendlyRecipient(recipient) {
+  const r = String(recipient || '').toLowerCase();
+  if (r.includes('bạn gái') || r.includes('người yêu')) return 'nàng';
+  if (r.includes('bạn thân')) return 'cô bạn thân';
+  if (r.includes('gia đình')) return 'gia đình';
+  if (r.includes('tự thưởng')) return 'chính bạn';
+  return 'người thương';
+}
 
 function extractContentTokens(rawText) {
   const norm = normalizeAscii(rawText);
@@ -650,7 +695,10 @@ app.post('/api/ai/recommend', async (req, res) => {
     const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
     const inferredCats = inferIntentCategories(userDesc);
     const normDesc = normalizeAscii(userDesc);
-    const hasUserDesc = Boolean(userDesc && extractContentTokens(userDesc).normTokens.length > 0);
+    const remainingTokens = extractContentTokens(userDesc).normTokens;
+    const hasUserDesc = remainingTokens.length > 0;
+    const occasion = detectOccasionIntent(userDesc);
+    const friendlyTarget = friendlyRecipient(recipient);
 
     // Compute direct relevance against every product in the catalog
     const directScoredAll = data.products.map((p) => ({
@@ -834,6 +882,36 @@ app.post('/api/ai/recommend', async (req, res) => {
       if (recipient.includes('Gia đình') && (p.category === 'snack' || p.category === 'decor')) s += 3;
       if (recipient.includes('Tự thưởng') && (p.category === 'cosmetic' || p.category === 'fashion' || p.category === 'decor')) s += 3;
 
+      if (occasion === 'romantic_crush') {
+        const crushBoosts = {
+          'son-tint-bong-han-quoc': 45,
+          'khuyen-tai-cuc-hoa-mi': 38,
+          'day-chuyen-co-bon-la': 38,
+          'hop-qua-mo-ngot-ngao': 34,
+          'moc-khoa-gau-moc-len': 30,
+          'nen-thom-dao-sua': 26,
+          'vong-tay-ngoc-trai-hoa-nho': 26,
+          'phan-ma-hong-pastel-han': 24,
+        };
+        if (crushBoosts[p.id]) s += crushBoosts[p.id];
+      } else if (occasion === 'christmas') {
+        const xmasBoosts = {
+          'set-khan-len-mu-noi-pastel': 35,
+          'set-tat-len-kep-no-lua': 30,
+          'nen-thom-dao-sua': 24,
+          'ao-cardigan-len-pastel': 24,
+        };
+        if (xmasBoosts[p.id]) s += xmasBoosts[p.id];
+      } else if (occasion === 'birthday') {
+        const bdayBoosts = {
+          'hop-qua-mo-ngot-ngao': 32,
+          'son-tint-bong-han-quoc': 28,
+          'day-chuyen-co-bon-la': 28,
+          'qua-cau-hoa-anh-dao': 24,
+        };
+        if (bdayBoosts[p.id]) s += bdayBoosts[p.id];
+      }
+
       s += computeDirectRelevance(p, userDesc) * 2;
       return { p, s };
     });
@@ -895,9 +973,18 @@ app.post('/api/ai/recommend', async (req, res) => {
       'LOI_CHUC: <1 câu lời nhắn dễ thương>',
     ].join('\n');
 
+    const occasionLabel =
+      occasion === 'romantic_crush'
+        ? 'Tặng để ghi điểm tinh tế / tán crush & bạn gái'
+        : occasion === 'christmas'
+          ? 'Quà Giáng Sinh ấm áp'
+          : occasion === 'birthday'
+            ? 'Quà sinh nhật tinh tế'
+            : 'Quà tặng theo gu';
+
     const userPrompt = [
-      `Người nhận: ${recipient} | Ngân sách tối đa: ${formatVnd(maxBudget)} (${budget}) | Nhóm hàng ưu tiên: ${catLabelsText} | Phong cách: ${style}`,
-      `Mô tả nhu cầu của khách: ${userDesc || 'Không ghi thêm mô tả'}`,
+      `Người nhận: ${friendlyTarget} | Dịp / mục đích: ${occasionLabel} | Ngân sách tối đa: ${formatVnd(maxBudget)} (${budget}) | Nhóm hàng ưu tiên: ${catLabelsText} | Phong cách: ${style}`,
+      `Lời nhắn của khách: ${userDesc || 'Không ghi thêm mô tả'}`,
       '',
       'CƠ SỞ DỮ LIỆU SẢN PHẨM PHÙ HỢP CỦA AIN:',
       dbPromptLines,
@@ -908,19 +995,27 @@ app.post('/api/ai/recommend', async (req, res) => {
       systemPrompt,
       userPrompt,
       maxTokens: 380,
-      temperature: 0.2,
-      maxTotalMs: 9_000,
+      temperature: 0.3,
+      maxTotalMs: 11_000,
       localFallbackFn: () => {
-        const fbNames = fallbackPicked.map((p) => p.name).join(' và ');
+        const fbNames = fallbackPicked.map((p) => p.name).join(' kết hợp ');
         const fbTotal = fallbackPicked.reduce((acc, p) => acc + p.price, 0);
+        if (occasion === 'romantic_crush') {
+          return [
+            `IDS: ${fallbackPicked.map((p) => p.id).join(', ')}`,
+            `PHAN_TICH: Muốn ghi điểm nhẹ nhàng nhưng tinh tế với crush trong tầm ${budget}, bí quyết chuẩn Hàn là ưu tiên những món vừa xinh vừa dễ dùng mỗi ngày để nàng nhớ tới bạn thường xuyên.`,
+            `GOI_Y: Combo ${fbNames} (tổng tham khảo ~${formatVnd(fbTotal)}, vừa vặn ngân sách ${budget}) cực kỳ nịnh mắt con gái mà không tạo cảm giác phô trương. Bấm gửi sang Instagram ${igHandle} để AIN tư vấn thêm tone màu hợp gu nàng nha!`,
+            'LOI_CHUC: Hôm nay thấy món này xinh quá nên nghĩ ngay tới cậu đó, mong cậu sẽ thích nhé!',
+          ].join('\n');
+        }
         const descSummary = userDesc
-          ? `Khách muốn tìm "${userDesc}" (${catLabelsText}) cho ${recipient} trong hạn mức ${budget}.`
-          : `Với người nhận là ${recipient}, nhóm ${catLabelsText} theo gu "${style}" và mức ${budget}, trợ lý AIN ưu tiên món đúng gu và chuẩn giá.`;
+          ? `Dựa theo mong muốn "${userDesc}" dành cho ${friendlyTarget} theo gu "${style}" trong tầm ${budget}, AIN chọn lọc combo vừa mắt và thiết thực nhất.`
+          : `Với món quà dành cho ${friendlyTarget} theo gu "${style}" trong ngân sách ${budget}, trợ lý AIN ưu tiên sự tinh tế, dễ dùng và đóng gói chỉn chu.`;
         return [
           `IDS: ${fallbackPicked.map((p) => p.id).join(', ')}`,
           `PHAN_TICH: ${descSummary}`,
           `GOI_Y: Trợ lý AIN chọn ${fbNames} (tổng tham khảo ~${formatVnd(fbTotal)}, nằm gọn trong hạn mức ${budget}). Nếu muốn pick thêm vị hoặc mẫu Hàn riêng, bạn nhắn Instagram ${igHandle} để shop tìm kèm bill nhé!`,
-          `LOI_CHUC: Chúc ${recipient.toLowerCase()} luôn thật vui và thưởng thức trọn vẹn món quà chuẩn Hàn từ AIN nhé!`,
+          `LOI_CHUC: Chúc ${friendlyTarget} luôn thật vui và thích mê món quà nhỏ xinh chuẩn Hàn từ AIN nhé!`,
         ].join('\n');
       },
     });
@@ -953,7 +1048,7 @@ app.post('/api/ai/recommend', async (req, res) => {
 
     let analysis = '';
     let reason = '';
-    let giftNote = `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và vui vẻ nhé!`;
+    let giftNote = `Chúc ${friendlyTarget} một ngày thật ngọt ngào và vui vẻ nhé!`;
     const phanTichMatch = aiRes.text.match(/PHAN_TICH:\s*([\s\S]*?)(?=GOI_Y:|LOI_CHUC:|$)/i);
     const goiYMatch = aiRes.text.match(/GOI_Y:\s*([\s\S]*?)(?=LOI_CHUC:|$)/i);
     const loiChucMatch = aiRes.text.match(/LOI_CHUC:\s*([\s\S]*)/i);
@@ -963,14 +1058,14 @@ app.post('/api/ai/recommend', async (req, res) => {
     if (!analysis) {
       analysis = userDesc
         ? `Phân tích từ mô tả "${userDesc}": ưu tiên ${catLabelsText} trong hạn mức ${budget}.`
-        : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`;
+        : `Phù hợp tặng ${friendlyTarget} theo gu "${style}" và ngân sách ${budget}.`;
     }
     if (!reason || reason.includes('IDS:')) {
       reason = `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`;
     }
 
     const igDraft = [
-      `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt combo cho ${recipient} (${budget}):`,
+      `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt combo cho ${friendlyTarget} (${budget}):`,
       ...(userDesc ? [`Yêu cầu riêng: ${userDesc}`] : []),
       ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`),
       `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,

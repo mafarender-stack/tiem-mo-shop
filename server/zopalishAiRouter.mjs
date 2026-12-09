@@ -116,7 +116,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 7_500,
+    timeoutMs: 6_500,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_ultra_free: {
@@ -130,7 +130,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 12,
-    timeoutMs: 7_000,
+    timeoutMs: 6_000,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_gemma4_free: {
@@ -144,7 +144,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 12,
-    timeoutMs: 6_500,
+    timeoutMs: 5_500,
     statusDefault: 'READY_KEYLESS',
   },
   pollinations_free: {
@@ -158,7 +158,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 8,
-    timeoutMs: 6_500,
+    timeoutMs: 5_500,
     statusDefault: 'READY_KEYLESS',
   },
   tiemmo_local_rag: {
@@ -181,9 +181,9 @@ export const ROUTING_PRIORITY = [
   'groq_free',
   'gemini_free',
   'kilo_nemotron_lightning_free',
+  'pollinations_free',
   'kilo_nemotron_ultra_free',
   'kilo_gemma4_free',
-  'pollinations_free',
   'hf_free',
   'tiemmo_local_rag',
 ];
