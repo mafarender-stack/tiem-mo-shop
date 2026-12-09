@@ -2624,3 +2624,113 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* Admin Auth Gate, Full Product Studio & Photo Uploader */
+.admin-login-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 18px 14px 12px;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.admin-login-logo {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #d5bf98;
+  margin-bottom: 12px;
+}
+
+.admin-login-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-milk);
+  border: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-cocoa);
+}
+
+.admin-photo-uploader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px dashed var(--border-warm);
+}
+
+.admin-upload-preview {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.admin-upload-btn {
+  padding: 6px 11px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.admin-store-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-store-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-warm);
+  background: #ffffff;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-store-chip.active {
+  background: var(--ain-burgundy);
+  border-color: var(--ain-burgundy);
+  color: #ffffff;
+}
+
+.admin-prod-hidden {
+  opacity: 0.65;
+}
+
+.admin-hidden-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f3e8eb;
+  color: var(--ain-burgundy);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-pwd-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

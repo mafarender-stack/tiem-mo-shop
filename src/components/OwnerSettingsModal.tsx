@@ -1,22 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Check,
   Copy,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   HardDriveDownload,
+  ImagePlus,
+  KeyRound,
+  Lock,
+  LogOut,
   Package,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import type { CategoryItem, CustomerOrder, Product, ShopInfo } from '../types';
+import type { CategoryItem, CustomerOrder, Product, ShopInfo, StoreId } from '../types';
 import { copyTextSafely, formatVnd } from '../utils/instagram';
 
 interface DbStatusInfo {
@@ -32,6 +39,17 @@ interface DbStatusInfo {
     aiLogs: number;
     orders?: number;
   };
+}
+
+interface AdminUser {
+  id: number;
+  username: string;
+  displayName: string;
+}
+
+interface AdminSecrets {
+  exportToken: string;
+  sheetsWebhookUrl: string;
 }
 
 interface InquiryRecord {
@@ -55,7 +73,7 @@ interface OwnerSettingsModalProps {
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'orders' | 'products' | 'inquiries' | 'system' | 'settings';
+type AdminTab = 'products' | 'orders' | 'inquiries' | 'system' | 'settings';
 
 interface SystemLaneMetric {
   id: string;
@@ -125,6 +143,19 @@ interface NormalizeResultInfo {
   protectedCounts: { orders: number; inquiries: number; products: number };
 }
 
+const ADMIN_STORE_OPTIONS: Array<{ id: StoreId; label: string }> = [
+  { id: 'oliveyoung', label: 'Olive Young' },
+  { id: 'daiso', label: 'Daiso Korea' },
+  { id: 'lottemart', label: 'Lotte Mart' },
+  { id: 'emart', label: 'E-Mart' },
+  { id: 'musinsa', label: 'MUSINSA' },
+  { id: 'spao', label: 'SPAO Korea' },
+  { id: 'artbox', label: 'ARTBOX' },
+  { id: 'butter', label: 'Butter Shop' },
+  { id: 'clue', label: 'CLUE' },
+  { id: 'ost', label: 'O.S.T' },
+];
+
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   if (sheet.getLastRow() === 0) {
@@ -137,6 +168,33 @@ const APPS_SCRIPT_SNIPPET = `function doPost(e) {
 
 const ORDER_STATUSES = ['Mới', 'Đã báo giá', 'Đã chốt', 'Đã giao', 'Đã hủy'];
 
+async function compressImageToDataUrl(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không đọc được tệp ảnh này.'));
+      el.src = objectUrl;
+    });
+    const maxDim = 900;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Trình duyệt không hỗ trợ nén ảnh.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', 0.84);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function OwnerSettingsModal({
   open,
   shop,
@@ -147,18 +205,33 @@ export function OwnerSettingsModal({
   onCatalogRefresh,
   onToast,
 }: OwnerSettingsModalProps) {
-  const [tab, setTab] = useState<AdminTab>('orders');
-  const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [adminSecrets, setAdminSecrets] = useState<AdminSecrets>({
+    exportToken: '',
+    sheetsWebhookUrl: '',
+  });
+  const [loginUsername, setLoginUsername] = useState('admin');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
 
-  // Tab 1: Settings
+  const [tab, setTab] = useState<AdminTab>('products');
+  const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
+  const [error, setError] = useState('');
+
+  // Shop settings + password change
   const [name, setName] = useState(shop.name);
   const [instagramHandle, setInstagramHandle] = useState(
     shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
-  const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState(shop.sheetsWebhookUrl || '');
+  const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+
+  const [curPassword, setCurPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   // Orders & Excel tab
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -169,28 +242,31 @@ export function OwnerSettingsModal({
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [copiedFormula, setCopiedFormula] = useState(false);
 
-  // Tab 2: Add / Edit Products
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newCategory, setNewCategory] = useState('snack');
-  const [newPriceMin, setNewPriceMin] = useState('');
-  const [newPriceMax, setNewPriceMax] = useState('');
-  const [newUnit, setNewUnit] = useState('món');
-  const [newImage, setNewImage] = useState('/images/prod-gift-box.jpg');
-  const [newShortDesc, setNewShortDesc] = useState('');
-  const [newBadge, setNewBadge] = useState('');
+  // Full Product Studio (Create + Edit + Hide/Show)
+  const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const [prodSearch, setProdSearch] = useState('');
+  const [showProdEditor, setShowProdEditor] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [formName, setFormName] = useState('');
+  const [formCategory, setFormCategory] = useState('snack');
+  const [formPriceMin, setFormPriceMin] = useState('');
+  const [formPriceMax, setFormPriceMax] = useState('');
+  const [formUnit, setFormUnit] = useState('món');
+  const [formBadge, setFormBadge] = useState('');
+  const [formImage, setFormImage] = useState('/images/prod-gift-box.jpg');
+  const [formStores, setFormStores] = useState<StoreId[]>(['oliveyoung', 'daiso']);
+  const [formShortDesc, setFormShortDesc] = useState('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formDetailsText, setFormDetailsText] = useState('');
+  const [formTagsText, setFormTagsText] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editPriceMin, setEditPriceMin] = useState('');
-  const [editPriceMax, setEditPriceMax] = useState('');
-  const [editImage, setEditImage] = useState('');
-
-  // Tab 3: Inquiries
+  // Inquiries
   const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
   const [loadingInq, setLoadingInq] = useState(false);
 
-  // Tab 4: System, Traffic Lanes & Safe Cache Control
+  // System & Safe Cache Control
   const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
   const [loadingSystem, setLoadingSystem] = useState(false);
   const [clearingScope, setClearingScope] = useState('');
@@ -199,32 +275,20 @@ export function OwnerSettingsModal({
   const [normalizeReport, setNormalizeReport] = useState<NormalizeResultInfo | null>(null);
   const [sysNotice, setSysNotice] = useState('');
 
-  async function fetchSystemStatus() {
-    setLoadingSystem(true);
-    try {
-      const res = await fetch('/api/system/status').then((r) => r.json());
-      if (res?.ok) setSystemStatus(res);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingSystem(false);
-    }
-  }
-
-  async function fetchDbAndInquiries() {
-    try {
-      const dbRes = await fetch('/api/db/status').then((r) => r.json());
-      if (dbRes?.ok) setDbStatus(dbRes);
-    } catch {
-      // ignore
-    }
+  async function loadProtectedAdminData() {
     setLoadingOrders(true);
     setLoadingInq(true);
     try {
-      const [ordRes, inqRes] = await Promise.all([
+      const [dbRes, prodsRes, ordRes, inqRes] = await Promise.all([
+        fetch('/api/db/status').then((r) => r.json()),
+        fetch('/api/admin/products').then((r) => r.json()),
         fetch('/api/orders').then((r) => r.json()),
         fetch('/api/inquiries').then((r) => r.json()),
       ]);
+      if (dbRes?.ok) setDbStatus(dbRes);
+      if (prodsRes?.ok && Array.isArray(prodsRes.products)) {
+        setAdminProducts(prodsRes.products);
+      }
       if (ordRes?.ok && Array.isArray(ordRes.orders)) {
         setOrders(ordRes.orders);
       }
@@ -239,20 +303,277 @@ export function OwnerSettingsModal({
     }
   }
 
+  async function checkAdminSession() {
+    setAuthChecked(false);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/me').then((r) => r.json());
+      if (res?.authenticated && res.user) {
+        setAdminUser(res.user);
+        if (res.secrets) {
+          setAdminSecrets(res.secrets);
+          setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
+        }
+        await loadProtectedAdminData();
+      } else {
+        setAdminUser(null);
+      }
+    } catch {
+      setAdminUser(null);
+    } finally {
+      setAuthChecked(true);
+    }
+  }
+
+  async function fetchSystemStatus() {
+    setLoadingSystem(true);
+    try {
+      const res = await fetch('/api/system/status').then((r) => r.json());
+      if (res?.ok) setSystemStatus(res);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSystem(false);
+    }
+  }
+
   useEffect(() => {
     setName(shop.name);
     setInstagramHandle(
       shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
     );
     setHours(shop.hours);
-    setSheetsWebhookUrl(shop.sheetsWebhookUrl || '');
     setError('');
     if (open) {
-      fetchDbAndInquiries();
+      checkAdminSession();
     }
   }, [shop, open]);
 
+  const displayProducts = useMemo(() => {
+    const source = adminProducts.length > 0 ? adminProducts : products;
+    const q = prodSearch.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter((p) =>
+      `${p.name} ${p.shortDesc} ${p.category} ${(p.tags || []).join(' ')}`.toLowerCase().includes(q),
+    );
+  }, [adminProducts, products, prodSearch]);
+
   if (!open) return null;
+
+  async function handleAdminLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoggingIn(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Sai tài khoản hoặc mật khẩu.');
+      }
+      setAdminUser(data.user);
+      if (data.secrets) {
+        setAdminSecrets(data.secrets);
+        setSheetsWebhookUrl(data.secrets.sheetsWebhookUrl || '');
+      }
+      setLoginPassword('');
+      onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
+      await loadProtectedAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không đăng nhập được.');
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleAdminLogout() {
+    await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    setAdminUser(null);
+    setOrders([]);
+    setInquiries([]);
+    setAdminProducts([]);
+    setSystemStatus(null);
+    onToast('Đã đăng xuất tài khoản Quản trị.');
+  }
+
+  function resetProductEditor(forCreate = true) {
+    setEditingProductId(null);
+    setFormName('');
+    setFormCategory('snack');
+    setFormPriceMin('');
+    setFormPriceMax('');
+    setFormUnit('món');
+    setFormBadge('');
+    setFormImage('/images/prod-gift-box.jpg');
+    setFormStores(['oliveyoung', 'daiso']);
+    setFormShortDesc('');
+    setFormDescription('');
+    setFormDetailsText(
+      forCreate
+        ? 'Hàng chính hãng 100% kèm ảnh bill store Hàn Quốc\nHỗ trợ đóng gói quà & viết thiệp theo yêu cầu'
+        : '',
+    );
+    setFormTagsText('');
+  }
+
+  function openCreateProductForm() {
+    if (showProdEditor && !editingProductId) {
+      setShowProdEditor(false);
+      return;
+    }
+    resetProductEditor(true);
+    setShowProdEditor(true);
+  }
+
+  function openEditProductForm(p: Product) {
+    setEditingProductId(p.id);
+    setFormName(p.name);
+    setFormCategory(p.category || 'other');
+    setFormPriceMin(String(p.priceMin || p.price));
+    setFormPriceMax(String(p.priceMax || p.price));
+    setFormUnit(p.unit || 'món');
+    setFormBadge(p.badge || '');
+    setFormImage(p.image || '/images/prod-gift-box.jpg');
+    setFormStores((p.stores?.length ? p.stores : ['oliveyoung', 'daiso']) as StoreId[]);
+    setFormShortDesc(p.shortDesc || '');
+    setFormDescription(p.description || '');
+    setFormDetailsText((p.details || []).join('\n'));
+    setFormTagsText((p.tags || []).join(', '));
+    setShowProdEditor(true);
+  }
+
+  function toggleFormStore(sid: StoreId) {
+    setFormStores((prev) =>
+      prev.includes(sid)
+        ? prev.length > 1
+          ? prev.filter((s) => s !== sid)
+          : prev
+        : [...prev, sid],
+    );
+  }
+
+  async function handlePhotoFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    setError('');
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      const resp = await fetch('/api/admin/upload-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không tải ảnh lên được.');
+      }
+      setFormImage(data.url);
+      onToast('Đã tải ảnh mẫu lên Turso Cloud thành công!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi tải ảnh lên.');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleSaveProductForm(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProd(true);
+    setError('');
+    try {
+      const details = formDetailsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const tags = formTagsText
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const payload = {
+        name: formName.trim(),
+        category: formCategory,
+        priceMin: Number(formPriceMin || 0),
+        priceMax: Number(formPriceMax || formPriceMin || 0),
+        unit: formUnit.trim() || 'món',
+        badge: formBadge.trim(),
+        image: formImage.trim() || '/images/prod-gift-box.jpg',
+        stores: formStores,
+        shortDesc: formShortDesc.trim(),
+        description: formDescription.trim() || formShortDesc.trim(),
+        details,
+        tags,
+      };
+
+      const isEdit = Boolean(editingProductId);
+      const url = isEdit
+        ? `/api/products/${encodeURIComponent(editingProductId!)}`
+        : '/api/products';
+      const resp = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không lưu được sản phẩm.');
+      }
+      setShowProdEditor(false);
+      setEditingProductId(null);
+      onCatalogRefresh();
+      await loadProtectedAdminData();
+      onToast(
+        isEdit
+          ? `Đã cập nhật mẫu "${data.product.name}"!`
+          : `Đã đăng mẫu mới "${data.product.name}" lên kệ hàng!`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi lưu sản phẩm.');
+    } finally {
+      setSavingProd(false);
+    }
+  }
+
+  async function handleToggleProductActive(p: Product) {
+    try {
+      const nextActive = p.isActive === false;
+      const resp = await fetch(`/api/products/${encodeURIComponent(p.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không đổi được trạng thái.');
+      onCatalogRefresh();
+      await loadProtectedAdminData();
+      onToast(
+        nextActive
+          ? `Đã hiện lại "${p.name}" trên trang chính!`
+          : `Đã tạm ẩn "${p.name}" khỏi trang khách xem.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi ẩn/hiện sản phẩm.');
+    }
+  }
+
+  async function handleDeleteProduct(p: Product) {
+    try {
+      const resp = await fetch(`/api/products/${encodeURIComponent(p.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được.');
+      onCatalogRefresh();
+      await loadProtectedAdminData();
+      onToast(`Đã xóa "${p.name}" khỏi kho.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không xóa được sản phẩm.');
+    }
+  }
 
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -262,7 +583,7 @@ export function OwnerSettingsModal({
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, instagramHandle, hours, sheetsWebhookUrl }),
+        body: JSON.stringify({ name, instagramHandle, hours }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
@@ -273,6 +594,33 @@ export function OwnerSettingsModal({
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setError('Mật khẩu mới nhập lại chưa khớp.');
+      return;
+    }
+    setChangingPwd(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: curPassword, newPassword }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không đổi được mật khẩu.');
+      setCurPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onToast('Đã đổi mật khẩu Quản trị thành công!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi đổi mật khẩu.');
+    } finally {
+      setChangingPwd(false);
     }
   }
 
@@ -289,6 +637,7 @@ export function OwnerSettingsModal({
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Không lưu được Webhook.');
       }
+      if (data.secrets) setAdminSecrets(data.secrets);
       onSaved(data.shop);
       onToast('Đã lưu link đồng bộ Google Sheets!');
     } catch (err) {
@@ -341,18 +690,12 @@ export function OwnerSettingsModal({
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được đơn.');
       setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      fetchDbAndInquiries();
+      await loadProtectedAdminData();
       onToast(`Đã xóa đơn ${order.orderCode}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không xóa được đơn hàng.');
     }
   }
-
-  const originUrl =
-    typeof window !== 'undefined' && window.location.origin
-      ? window.location.origin
-      : 'https://ain-korea.onrender.com';
-  const importDataFormula = `=IMPORTDATA("${originUrl}/api/orders/export.csv")`;
 
   async function handleClearSafeCache(scope: 'all' | 'ai' | 'catalog' | 'circuits') {
     setClearingScope(scope);
@@ -398,7 +741,7 @@ export function OwnerSettingsModal({
       const msg = `Đã kiểm tra ${data.totalOrdersChecked} đơn (chuẩn hoá ${data.ordersNormalized} đơn, không xoá đơn nào).`;
       setSysNotice(msg);
       onToast(msg);
-      fetchDbAndInquiries();
+      await loadProtectedAdminData();
       fetchSystemStatus();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi chuẩn hoá dữ liệu.');
@@ -430,87 +773,13 @@ export function OwnerSettingsModal({
     }
   }
 
-  async function handleAddProduct(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingProd(true);
-    setError('');
-    try {
-      const resp = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newName,
-          category: newCategory,
-          priceMin: Number(newPriceMin || 0),
-          priceMax: Number(newPriceMax || newPriceMin || 0),
-          unit: newUnit,
-          image: newImage,
-          shortDesc: newShortDesc,
-          badge: newBadge,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Không thêm được sản phẩm.');
-      }
-      setNewName('');
-      setNewPriceMin('');
-      setNewPriceMax('');
-      setNewShortDesc('');
-      setNewBadge('');
-      setShowAddForm(false);
-      onCatalogRefresh();
-      fetchDbAndInquiries();
-      onToast(`Đã thêm "${data.product.name}" vào cơ sở dữ liệu!`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi thêm sản phẩm.');
-    } finally {
-      setSavingProd(false);
-    }
-  }
-
-  function startEditProduct(p: Product) {
-    setEditingId(p.id);
-    setEditPriceMin(String(p.priceMin || p.price));
-    setEditPriceMax(String(p.priceMax || p.price));
-    setEditImage(p.image);
-  }
-
-  async function handleSaveEditProduct(id: string) {
-    try {
-      const resp = await fetch(`/api/products/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          priceMin: Number(editPriceMin || 0),
-          priceMax: Number(editPriceMax || editPriceMin || 0),
-          image: editImage,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Lỗi cập nhật.');
-      setEditingId(null);
-      onCatalogRefresh();
-      onToast(`Đã cập nhật "${data.product.name}"!`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không cập nhật được.');
-    }
-  }
-
-  async function handleDeleteProduct(p: Product) {
-    try {
-      const resp = await fetch(`/api/products/${encodeURIComponent(p.id)}`, {
-        method: 'DELETE',
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được.');
-      onCatalogRefresh();
-      fetchDbAndInquiries();
-      onToast(`Đã xóa "${p.name}" khỏi kho.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không xóa được sản phẩm.');
-    }
-  }
+  const originUrl =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://ain-korea.onrender.com';
+  const importDataFormula = adminSecrets.exportToken
+    ? `=IMPORTDATA("${originUrl}/api/orders/export.csv?key=${adminSecrets.exportToken}")`
+    : `=IMPORTDATA("${originUrl}/api/orders/export.csv")`;
 
   const realCategories = categories.filter((c) => c.id !== 'all');
 
@@ -529,698 +798,878 @@ export function OwnerSettingsModal({
           <X size={18} />
         </button>
 
-        <div className="admin-modal-head">
-          <div>
+        {!authChecked ? (
+          <div style={{ padding: '44px 16px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+            Đang kiểm tra phiên đăng nhập Quản trị...
+          </div>
+        ) : !adminUser ? (
+          <div className="admin-login-card">
+            <img src="/images/ain-logo.jpg" alt="AIN Seoul Studio" className="admin-login-logo" />
             <h3
               id="owner-settings-title"
-              style={{ margin: '0 0 4px', fontFamily: 'var(--font-display)', fontSize: '21px' }}
+              style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
             >
-              Quản lý shop &amp; Kho hàng {shop.name}
+              Đăng nhập Quản trị {shop.name}
             </h3>
-            <div className="db-status-row">
-              <span
-                className={`db-pill ${dbStatus?.engine === 'turso' ? 'turso' : 'sqlite'}`}
-              >
-                <Database size={12} />
-                <span>
-                  {dbStatus?.connected
-                    ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · ${dbStatus.counts.orders ?? orders.length} đơn đặt`
-                    : 'Đang kiểm tra kết nối DB...'}
-                </span>
-              </span>
-            </div>
+            <p style={{ margin: '0 0 18px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
+              Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, xem đơn đặt hàng &amp; xuất Excel.
+            </p>
+
+            <form className="admin-login-form" onSubmit={handleAdminLogin}>
+              <label className="quick-field" style={{ textAlign: 'left' }}>
+                <span>Tài khoản Admin</span>
+                <input
+                  type="text"
+                  className="chat-input"
+                  placeholder="Nhập tên tài khoản"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="quick-field" style={{ textAlign: 'left' }}>
+                <span>Mật khẩu</span>
+                <input
+                  type="password"
+                  className="chat-input"
+                  placeholder="Nhập mật khẩu quản trị"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+
+              {error && (
+                <div style={{ color: '#a1253a', fontSize: '13px', fontWeight: 500 }}>{error}</div>
+              )}
+
+              <button type="submit" className="btn-primary" disabled={loggingIn}>
+                <Lock size={15} />
+                <span>{loggingIn ? 'Đang xác thực...' : 'Đăng nhập vào trang Quản trị'}</span>
+              </button>
+            </form>
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="admin-modal-head">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                <div>
+                  <h3
+                    id="owner-settings-title"
+                    style={{ margin: '0 0 4px', fontFamily: 'var(--font-display)', fontSize: '21px' }}
+                  >
+                    Quản trị viên · {shop.name}
+                  </h3>
+                  <div className="db-status-row">
+                    <span
+                      className={`db-pill ${dbStatus?.engine === 'turso' ? 'turso' : 'sqlite'}`}
+                    >
+                      <Database size={12} />
+                      <span>
+                        {dbStatus?.connected
+                          ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · ${dbStatus.counts.orders ?? orders.length} đơn đặt`
+                          : 'Đang kiểm tra kết nối DB...'}
+                      </span>
+                    </span>
+                    <span className="admin-user-pill">
+                      <Lock size={11} />
+                      <span>{adminUser.displayName} (@{adminUser.username})</span>
+                    </span>
+                  </div>
+                </div>
 
-        <div className="admin-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'orders'}
-            className={`admin-tab-btn ${tab === 'orders' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('orders');
-              fetchDbAndInquiries();
-            }}
-          >
-            <FileSpreadsheet size={14} />
-            <span>Đơn đặt &amp; Excel ({orders.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'products'}
-            className={`admin-tab-btn ${tab === 'products' ? 'active' : ''}`}
-            onClick={() => setTab('products')}
-          >
-            <Package size={14} />
-            <span>Kho sản phẩm ({products.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'inquiries'}
-            className={`admin-tab-btn ${tab === 'inquiries' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('inquiries');
-              fetchDbAndInquiries();
-            }}
-          >
-            <span>Đơn hỏi &amp; Pick ({inquiries.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'system'}
-            className={`admin-tab-btn ${tab === 'system' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('system');
-              fetchSystemStatus();
-            }}
-          >
-            <Activity size={14} />
-            <span>Hệ thống &amp; Bộ đệm</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'settings'}
-            className={`admin-tab-btn ${tab === 'settings' ? 'active' : ''}`}
-            onClick={() => setTab('settings')}
-          >
-            <Settings size={14} />
-            <span>Cài đặt IG</span>
-          </button>
-        </div>
-
-        {error && (
-          <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px' }}>{error}</div>
-        )}
-
-        {tab === 'orders' && (
-          <div className="admin-orders-pane">
-            <div className="admin-orders-toolbar">
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <a
-                  href="/api/orders/export.xls"
-                  download="AIN-don-hang.xls"
-                  className="btn-primary"
-                  style={{ padding: '8px 13px', fontSize: '13px', textDecoration: 'none' }}
-                >
-                  <Download size={14} />
-                  <span>Tải Excel (.xls)</span>
-                </a>
-                <a
-                  href="/api/orders/export.csv"
-                  download="AIN-don-hang.csv"
-                  className="btn-pick-card"
-                  style={{ padding: '8px 12px', fontSize: '12.5px', textDecoration: 'none' }}
-                >
-                  <FileSpreadsheet size={14} />
-                  <span>Tải CSV</span>
-                </a>
                 <button
                   type="button"
                   className="btn-pick-card"
-                  style={{ padding: '8px 12px', fontSize: '12.5px' }}
-                  onClick={() => setShowSheetsGuide((v) => !v)}
+                  style={{ padding: '6px 11px', fontSize: '12px' }}
+                  onClick={handleAdminLogout}
                 >
-                  <span>{showSheetsGuide ? 'Ẩn cấu hình Google Sheets' : 'Tự động đổ vào Google Sheets'}</span>
+                  <LogOut size={13} />
+                  <span>Đăng xuất</span>
                 </button>
               </div>
+            </div>
+
+            <div className="admin-tabs" role="tablist">
               <button
                 type="button"
-                className="btn-pick-card"
-                style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                onClick={fetchDbAndInquiries}
+                role="tab"
+                aria-selected={tab === 'products'}
+                className={`admin-tab-btn ${tab === 'products' ? 'active' : ''}`}
+                onClick={() => setTab('products')}
               >
-                <RefreshCw size={13} />
-                <span>Làm mới</span>
+                <Package size={14} />
+                <span>Kho &amp; Đăng mẫu ({displayProducts.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'orders'}
+                className={`admin-tab-btn ${tab === 'orders' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('orders');
+                  loadProtectedAdminData();
+                }}
+              >
+                <FileSpreadsheet size={14} />
+                <span>Đơn đặt &amp; Excel ({orders.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'inquiries'}
+                className={`admin-tab-btn ${tab === 'inquiries' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('inquiries');
+                  loadProtectedAdminData();
+                }}
+              >
+                <span>Đơn hỏi IG ({inquiries.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'system'}
+                className={`admin-tab-btn ${tab === 'system' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('system');
+                  fetchSystemStatus();
+                }}
+              >
+                <Activity size={14} />
+                <span>Hệ thống &amp; Bộ đệm</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'settings'}
+                className={`admin-tab-btn ${tab === 'settings' ? 'active' : ''}`}
+                onClick={() => setTab('settings')}
+              >
+                <Settings size={14} />
+                <span>Cài đặt &amp; Tài khoản</span>
               </button>
             </div>
 
-            {showSheetsGuide && (
-              <div className="sheets-sync-card">
-                <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '6px' }}>
-                  Cách tự động đồng bộ đơn sang Google Sheets / Excel:
-                </div>
-                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
-                  <strong>Cách 1 (Nhanh 5 giây):</strong> Mở 1 file Google Sheets trống, dán công thức này vào ô <code>A1</code> — đơn mới sẽ tự cập nhật vào bảng:
-                </div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '12px' }}>
-                  <input
-                    type="text"
-                    readOnly
-                    className="chat-input"
-                    style={{ fontSize: '12px', padding: '7px 10px' }}
-                    value={importDataFormula}
-                  />
-                  <button
-                    type="button"
-                    className="btn-pick-card"
-                    style={{ padding: '7px 10px', fontSize: '12px', flexShrink: 0 }}
-                    onClick={async () => {
-                      await copyTextSafely(importDataFormula);
-                      setCopiedFormula(true);
-                      setTimeout(() => setCopiedFormula(false), 1800);
-                      onToast('Đã sao chép công thức Google Sheets!');
-                    }}
-                  >
-                    {copiedFormula ? <Check size={13} /> : <Copy size={13} />}
-                    <span>{copiedFormula ? 'Đã chép' : 'Chép'}</span>
-                  </button>
-                </div>
+            {error && (
+              <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
+                {error}
+              </div>
+            )}
 
-                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '6px' }}>
-                  <strong>Cách 2 (Đẩy tức thì 0 giây qua Apps Script Webhook):</strong> Dán URL Web App Google Apps Script vào đây:
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                  <input
-                    type="url"
-                    className="chat-input"
-                    style={{ flex: 1, minWidth: '210px', fontSize: '12.5px', padding: '7px 10px' }}
-                    placeholder="https://script.google.com/macros/s/.../exec"
-                    value={sheetsWebhookUrl}
-                    onChange={(e) => setSheetsWebhookUrl(e.target.value)}
-                  />
+            {tab === 'products' && (
+              <div className="admin-products-pane">
+                <div className="admin-orders-toolbar">
+                  <div className="search-box" style={{ flex: 1, minWidth: '190px' }}>
+                    <Search size={14} />
+                    <input
+                      type="search"
+                      className="search-input"
+                      placeholder="Tìm nhanh mẫu trong kho..."
+                      value={prodSearch}
+                      onChange={(e) => setProdSearch(e.target.value)}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="btn-primary"
-                    style={{ padding: '7px 12px', fontSize: '12.5px' }}
-                    disabled={savingWebhook}
-                    onClick={handleSaveWebhookOnly}
+                    style={{ padding: '8px 14px', fontSize: '13px' }}
+                    onClick={openCreateProductForm}
                   >
-                    {savingWebhook ? 'Đang lưu...' : 'Lưu Webhook'}
+                    <Plus size={14} />
+                    <span>{showProdEditor && !editingProductId ? 'Đóng form đăng' : 'Đăng mẫu mới'}</span>
                   </button>
+                </div>
+
+                {showProdEditor && (
+                  <form className="admin-add-form" onSubmit={handleSaveProductForm}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)' }}>
+                        {editingProductId ? 'Chỉnh sửa thông tin mẫu' : 'Đăng mẫu sản phẩm mới lên web'}
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '4px 9px', fontSize: '12px' }}
+                        onClick={() => {
+                          setShowProdEditor(false);
+                          setEditingProductId(null);
+                        }}
+                      >
+                        Đóng
+                      </button>
+                    </div>
+
+                    <div className="admin-photo-uploader">
+                      <img src={formImage} alt="Xem trước ảnh mẫu" className="admin-upload-preview" />
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                          <label className="btn-pick-card admin-upload-btn">
+                            <ImagePlus size={14} />
+                            <span>{uploadingPhoto ? 'Đang tải ảnh lên Turso...' : 'Chọn ảnh từ máy / điện thoại'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              hidden
+                              disabled={uploadingPhoto}
+                              onChange={handlePhotoFileSelected}
+                            />
+                          </label>
+                          <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                            Tự nén gọn &amp; lưu vĩnh viễn trên Turso Cloud
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          className="chat-input"
+                          style={{ fontSize: '12.5px', padding: '7px 10px' }}
+                          placeholder="Hoặc dán link ảnh (https://... hoặc /images/...)"
+                          value={formImage}
+                          onChange={(e) => setFormImage(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="admin-form-grid">
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Tên sản phẩm *"
+                        value={formName}
+                        onChange={(e) => setFormName(e.target.value)}
+                        required
+                      />
+                      <select
+                        className="chat-input"
+                        value={formCategory}
+                        onChange={(e) => setFormCategory(e.target.value)}
+                      >
+                        {realCategories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        className="chat-input"
+                        placeholder="Giá thấp nhất (VND) *"
+                        value={formPriceMin}
+                        onChange={(e) => setFormPriceMin(e.target.value)}
+                        required
+                      />
+                      <input
+                        type="number"
+                        className="chat-input"
+                        placeholder="Giá cao nhất (VND)"
+                        value={formPriceMax}
+                        onChange={(e) => setFormPriceMax(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Đơn vị (ví dụ: thỏi, gói, chiếc)"
+                        value={formUnit}
+                        onChange={(e) => setFormUnit(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Nhãn nổi bật (vd: Mẫu mới về)"
+                        value={formBadge}
+                        onChange={(e) => setFormBadge(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '5px', color: 'var(--ink-muted)' }}>
+                        Cửa hàng chính hãng tại Hàn Quốc:
+                      </div>
+                      <div className="admin-store-chips">
+                        {ADMIN_STORE_OPTIONS.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            className={`admin-store-chip ${formStores.includes(st.id) ? 'active' : ''}`}
+                            onClick={() => toggleFormStore(st.id)}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Mô tả ngắn hiện ở thẻ sản phẩm *"
+                      value={formShortDesc}
+                      onChange={(e) => setFormShortDesc(e.target.value)}
+                    />
+                    <textarea
+                      className="studio-textarea"
+                      style={{ minHeight: '62px' }}
+                      placeholder="Mô tả chi tiết hiện trong cửa sổ xem sản phẩm (chất liệu, mùi hương, size...)"
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                    />
+                    <div className="admin-form-grid">
+                      <textarea
+                        className="studio-textarea"
+                        style={{ minHeight: '62px' }}
+                        placeholder="Các điểm nổi bật (mỗi dòng 1 ý)"
+                        value={formDetailsText}
+                        onChange={(e) => setFormDetailsText(e.target.value)}
+                      />
+                      <textarea
+                        className="studio-textarea"
+                        style={{ minHeight: '62px' }}
+                        placeholder="Từ khoá tìm kiếm & gợi ý AI (cách nhau dấu phẩy, vd: son tint, romand, dưỡng môi)"
+                        value={formTagsText}
+                        onChange={(e) => setFormTagsText(e.target.value)}
+                      />
+                    </div>
+
+                    <button type="submit" className="btn-primary" disabled={savingProd}>
+                      {savingProd
+                        ? 'Đang lưu vào Turso...'
+                        : editingProductId
+                          ? 'Lưu thay đổi mẫu'
+                          : 'Đăng mẫu mới lên kệ hàng'}
+                    </button>
+                  </form>
+                )}
+
+                <div className="admin-list-scroll">
+                  {displayProducts.map((p) => {
+                    const isHidden = p.isActive === false;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`admin-prod-row ${isHidden ? 'admin-prod-hidden' : ''}`}
+                      >
+                        <img src={p.image} alt={p.name} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 600, fontSize: '13.5px' }}>{p.name}</span>
+                            {isHidden && <span className="admin-hidden-badge">Đang tạm ẩn</span>}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                            ~{formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)} / {p.unit}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn-pick-card"
+                            style={{ padding: '6px 9px', fontSize: '12px' }}
+                            onClick={() => handleToggleProductActive(p)}
+                            title={isHidden ? 'Hiện lại trên web' : 'Tạm ẩn khỏi web'}
+                          >
+                            {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                            <span>{isHidden ? 'Hiện' : 'Ẩn'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-pick-card"
+                            style={{ padding: '6px 10px', fontSize: '12px' }}
+                            onClick={() => openEditProductForm(p)}
+                          >
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-pick-card"
+                            style={{ padding: '6px 8px', color: '#a1253a' }}
+                            onClick={() => handleDeleteProduct(p)}
+                            aria-label={`Xóa ${p.name}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {tab === 'orders' && (
+              <div className="admin-orders-pane">
+                <div className="admin-orders-toolbar">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    <a
+                      href="/api/orders/export.xls"
+                      download="AIN-don-hang.xls"
+                      className="btn-primary"
+                      style={{ padding: '8px 13px', fontSize: '13px', textDecoration: 'none' }}
+                    >
+                      <Download size={14} />
+                      <span>Tải Excel (.xls)</span>
+                    </a>
+                    <a
+                      href="/api/orders/export.csv"
+                      download="AIN-don-hang.csv"
+                      className="btn-pick-card"
+                      style={{ padding: '8px 12px', fontSize: '12.5px', textDecoration: 'none' }}
+                    >
+                      <FileSpreadsheet size={14} />
+                      <span>Tải CSV</span>
+                    </a>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '8px 12px', fontSize: '12.5px' }}
+                      onClick={() => setShowSheetsGuide((v) => !v)}
+                    >
+                      <span>{showSheetsGuide ? 'Ẩn cấu hình Google Sheets' : 'Tự động đổ vào Google Sheets'}</span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="btn-pick-card"
                     style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                    disabled={testingWebhook || !sheetsWebhookUrl.trim()}
-                    onClick={handleTestWebhook}
+                    onClick={loadProtectedAdminData}
                   >
-                    {testingWebhook ? 'Đang thử...' : 'Test gửi thử'}
+                    <RefreshCw size={13} />
+                    <span>Làm mới</span>
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAppsScriptCode((v) => !v)}
-                  style={{
-                    border: 'none',
-                    background: 'none',
-                    color: 'var(--ain-burgundy)',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    padding: 0,
-                  }}
-                >
-                  {showAppsScriptCode ? 'Ẩn mã Apps Script' : 'Xem 8 dòng mã Google Apps Script để tạo Webhook →'}
-                </button>
-                {showAppsScriptCode && (
-                  <pre className="apps-script-pre">{APPS_SCRIPT_SNIPPET}</pre>
+
+                {showSheetsGuide && (
+                  <div className="sheets-sync-card">
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '6px' }}>
+                      Cách tự động đồng bộ đơn sang Google Sheets / Excel:
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
+                      <strong>Cách 1 (Nhanh 5 giây, có mã bảo mật riêng của shop):</strong> Mở 1 file Google Sheets trống, dán công thức này vào ô <code>A1</code>:
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '12px' }}>
+                      <input
+                        type="text"
+                        readOnly
+                        className="chat-input"
+                        style={{ fontSize: '12px', padding: '7px 10px' }}
+                        value={importDataFormula}
+                      />
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 10px', fontSize: '12px', flexShrink: 0 }}
+                        onClick={async () => {
+                          await copyTextSafely(importDataFormula);
+                          setCopiedFormula(true);
+                          setTimeout(() => setCopiedFormula(false), 1800);
+                          onToast('Đã sao chép công thức Google Sheets bảo mật!');
+                        }}
+                      >
+                        {copiedFormula ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedFormula ? 'Đã chép' : 'Chép'}</span>
+                      </button>
+                    </div>
+
+                    <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '6px' }}>
+                      <strong>Cách 2 (Đẩy tức thì qua Apps Script Webhook):</strong> Dán URL Web App Google Apps Script:
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                      <input
+                        type="url"
+                        className="chat-input"
+                        style={{ flex: 1, minWidth: '210px', fontSize: '12.5px', padding: '7px 10px' }}
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        value={sheetsWebhookUrl}
+                        onChange={(e) => setSheetsWebhookUrl(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                        disabled={savingWebhook}
+                        onClick={handleSaveWebhookOnly}
+                      >
+                        {savingWebhook ? 'Đang lưu...' : 'Lưu Webhook'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                        disabled={testingWebhook || !sheetsWebhookUrl.trim()}
+                        onClick={handleTestWebhook}
+                      >
+                        {testingWebhook ? 'Đang thử...' : 'Test gửi thử'}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAppsScriptCode((v) => !v)}
+                      style={{
+                        border: 'none',
+                        background: 'none',
+                        color: 'var(--ain-burgundy)',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        padding: 0,
+                      }}
+                    >
+                      {showAppsScriptCode ? 'Ẩn mã Apps Script' : 'Xem 8 dòng mã Google Apps Script để tạo Webhook →'}
+                    </button>
+                    {showAppsScriptCode && (
+                      <pre className="apps-script-pre">{APPS_SCRIPT_SNIPPET}</pre>
+                    )}
+                  </div>
                 )}
+
+                <div className="admin-list-scroll">
+                  {loadingOrders ? (
+                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                      Đang tải đơn hàng...
+                    </div>
+                  ) : orders.length === 0 ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
+                      Chưa có đơn nào từ Form đặt hàng nhanh. Khi khách gửi đơn, thông tin sẽ tự động hiển thị tại đây và sẵn sàng tải về file Excel.
+                    </div>
+                  ) : (
+                    orders.map((o) => (
+                      <div key={o.id} className="admin-order-row">
+                        <div className="admin-order-head">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <strong>{o.orderCode}</strong>
+                            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                              {new Date(o.createdAt).toLocaleString('vi-VN')}
+                            </span>
+                            {o.sheetSynced && (
+                              <span className="sheet-sync-badge">✓ Đã đẩy Sheet</span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <select
+                              className="order-status-select"
+                              value={o.status}
+                              onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
+                              aria-label={`Trạng thái ${o.orderCode}`}
+                            >
+                              {ORDER_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn-pick-card"
+                              style={{ padding: '4px 7px', color: '#a1253a' }}
+                              onClick={() => handleDeleteOrder(o)}
+                              aria-label={`Xóa đơn ${o.orderCode}`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="admin-order-body">
+                          <div>
+                            <strong>Khách:</strong> {o.customerName} · <strong>SĐT:</strong> {o.phone} ·{' '}
+                            <strong>IG:</strong> {o.customerIg}
+                          </div>
+                          <div>
+                            <strong>Địa chỉ:</strong> {o.address}
+                          </div>
+                          <div>
+                            <strong>Sản phẩm muốn mua:</strong> {o.productName}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             )}
 
-            <div className="admin-list-scroll">
-              {loadingOrders ? (
-                <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-                  Đang tải đơn hàng...
-                </div>
-              ) : orders.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
-                  Chưa có đơn nào từ Form đặt hàng nhanh. Khi khách gửi đơn, thông tin sẽ tự động hiển thị tại đây và sẵn sàng tải về file Excel.
-                </div>
-              ) : (
-                orders.map((o) => (
-                  <div key={o.id} className="admin-order-row">
-                    <div className="admin-order-head">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <strong>{o.orderCode}</strong>
-                        <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                          {new Date(o.createdAt).toLocaleString('vi-VN')}
-                        </span>
-                        {o.sheetSynced && (
-                          <span className="sheet-sync-badge">✓ Đã đẩy Sheet</span>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <select
-                          className="order-status-select"
-                          value={o.status}
-                          onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
-                          aria-label={`Trạng thái ${o.orderCode}`}
-                        >
-                          {ORDER_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="btn-pick-card"
-                          style={{ padding: '4px 7px', color: '#a1253a' }}
-                          onClick={() => handleDeleteOrder(o)}
-                          aria-label={`Xóa đơn ${o.orderCode}`}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="admin-order-body">
-                      <div>
-                        <strong>Khách:</strong> {o.customerName} · <strong>SĐT:</strong> {o.phone} ·{' '}
-                        <strong>IG:</strong> {o.customerIg}
-                      </div>
-                      <div>
-                        <strong>Địa chỉ:</strong> {o.address}
-                      </div>
-                      <div>
-                        <strong>Sản phẩm muốn mua:</strong> {o.productName}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'settings' && (
-          <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <label style={{ fontSize: '13px', fontWeight: 600 }}>
-              Tên cửa hàng
-              <input
-                type="text"
-                className="chat-input"
-                style={{ marginTop: '6px' }}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-
-            <label style={{ fontSize: '13px', fontWeight: 600 }}>
-              Tài khoản Instagram nhận đơn (không cần @)
-              <input
-                type="text"
-                className="chat-input"
-                style={{ marginTop: '6px' }}
-                value={instagramHandle}
-                onChange={(e) => setInstagramHandle(e.target.value)}
-                placeholder="rookie_club26"
-                required
-              />
-            </label>
-
-            <label style={{ fontSize: '13px', fontWeight: 600 }}>
-              Giờ hỗ trợ khách hàng
-              <input
-                type="text"
-                className="chat-input"
-                style={{ marginTop: '6px' }}
-                value={hours}
-                onChange={(e) => setHours(e.target.value)}
-              />
-            </label>
-
-            <button type="submit" className="btn-primary" disabled={saving}>
-              {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt'}
-            </button>
-          </form>
-        )}
-
-        {tab === 'products' && (
-          <div className="admin-products-pane">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                Thêm, sửa giá/ảnh thật hoặc xóa món đồng bộ trực tiếp với AI.
-              </span>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ padding: '8px 13px', fontSize: '13px' }}
-                onClick={() => setShowAddForm((v) => !v)}
-              >
-                <Plus size={14} />
-                <span>{showAddForm ? 'Đóng form' : 'Thêm sản phẩm'}</span>
-              </button>
-            </div>
-
-            {showAddForm && (
-              <form className="admin-add-form" onSubmit={handleAddProduct}>
-                <div className="admin-form-grid">
-                  <input
-                    type="text"
-                    className="chat-input"
-                    placeholder="Tên sản phẩm *"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    required
-                  />
-                  <select
-                    className="chat-input"
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
+            {tab === 'inquiries' && (
+              <div className="admin-inquiries-pane">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+                    Lưu tự động mỗi khi khách bấm đặt hàng hoặc gửi yêu cầu sang Instagram.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    style={{ padding: '6px 10px', fontSize: '12px' }}
+                    onClick={loadProtectedAdminData}
                   >
-                    {realCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    className="chat-input"
-                    placeholder="Giá thấp nhất (VND) *"
-                    value={newPriceMin}
-                    onChange={(e) => setNewPriceMin(e.target.value)}
-                    required
-                  />
-                  <input
-                    type="number"
-                    className="chat-input"
-                    placeholder="Giá cao nhất (VND)"
-                    value={newPriceMax}
-                    onChange={(e) => setNewPriceMax(e.target.value)}
-                  />
-                  <input
-                    type="text"
-                    className="chat-input"
-                    placeholder="Đơn vị (ví dụ: thỏi, gói, set)"
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                  />
-                  <input
-                    type="text"
-                    className="chat-input"
-                    placeholder="Badge (tùy chọn)"
-                    value={newBadge}
-                    onChange={(e) => setNewBadge(e.target.value)}
-                  />
+                    <RefreshCw size={13} />
+                    <span>Làm mới</span>
+                  </button>
                 </div>
-                <input
-                  type="text"
-                  className="chat-input"
-                  placeholder="URL ảnh thật (https://... hoặc /images/...)"
-                  value={newImage}
-                  onChange={(e) => setNewImage(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="chat-input"
-                  placeholder="Mô tả ngắn gọn về sản phẩm"
-                  value={newShortDesc}
-                  onChange={(e) => setNewShortDesc(e.target.value)}
-                />
-                <button type="submit" className="btn-primary" disabled={savingProd}>
-                  {savingProd ? 'Đang lưu...' : 'Lưu vào Turso DB'}
-                </button>
-              </form>
+                <div className="admin-list-scroll">
+                  {loadingInq ? (
+                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                      Đang tải dữ liệu...
+                    </div>
+                  ) : inquiries.length === 0 ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
+                      Chưa có lượt hỏi đơn nào được lưu. Khi khách bấm “Mua qua Instagram” hoặc “Gửi thẳng sang Instagram”, đơn sẽ xuất hiện ở đây.
+                    </div>
+                  ) : (
+                    inquiries.map((inq) => (
+                      <div key={inq.id} className="admin-inq-row">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '4px' }}>
+                          <strong>{inq.customerName || 'Khách ghé shop'} · {inq.source}</strong>
+                          <span>
+                            {inq.totalEstimate > 0 ? `~${formatVnd(inq.totalEstimate)} · ` : ''}
+                            {new Date(inq.createdAt).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '13px', whiteSpace: 'pre-line', color: 'var(--ink-cocoa)' }}>
+                          {inq.message}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             )}
 
-            <div className="admin-list-scroll">
-              {products.map((p) => (
-                <div key={p.id} className="admin-prod-row">
-                  <img src={p.image} alt={p.name} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: '13.5px' }}>{p.name}</div>
-                    {editingId === p.id ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
-                        <input
-                          type="number"
-                          className="chat-input"
-                          style={{ width: '105px', padding: '5px 8px' }}
-                          value={editPriceMin}
-                          onChange={(e) => setEditPriceMin(e.target.value)}
-                          placeholder="Min"
-                        />
-                        <input
-                          type="number"
-                          className="chat-input"
-                          style={{ width: '105px', padding: '5px 8px' }}
-                          value={editPriceMax}
-                          onChange={(e) => setEditPriceMax(e.target.value)}
-                          placeholder="Max"
-                        />
-                        <input
-                          type="text"
-                          className="chat-input"
-                          style={{ flex: 1, minWidth: '160px', padding: '5px 8px' }}
-                          value={editImage}
-                          onChange={(e) => setEditImage(e.target.value)}
-                          placeholder="Link ảnh"
-                        />
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
-                          onClick={() => handleSaveEditProduct(p.id)}
-                        >
-                          Lưu
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-pick-card"
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
-                          onClick={() => setEditingId(null)}
-                        >
-                          Hủy
-                        </button>
+            {tab === 'system' && (
+              <div className="admin-system-pane">
+                <div className="sys-safety-banner">
+                  <ShieldCheck size={18} style={{ flexShrink: 0 }} />
+                  <div>
+                    <strong>Cam kết bảo vệ 100% dữ liệu khách hàng:</strong> Xoá bộ đệm &amp; phân luồng chỉ dọn RAM tạm thời — <strong>TUYỆT ĐỐI KHÔNG xoá</strong> đơn hàng, thông tin khách hay kho sản phẩm trên Turso.
+                  </div>
+                </div>
+
+                {sysNotice && <div className="sys-notice-ok">{sysNotice}</div>}
+
+                <div className="sys-section-card">
+                  <div className="sys-section-head">
+                    <strong>1. Phân luồng xử lý tách biệt (Traffic Lanes)</strong>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '5px 10px', fontSize: '12px' }}
+                      onClick={fetchSystemStatus}
+                      disabled={loadingSystem}
+                    >
+                      <RefreshCw size={12} />
+                      <span>{loadingSystem ? 'Đang tải...' : 'Làm mới'}</span>
+                    </button>
+                  </div>
+                  {systemStatus && (
+                    <>
+                      <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
+                        RAM: <strong>{systemStatus.traffic.memoryMb.heapUsed} MB</strong> / {systemStatus.traffic.memoryMb.rss} MB RSS · Uptime: <strong>{systemStatus.traffic.uptimeSeconds}s</strong>
                       </div>
-                    ) : (
-                      <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                        ~{formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)} / {p.unit}
+                      <div className="sys-lane-grid">
+                        {(['orders', 'ai', 'catalog_admin'] as const).map((laneKey) => {
+                          const lane = systemStatus.traffic.lanes[laneKey];
+                          if (!lane) return null;
+                          return (
+                            <div key={lane.id} className="sys-lane-card">
+                              <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
+                                {lane.label}
+                              </div>
+                              <div style={{ fontSize: '12px', color: 'var(--ink-cocoa)', marginTop: '4px' }}>
+                                Đang chạy: <strong>{lane.active}/{lane.maxConcurrent}</strong> · Hàng chờ: <strong>{lane.queued}</strong>
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                                Tổng: {lane.totalRequests} lượt · TB {lane.avgLatencyMs}ms · Chặn quá tải: {lane.rateLimited}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="sys-section-card">
+                  <div className="sys-section-head">
+                    <strong>2. Xoá bộ đệm RAM an toàn (Zero Data Loss)</strong>
+                    {systemStatus && (
+                      <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                        Kho RAM: {systemStatus.caches.catalog.active ? `${Math.round(systemStatus.caches.catalog.sizeBytes / 1024)}KB (${systemStatus.caches.catalog.hits} hit)` : 'Trống'} · AI RAM: {systemStatus.caches.ai.entries}/{systemStatus.caches.ai.maxEntries} mẫu
+                      </span>
                     )}
                   </div>
-                  {editingId !== p.id && (
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '6px 10px', fontSize: '12px' }}
-                        onClick={() => startEditProduct(p)}
-                      >
-                        Sửa
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '6px 8px', color: '#a1253a' }}
-                        onClick={() => handleDeleteProduct(p)}
-                        aria-label={`Xóa ${p.name}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                  <div className="sys-actions-row">
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      disabled={Boolean(clearingScope)}
+                      onClick={() => handleClearSafeCache('ai')}
+                    >
+                      Xoá bộ đệm AI
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      disabled={Boolean(clearingScope)}
+                      onClick={() => handleClearSafeCache('catalog')}
+                    >
+                      Xoá bộ đệm Kho hàng
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      disabled={Boolean(clearingScope)}
+                      onClick={() => handleClearSafeCache('circuits')}
+                    >
+                      Reset mạch AI
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ fontSize: '12.5px', padding: '8px 14px' }}
+                      disabled={Boolean(clearingScope)}
+                      onClick={() => handleClearSafeCache('all')}
+                    >
+                      <Trash2 size={13} />
+                      <span>{clearingScope ? 'Đang xoá RAM...' : 'Xoá toàn bộ bộ đệm (An toàn)'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sys-section-card">
+                  <div className="sys-section-head">
+                    <strong>3. Xử lý &amp; Sao lưu dữ liệu khách hàng</strong>
+                    {systemStatus && (
+                      <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                        {systemStatus.dataHealth.counts.orders} đơn đặt · {systemStatus.dataHealth.needsNormalizationCount} cần chuẩn hoá · {systemStatus.dataHealth.counts.aiLogs} log AI
+                      </span>
+                    )}
+                  </div>
+                  <div className="sys-actions-row">
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      disabled={normalizing}
+                      onClick={handleNormalizeCustomerData}
+                    >
+                      <Sparkles size={13} />
+                      <span>{normalizing ? 'Đang chuẩn hoá...' : 'Chuẩn hoá SĐT / @IG / Khoảng trắng'}</span>
+                    </button>
+                    <a
+                      href="/api/system/backup.json"
+                      download
+                      className="btn-primary"
+                      style={{ fontSize: '12.5px', padding: '8px 13px', textDecoration: 'none' }}
+                    >
+                      <HardDriveDownload size={13} />
+                      <span>Tải bản sao lưu toàn bộ (.json)</span>
+                    </a>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      disabled={pruningLogs}
+                      onClick={handlePruneOldAiLogs}
+                    >
+                      {pruningLogs ? 'Đang dọn...' : 'Dọn log AI cũ (>30 ngày)'}
+                    </button>
+                  </div>
+                  {normalizeReport && normalizeReport.duplicateAlerts.length > 0 && (
+                    <div className="sys-dup-alert">
+                      <strong>Cảnh báo nghi trùng đơn (chỉ báo để shop kiểm tra, không tự xoá):</strong>
+                      {normalizeReport.duplicateAlerts.map((d) => (
+                        <div key={`${d.orderCodeA}-${d.orderCodeB}`}>
+                          • {d.orderCodeA} &amp; {d.orderCodeB} ({d.customerName} · {d.phone} · cách {d.minutesApart} phút)
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
+              </div>
+            )}
 
-        {tab === 'inquiries' && (
-          <div className="admin-inquiries-pane">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                Lưu tự động mỗi khi khách bấm đặt hàng hoặc gửi yêu cầu sang Instagram.
-              </span>
-              <button
-                type="button"
-                className="btn-pick-card"
-                style={{ padding: '6px 10px', fontSize: '12px' }}
-                onClick={fetchDbAndInquiries}
-              >
-                <RefreshCw size={13} />
-                <span>Làm mới</span>
-              </button>
-            </div>
-            <div className="admin-list-scroll">
-              {loadingInq ? (
-                <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-                  Đang tải dữ liệu...
-                </div>
-              ) : inquiries.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
-                  Chưa có lượt hỏi đơn nào được lưu. Khi khách bấm “Mua qua Instagram” hoặc “Gửi thẳng sang Instagram”, đơn sẽ xuất hiện ở đây.
-                </div>
-              ) : (
-                inquiries.map((inq) => (
-                  <div key={inq.id} className="admin-inq-row">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '4px' }}>
-                      <strong>{inq.customerName || 'Khách ghé shop'} · {inq.source}</strong>
-                      <span>
-                        {inq.totalEstimate > 0 ? `~${formatVnd(inq.totalEstimate)} · ` : ''}
-                        {new Date(inq.createdAt).toLocaleString('vi-VN')}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '13px', whiteSpace: 'pre-line', color: 'var(--ink-cocoa)' }}>
-                      {inq.message}
-                    </div>
+            {tab === 'settings' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '420px', overflowY: 'auto', paddingRight: '4px' }}>
+                <form onSubmit={handleSaveSettings} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)' }}>
+                    Thông tin cửa hàng &amp; Instagram
+                  </strong>
+                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
+                    Tên cửa hàng
+                    <input
+                      type="text"
+                      className="chat-input"
+                      style={{ marginTop: '5px' }}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
+                    Tài khoản Instagram nhận đơn (không cần @)
+                    <input
+                      type="text"
+                      className="chat-input"
+                      style={{ marginTop: '5px' }}
+                      value={instagramHandle}
+                      onChange={(e) => setInstagramHandle(e.target.value)}
+                      placeholder="rookie_club26"
+                      required
+                    />
+                  </label>
+                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
+                    Giờ hỗ trợ khách hàng
+                    <input
+                      type="text"
+                      className="chat-input"
+                      style={{ marginTop: '5px' }}
+                      value={hours}
+                      onChange={(e) => setHours(e.target.value)}
+                    />
+                  </label>
+                  <button type="submit" className="btn-primary" disabled={saving} style={{ alignSelf: 'flex-start' }}>
+                    {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt shop'}
+                  </button>
+                </form>
+
+                <form onSubmit={handleChangePassword} className="admin-pwd-card">
+                  <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <KeyRound size={15} />
+                    <span>Đổi mật khẩu tài khoản Admin (@{adminUser.username})</span>
+                  </strong>
+                  <div className="admin-form-grid">
+                    <input
+                      type="password"
+                      className="chat-input"
+                      placeholder="Mật khẩu hiện tại *"
+                      value={curPassword}
+                      onChange={(e) => setCurPassword(e.target.value)}
+                      required
+                    />
+                    <input
+                      type="password"
+                      className="chat-input"
+                      placeholder="Mật khẩu mới (>= 6 ký tự) *"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                    />
                   </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'system' && (
-          <div className="admin-system-pane">
-            <div className="sys-safety-banner">
-              <ShieldCheck size={18} style={{ flexShrink: 0 }} />
-              <div>
-                <strong>Cam kết bảo vệ 100% dữ liệu khách hàng:</strong> Xoá bộ đệm &amp; phân luồng chỉ dọn RAM tạm thời — <strong>TUYỆT ĐỐI KHÔNG xoá</strong> đơn hàng, thông tin khách hay kho sản phẩm trên Turso.
+                  <input
+                    type="password"
+                    className="chat-input"
+                    placeholder="Nhập lại mật khẩu mới *"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                  <button type="submit" className="btn-pick-card" disabled={changingPwd} style={{ alignSelf: 'flex-start' }}>
+                    <KeyRound size={14} />
+                    <span>{changingPwd ? 'Đang cập nhật...' : 'Cập nhật mật khẩu Admin'}</span>
+                  </button>
+                </form>
               </div>
-            </div>
-
-            {sysNotice && <div className="sys-notice-ok">{sysNotice}</div>}
-
-            <div className="sys-section-card">
-              <div className="sys-section-head">
-                <strong>1. Phân luồng xử lý tách biệt (Traffic Lanes)</strong>
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ padding: '5px 10px', fontSize: '12px' }}
-                  onClick={fetchSystemStatus}
-                  disabled={loadingSystem}
-                >
-                  <RefreshCw size={12} />
-                  <span>{loadingSystem ? 'Đang tải...' : 'Làm mới'}</span>
-                </button>
-              </div>
-              {systemStatus && (
-                <>
-                  <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
-                    RAM: <strong>{systemStatus.traffic.memoryMb.heapUsed} MB</strong> / {systemStatus.traffic.memoryMb.rss} MB RSS · Uptime: <strong>{systemStatus.traffic.uptimeSeconds}s</strong>
-                  </div>
-                  <div className="sys-lane-grid">
-                    {(['orders', 'ai', 'catalog_admin'] as const).map((laneKey) => {
-                      const lane = systemStatus.traffic.lanes[laneKey];
-                      if (!lane) return null;
-                      return (
-                        <div key={lane.id} className="sys-lane-card">
-                          <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
-                            {lane.label}
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--ink-cocoa)', marginTop: '4px' }}>
-                            Đang chạy: <strong>{lane.active}/{lane.maxConcurrent}</strong> · Hàng chờ: <strong>{lane.queued}</strong>
-                          </div>
-                          <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
-                            Tổng: {lane.totalRequests} lượt · TB {lane.avgLatencyMs}ms · Chặn quá tải: {lane.rateLimited}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="sys-section-card">
-              <div className="sys-section-head">
-                <strong>2. Xoá bộ đệm RAM an toàn (Zero Data Loss)</strong>
-                {systemStatus && (
-                  <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                    Kho RAM: {systemStatus.caches.catalog.active ? `${Math.round(systemStatus.caches.catalog.sizeBytes / 1024)}KB (${systemStatus.caches.catalog.hits} hit)` : 'Trống'} · AI RAM: {systemStatus.caches.ai.entries}/{systemStatus.caches.ai.maxEntries} mẫu
-                  </span>
-                )}
-              </div>
-              <div className="sys-actions-row">
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                  disabled={Boolean(clearingScope)}
-                  onClick={() => handleClearSafeCache('ai')}
-                >
-                  Xoá bộ đệm AI
-                </button>
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                  disabled={Boolean(clearingScope)}
-                  onClick={() => handleClearSafeCache('catalog')}
-                >
-                  Xoá bộ đệm Kho hàng
-                </button>
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                  disabled={Boolean(clearingScope)}
-                  onClick={() => handleClearSafeCache('circuits')}
-                >
-                  Reset mạch AI
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ fontSize: '12.5px', padding: '8px 14px' }}
-                  disabled={Boolean(clearingScope)}
-                  onClick={() => handleClearSafeCache('all')}
-                >
-                  <Trash2 size={13} />
-                  <span>{clearingScope ? 'Đang xoá RAM...' : 'Xoá toàn bộ bộ đệm (An toàn)'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="sys-section-card">
-              <div className="sys-section-head">
-                <strong>3. Xử lý &amp; Sao lưu dữ liệu khách hàng</strong>
-                {systemStatus && (
-                  <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                    {systemStatus.dataHealth.counts.orders} đơn đặt · {systemStatus.dataHealth.needsNormalizationCount} cần chuẩn hoá · {systemStatus.dataHealth.counts.aiLogs} log AI
-                  </span>
-                )}
-              </div>
-              <div className="sys-actions-row">
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                  disabled={normalizing}
-                  onClick={handleNormalizeCustomerData}
-                >
-                  <Sparkles size={13} />
-                  <span>{normalizing ? 'Đang chuẩn hoá...' : 'Chuẩn hoá SĐT / @IG / Khoảng trắng'}</span>
-                </button>
-                <a
-                  href="/api/system/backup.json"
-                  download
-                  className="btn-primary"
-                  style={{ fontSize: '12.5px', padding: '8px 13px', textDecoration: 'none' }}
-                >
-                  <HardDriveDownload size={13} />
-                  <span>Tải bản sao lưu toàn bộ (.json)</span>
-                </a>
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                  disabled={pruningLogs}
-                  onClick={handlePruneOldAiLogs}
-                >
-                  {pruningLogs ? 'Đang dọn...' : 'Dọn log AI cũ (>30 ngày)'}
-                </button>
-              </div>
-              {normalizeReport && normalizeReport.duplicateAlerts.length > 0 && (
-                <div className="sys-dup-alert">
-                  <strong>Cảnh báo nghi trùng đơn (chỉ báo để shop kiểm tra, không tự xoá):</strong>
-                  {normalizeReport.duplicateAlerts.map((d) => (
-                    <div key={`${d.orderCodeA}-${d.orderCodeB}`}>
-                      • {d.orderCodeA} &amp; {d.orderCodeB} ({d.customerName} · {d.phone} · cách {d.minutesApart} phút)
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+            )}
+          </>
         )}
       </div>
     </div>

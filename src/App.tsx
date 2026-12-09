@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUp, Settings } from 'lucide-react';
+import { ArrowUp, Lock } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
   CatalogSection,
@@ -407,8 +407,8 @@ export function App() {
               fontSize: '12.5px',
             }}
           >
-            <Settings size={13} />
-            <span>Quản lý shop &amp; Kho hàng</span>
+            <Lock size={13} />
+            <span>Quản trị shop &amp; Đăng mẫu</span>
           </button>
         </div>
       </footer>

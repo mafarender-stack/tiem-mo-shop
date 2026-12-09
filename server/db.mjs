@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -154,6 +155,7 @@ async function ensureSchemaAndSeed() {
       location TEXT NOT NULL,
       greeting TEXT NOT NULL,
       sheets_webhook_url TEXT,
+      export_token TEXT,
       updated_at TEXT NOT NULL
     )`,
     `CREATE TABLE IF NOT EXISTS categories (
@@ -215,12 +217,39 @@ async function ensureSchemaAndSeed() {
       sheet_error TEXT,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS admin_sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      username TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS uploaded_images (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
 
   try {
     await exec('ALTER TABLE shop_settings ADD COLUMN sheets_webhook_url TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN export_token TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
@@ -295,6 +324,45 @@ async function ensureSchemaAndSeed() {
     }));
     await execBatch(prodStmts);
   }
+
+  // Ensure shop export_token exists for secure Google Sheets IMPORTDATA links
+  const secretRow = await queryOne('SELECT export_token FROM shop_settings WHERE id = 1');
+  if (secretRow && !String(secretRow.export_token || '').trim()) {
+    const newExportToken = crypto.randomBytes(12).toString('hex');
+    await exec('UPDATE shop_settings SET export_token = ? WHERE id = 1', [newExportToken]);
+  }
+
+  // Seed default Admin user on first boot
+  const adminCountRow = await queryOne('SELECT COUNT(*) AS cnt FROM admin_users');
+  if (Number(adminCountRow?.cnt || 0) === 0) {
+    const defaultUser = String(process.env.ADMIN_USERNAME || 'admin')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '') || 'admin';
+    const defaultPass = String(process.env.ADMIN_PASSWORD || 'ain2026').trim() || 'ain2026';
+    await exec(
+      `INSERT INTO admin_users (username, password_hash, display_name, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [defaultUser, hashPassword(defaultPass), 'Chủ shop AIN', now, now],
+    );
+  }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const parts = String(storedHash || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hexHash] = parts;
+  if (!salt || !hexHash) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(hexHash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
 }
 
 export async function initDb() {
@@ -322,10 +390,6 @@ function rowToShop(row) {
     hoursWeekend: row.hours_weekend ? String(row.hours_weekend) : '9h – 3h',
     location: String(row.location || ''),
     greeting: String(row.greeting || ''),
-    sheetsWebhookUrl:
-      (row.sheets_webhook_url && String(row.sheets_webhook_url).trim()) ||
-      String(process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim() ||
-      '',
   };
 
   if (process.env.SHOP_NAME && String(process.env.SHOP_NAME).trim()) {
@@ -361,6 +425,7 @@ function rowToProduct(row) {
     details: safeJsonParse(row.details_json, []),
     tags: safeJsonParse(row.tags_json, []),
     image: String(row.image || '/images/prod-gift-box.jpg'),
+    isActive: Number(row.is_active ?? 1) === 1,
   };
 }
 
@@ -383,6 +448,7 @@ export async function updateShopSettings(payload) {
   await initDb();
   const currentRow = await queryOne('SELECT * FROM shop_settings WHERE id = 1');
   const next = rowToShop(currentRow || {});
+  next.sheetsWebhookUrl = String(currentRow?.sheets_webhook_url || '').trim();
 
   if (typeof payload.name === 'string' && payload.name.trim()) {
     next.name = payload.name.trim().slice(0, 60);
@@ -522,9 +588,150 @@ export async function createProduct(input) {
   return rowToProduct(created);
 }
 
+export async function listAllProductsAdmin() {
+  await initDb();
+  const rows = await queryAll(
+    'SELECT * FROM products ORDER BY is_active DESC, sort_order ASC, created_at DESC',
+  );
+  return rows.map(rowToProduct);
+}
+
+export async function getAdminShopSecrets() {
+  await initDb();
+  const row = await queryOne('SELECT sheets_webhook_url, export_token FROM shop_settings WHERE id = 1');
+  let exportToken = String(row?.export_token || '').trim();
+  if (!exportToken) {
+    exportToken = crypto.randomBytes(12).toString('hex');
+    await exec('UPDATE shop_settings SET export_token = ? WHERE id = 1', [exportToken]);
+  }
+  const sheetsWebhookUrl =
+    (row?.sheets_webhook_url && String(row.sheets_webhook_url).trim()) ||
+    String(process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim() ||
+    '';
+  return { exportToken, sheetsWebhookUrl };
+}
+
+export async function authenticateAdmin(username, password) {
+  await initDb();
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const cleanPass = String(password || '');
+  if (!cleanUser || !cleanPass) {
+    throw new Error('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+  }
+  const user = await queryOne('SELECT * FROM admin_users WHERE LOWER(username) = ?', [cleanUser]);
+  if (!user || !verifyPassword(cleanPass, user.password_hash)) {
+    throw new Error('Sai tài khoản hoặc mật khẩu Quản trị.');
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 14 * 86_400_000).toISOString();
+  const token = crypto.randomBytes(32).toString('hex');
+
+  await exec('DELETE FROM admin_sessions WHERE expires_at < ?', [now.toISOString()]);
+  await exec(
+    `INSERT INTO admin_sessions (token, user_id, username, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [token, Number(user.id), String(user.username), expiresAt, now.toISOString()],
+  );
+
+  return {
+    token,
+    expiresAt,
+    user: {
+      id: Number(user.id),
+      username: String(user.username),
+      displayName: String(user.display_name || 'Chủ shop AIN'),
+    },
+  };
+}
+
+export async function getAdminSession(token) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return null;
+  await initDb();
+  const row = await queryOne('SELECT * FROM admin_sessions WHERE token = ?', [cleanToken]);
+  if (!row) return null;
+  if (Date.parse(String(row.expires_at || '')) <= Date.now()) {
+    await exec('DELETE FROM admin_sessions WHERE token = ?', [cleanToken]);
+    return null;
+  }
+  const user = await queryOne('SELECT id, username, display_name FROM admin_users WHERE id = ?', [
+    Number(row.user_id),
+  ]);
+  if (!user) return null;
+  return {
+    userId: Number(user.id),
+    username: String(user.username),
+    displayName: String(user.display_name || 'Chủ shop AIN'),
+    expiresAt: String(row.expires_at),
+  };
+}
+
+export async function revokeAdminSession(token) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return;
+  await initDb();
+  await exec('DELETE FROM admin_sessions WHERE token = ?', [cleanToken]);
+}
+
+export async function changeAdminPassword(userId, currentPassword, newPassword) {
+  await initDb();
+  const user = await queryOne('SELECT * FROM admin_users WHERE id = ?', [Number(userId)]);
+  if (!user || !verifyPassword(String(currentPassword || ''), user.password_hash)) {
+    throw new Error('Mật khẩu hiện tại không đúng.');
+  }
+  const cleanNew = String(newPassword || '').trim();
+  if (cleanNew.length < 6) {
+    throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
+  }
+  await exec('UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+    hashPassword(cleanNew),
+    new Date().toISOString(),
+    Number(userId),
+  ]);
+  return { ok: true };
+}
+
+export async function saveUploadedImage({ mimeType, dataBase64 }) {
+  await initDb();
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowed.includes(mimeType)) {
+    throw new Error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
+  }
+  const buf = Buffer.from(String(dataBase64 || ''), 'base64');
+  if (buf.length === 0 || buf.length > 1_500_000) {
+    throw new Error('Ảnh tải lên phải nhỏ hơn 1.5 MB.');
+  }
+  const id = `img-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
+  await exec(
+    `INSERT INTO uploaded_images (id, mime_type, data_base64, size_bytes, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [id, mimeType, buf.toString('base64'), buf.length, new Date().toISOString()],
+  );
+  return {
+    id,
+    url: `/api/images/${id}`,
+    sizeBytes: buf.length,
+  };
+}
+
+export async function getUploadedImage(id) {
+  const cleanId = String(id || '').trim();
+  if (!/^img-[a-z0-9-]+$/i.test(cleanId)) return null;
+  await initDb();
+  const row = await queryOne('SELECT mime_type, data_base64 FROM uploaded_images WHERE id = ?', [
+    cleanId,
+  ]);
+  if (!row) return null;
+  return {
+    mimeType: String(row.mime_type),
+    buffer: Buffer.from(String(row.data_base64), 'base64'),
+  };
+}
+
 export async function updateProduct(id, input) {
   await initDb();
-  const existingRow = await queryOne('SELECT * FROM products WHERE id = ? AND is_active = 1', [id]);
+  const existingRow = await queryOne('SELECT * FROM products WHERE id = ?', [id]);
   if (!existingRow) {
     throw new Error('Không tìm thấy sản phẩm để cập nhật.');
   }
@@ -561,12 +768,22 @@ export async function updateProduct(id, input) {
       : existing.description;
   const stores =
     Array.isArray(input.stores) && input.stores.length > 0 ? input.stores : existing.stores;
+  const details =
+    Array.isArray(input.details) && input.details.length > 0
+      ? input.details.map((d) => String(d).trim()).filter(Boolean)
+      : existing.details;
+  const tags =
+    Array.isArray(input.tags) && input.tags.length > 0
+      ? input.tags.map((t) => String(t).trim()).filter(Boolean)
+      : existing.tags;
+  const isActive =
+    typeof input.isActive === 'boolean' ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0;
 
   await exec(
     `UPDATE products
      SET name = ?, category = ?, price = ?, price_min = ?, price_max = ?,
          stores_json = ?, unit = ?, badge = ?, short_desc = ?, description = ?,
-         image = ?, updated_at = ?
+         details_json = ?, tags_json = ?, image = ?, is_active = ?, updated_at = ?
      WHERE id = ?`,
     [
       name,
@@ -579,7 +796,10 @@ export async function updateProduct(id, input) {
       badge,
       shortDesc,
       description,
+      JSON.stringify(details),
+      JSON.stringify(tags),
       image,
+      isActive,
       new Date().toISOString(),
       id,
     ],

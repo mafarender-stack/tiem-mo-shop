@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
@@ -5,15 +6,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  authenticateAdmin,
+  changeAdminPassword,
   createOrder,
   createProduct,
   deleteOrder,
   deleteProduct,
   exportFullBackupSnapshot,
+  getAdminSession,
+  getAdminShopSecrets,
   getDataHealthSummary,
   getDbStatus,
   getShopBundle,
+  getUploadedImage,
   initDb,
+  listAllProductsAdmin,
   listInquiries,
   listOrders,
   logAiRecommendation,
@@ -21,6 +28,8 @@ import {
   markOrderSheetSync,
   normalizeCustomerRecords,
   pruneOldAiLogs,
+  revokeAdminSession,
+  saveUploadedImage,
   trackOrdersPublic,
   updateOrderStatus,
   updateProduct,
@@ -710,7 +719,98 @@ function stripProductTag(text) {
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '3mb' }));
+
+const ADMIN_COOKIE_NAME = 'ain_admin_session';
+const imageMemoryCache = new Map();
+
+function parseCookies(req) {
+  const header = String(req.headers.cookie || '');
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function extractAdminToken(req) {
+  const authHeader = String(req.headers.authorization || '');
+  if (/^Bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^Bearer\s+/i, '').trim();
+  }
+  const cookies = parseCookies(req);
+  return String(cookies[ADMIN_COOKIE_NAME] || '').trim();
+}
+
+function setAdminSessionCookie(req, res, token) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const attrs = [
+    `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=1209600',
+  ];
+  if (isHttps) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearAdminSessionCookie(res) {
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`,
+  );
+}
+
+async function requireAdmin(req, res, next) {
+  try {
+    const token = extractAdminToken(req);
+    const session = await getAdminSession(token);
+    if (!session) {
+      return res.status(401).json({
+        ok: false,
+        requireAuth: true,
+        error: 'Vui lòng đăng nhập tài khoản Quản trị (Admin).',
+      });
+    }
+    req.adminUser = session;
+    next();
+  } catch {
+    res.status(401).json({ ok: false, requireAuth: true, error: 'Phiên đăng nhập không hợp lệ.' });
+  }
+}
+
+async function requireAdminOrExportKey(req, res, next) {
+  try {
+    const token = extractAdminToken(req);
+    const session = await getAdminSession(token);
+    if (session) {
+      req.adminUser = session;
+      return next();
+    }
+    const providedKey = String(req.query?.key || '').trim();
+    const secrets = await getAdminShopSecrets();
+    if (
+      providedKey &&
+      secrets.exportToken &&
+      providedKey.length === secrets.exportToken.length &&
+      crypto.timingSafeEqual(Buffer.from(providedKey), Buffer.from(secrets.exportToken))
+    ) {
+      return next();
+    }
+    return res.status(401).json({
+      ok: false,
+      requireAuth: true,
+      error: 'Cần đăng nhập Admin hoặc dùng link có mã bảo mật ?key=...',
+    });
+  } catch {
+    return res.status(401).json({ ok: false, requireAuth: true, error: 'Chưa xác thực quyền xuất Excel.' });
+  }
+}
 
 const ordersLane = laneMiddleware('orders');
 const aiLane = laneMiddleware('ai');
@@ -723,7 +823,7 @@ app.use('/api/inquiries', ordersLane);
 app.use('/api/ai', (req, res, next) =>
   req.path === '/status' ? catalogAdminLane(req, res, next) : aiLane(req, res, next),
 );
-app.use(['/api/shop', '/api/products', '/api/system'], catalogAdminLane);
+app.use(['/api/shop', '/api/products', '/api/system', '/api/admin', '/api/images'], catalogAdminLane);
 
 async function healthPayload() {
   const aiStatus = sharedRouter.getStatus();
@@ -770,18 +870,132 @@ app.get('/api/shop', async (_req, res) => {
   }
 });
 
-app.put('/api/shop/settings', async (req, res) => {
+app.get('/api/images/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (imageMemoryCache.has(id)) {
+      const cached = imageMemoryCache.get(id);
+      res.setHeader('Content-Type', cached.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(cached.buffer);
+    }
+    const img = await getUploadedImage(id);
+    if (!img) {
+      return res.status(404).send('Not found');
+    }
+    if (imageMemoryCache.size > 60) {
+      const firstKey = imageMemoryCache.keys().next().value;
+      imageMemoryCache.delete(firstKey);
+    }
+    imageMemoryCache.set(id, img);
+    res.setHeader('Content-Type', img.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(img.buffer);
+  } catch {
+    res.status(500).send('Image read error');
+  }
+});
+
+app.post('/api/admin/login', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    const auth = await authenticateAdmin(username, password);
+    const secrets = await getAdminShopSecrets();
+    setAdminSessionCookie(req, res, auth.token);
+    res.json({
+      ok: true,
+      user: auth.user,
+      expiresAt: auth.expiresAt,
+      secrets,
+    });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err instanceof Error ? err.message : 'Đăng nhập thất bại.' });
+  }
+});
+
+app.post('/api/admin/logout', async (req, res) => {
+  try {
+    const token = extractAdminToken(req);
+    await revokeAdminSession(token);
+  } catch {
+    // ignore
+  }
+  clearAdminSessionCookie(res);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/me', async (req, res) => {
+  try {
+    const token = extractAdminToken(req);
+    const session = await getAdminSession(token);
+    if (!session) {
+      return res.json({ ok: true, authenticated: false });
+    }
+    const secrets = await getAdminShopSecrets();
+    res.json({
+      ok: true,
+      authenticated: true,
+      user: {
+        id: session.userId,
+        username: session.username,
+        displayName: session.displayName,
+      },
+      secrets,
+    });
+  } catch {
+    res.json({ ok: true, authenticated: false });
+  }
+});
+
+app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    await changeAdminPassword(req.adminUser.userId, currentPassword, newPassword);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không đổi được mật khẩu.' });
+  }
+});
+
+app.post('/api/admin/upload-image', requireAdmin, async (req, res) => {
+  try {
+    const dataUrl = String(req.body?.dataUrl || '').trim();
+    const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) {
+      return res.status(400).json({ ok: false, error: 'Định dạng ảnh không hợp lệ (chỉ hỗ trợ JPG, PNG, WebP).' });
+    }
+    const saved = await saveUploadedImage({
+      mimeType: match[1].toLowerCase(),
+      dataBase64: match[2],
+    });
+    res.status(201).json({ ok: true, ...saved });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không tải được ảnh lên.' });
+  }
+});
+
+app.get('/api/admin/products', requireAdmin, async (_req, res) => {
+  try {
+    const products = await listAllProductsAdmin();
+    res.json({ ok: true, products });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được danh sách kho hàng.' });
+  }
+});
+
+app.put('/api/shop/settings', requireAdmin, async (req, res) => {
   try {
     const updatedShop = await updateShopSettings(req.body || {});
+    const secrets = await getAdminShopSecrets();
     invalidateShopCache();
-    res.json({ ok: true, shop: updatedShop });
+    res.json({ ok: true, shop: updatedShop, secrets });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
     res.status(msg.includes('ký tự') || msg.includes('https://') ? 400 : 500).json({ error: msg });
   }
 });
 
-app.post('/api/products', async (req, res) => {
+app.post('/api/products', requireAdmin, async (req, res) => {
   try {
     const product = await createProduct(req.body || {});
     invalidateShopCache();
@@ -792,7 +1006,7 @@ app.post('/api/products', async (req, res) => {
   }
 });
 
-app.put('/api/products/:id', async (req, res) => {
+app.put('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     const product = await updateProduct(req.params.id, req.body || {});
     invalidateShopCache();
@@ -803,7 +1017,7 @@ app.put('/api/products/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id', async (req, res) => {
+app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     await deleteProduct(req.params.id);
     invalidateShopCache();
@@ -823,7 +1037,7 @@ app.post('/api/inquiries', async (req, res) => {
   }
 });
 
-app.get('/api/inquiries', async (_req, res) => {
+app.get('/api/inquiries', requireAdmin, async (_req, res) => {
   try {
     const inquiries = await listInquiries(40);
     res.json({ ok: true, inquiries });
@@ -835,8 +1049,8 @@ app.get('/api/inquiries', async (_req, res) => {
 app.post('/api/orders', async (req, res) => {
   try {
     const order = await createOrder(req.body || {});
-    const { shop } = await getShopBundle();
-    const syncRes = await pushOrderToGoogleSheets(order, shop.sheetsWebhookUrl);
+    const secrets = await getAdminShopSecrets();
+    const syncRes = await pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl);
     const updatedOrder = {
       ...order,
       sheetSynced: syncRes.ok,
@@ -852,7 +1066,7 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
-app.get('/api/orders', async (_req, res) => {
+app.get('/api/orders', requireAdmin, async (_req, res) => {
   try {
     const orders = await listOrders(200);
     res.json({ ok: true, orders });
@@ -872,7 +1086,7 @@ app.get('/api/orders/track', async (req, res) => {
   }
 });
 
-app.patch('/api/orders/:id', async (req, res) => {
+app.patch('/api/orders/:id', requireAdmin, async (req, res) => {
   try {
     const order = await updateOrderStatus(req.params.id, req.body?.status);
     res.json({ ok: true, order });
@@ -882,7 +1096,7 @@ app.patch('/api/orders/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/orders/:id', async (req, res) => {
+app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
   try {
     await deleteOrder(req.params.id);
     res.json({ ok: true, id: req.params.id });
@@ -892,10 +1106,10 @@ app.delete('/api/orders/:id', async (req, res) => {
   }
 });
 
-app.post('/api/orders/test-webhook', async (req, res) => {
+app.post('/api/orders/test-webhook', requireAdmin, async (req, res) => {
   try {
-    const { shop } = await getShopBundle();
-    const url = String(req.body?.webhookUrl || shop.sheetsWebhookUrl || '').trim();
+    const secrets = await getAdminShopSecrets();
+    const url = String(req.body?.webhookUrl || secrets.sheetsWebhookUrl || '').trim();
     const testOrder = {
       orderCode: 'AIN-TEST-0001',
       createdAt: new Date().toISOString(),
@@ -917,7 +1131,7 @@ app.post('/api/orders/test-webhook', async (req, res) => {
   }
 });
 
-app.get('/api/orders/export.csv', async (_req, res) => {
+app.get('/api/orders/export.csv', requireAdminOrExportKey, async (_req, res) => {
   try {
     const orders = await listOrders(500);
     const headers = [
@@ -956,7 +1170,7 @@ app.get('/api/orders/export.csv', async (_req, res) => {
   }
 });
 
-app.get('/api/orders/export.xls', async (_req, res) => {
+app.get('/api/orders/export.xls', requireAdmin, async (_req, res) => {
   try {
     const orders = await listOrders(500);
     const xml = buildOrdersSpreadsheetXml(orders);
@@ -969,7 +1183,7 @@ app.get('/api/orders/export.xls', async (_req, res) => {
   }
 });
 
-app.get('/api/system/status', async (_req, res) => {
+app.get('/api/system/status', requireAdmin, async (_req, res) => {
   try {
     const [dataHealth, aiStatus] = await Promise.all([
       getDataHealthSummary(),
@@ -992,7 +1206,7 @@ app.get('/api/system/status', async (_req, res) => {
   }
 });
 
-app.post('/api/system/cache/clear', async (req, res) => {
+app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
   try {
     const scope = ['all', 'ai', 'catalog', 'circuits'].includes(String(req.body?.scope || ''))
       ? String(req.body.scope)
@@ -1029,7 +1243,7 @@ app.post('/api/system/cache/clear', async (req, res) => {
   }
 });
 
-app.post('/api/system/data/normalize', async (_req, res) => {
+app.post('/api/system/data/normalize', requireAdmin, async (_req, res) => {
   try {
     const result = await normalizeCustomerRecords();
     res.json({ ok: true, customerDataIntact: true, ...result });
@@ -1038,7 +1252,7 @@ app.post('/api/system/data/normalize', async (_req, res) => {
   }
 });
 
-app.post('/api/system/data/prune-ai-logs', async (req, res) => {
+app.post('/api/system/data/prune-ai-logs', requireAdmin, async (req, res) => {
   try {
     const days = Number(req.body?.days || 30);
     const result = await pruneOldAiLogs(days);
@@ -1048,7 +1262,7 @@ app.post('/api/system/data/prune-ai-logs', async (req, res) => {
   }
 });
 
-app.get('/api/system/backup.json', async (_req, res) => {
+app.get('/api/system/backup.json', requireAdmin, async (_req, res) => {
   try {
     const snapshot = await exportFullBackupSnapshot();
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
