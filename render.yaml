@@ -16,6 +16,10 @@ services:
         value: AIN
       - key: SHOP_INSTAGRAM_HANDLE
         value: rookie_club26
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY

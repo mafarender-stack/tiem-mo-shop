@@ -139,6 +139,22 @@ export function FloatingChatZalo({
 
   async function handleSendToZalo() {
     const fullMessage = getComposedMessage();
+    fetch('/api/inquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName,
+        message: fullMessage,
+        items: inquiryItems.map((e) => ({
+          id: e.product.id,
+          name: e.product.name,
+          quantity: e.quantity,
+          price: e.product.price,
+        })),
+        totalEstimate,
+        source: 'chatbox_instagram',
+      }),
+    }).catch(() => {});
     const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
     onToast(
       copied

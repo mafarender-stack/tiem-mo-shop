@@ -66,13 +66,17 @@ export function App() {
     document.documentElement.dataset.season = resolvedSeason;
   }, [resolvedSeason]);
 
-  useEffect(() => {
+  function reloadCatalog() {
     fetch('/api/shop')
       .then((r) => r.json())
       .then((data: ShopData) => {
         if (data?.products) setShopData(data);
       })
       .catch(() => {});
+  }
+
+  useEffect(() => {
+    reloadCatalog();
 
     fetch('/api/ai/status')
       .then((r) => r.json())
@@ -160,6 +164,17 @@ export function App() {
       shopName: shopData.shop.name,
       handle: igTarget,
     });
+    fetch('/api/inquiries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: '',
+        message: msg,
+        items: [{ id: product.id, name: product.name, quantity, price: product.price }],
+        totalEstimate: product.price * quantity,
+        source: product.isCustomPick ? 'custom_pick_dm' : 'product_card_dm',
+      }),
+    }).catch(() => {});
     const { copied, handle } = await openInstagramWithMessage(igTarget, msg);
     showToast(
       copied
@@ -262,7 +277,7 @@ export function App() {
             }}
           >
             <Settings size={13} />
-            <span>Cài đặt Instagram shop</span>
+            <span>Quản lý shop &amp; Kho hàng</span>
           </button>
         </div>
       </footer>
@@ -298,11 +313,15 @@ export function App() {
       <OwnerSettingsModal
         open={settingsOpen}
         shop={shopData.shop}
+        products={shopData.products}
+        categories={shopData.categories}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setShopData((prev) => ({ ...prev, shop: updated }));
           showToast(`Đã cập nhật Instagram nhận đơn: ${updated.handle || '@rookie_club26'}`);
         }}
+        onCatalogRefresh={reloadCatalog}
+        onToast={showToast}
       />
 
       {toastMsg && (

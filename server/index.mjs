@@ -4,44 +4,24 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  createProduct,
+  deleteProduct,
+  getDbStatus,
+  getShopBundle,
+  initDb,
+  listInquiries,
+  logAiRecommendation,
+  logInquiry,
+  updateProduct,
+  updateShopSettings,
+} from './db.mjs';
 import { localShopRagReply, sharedRouter } from './zopalishAiRouter.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DATA_PATH = path.join(ROOT_DIR, 'data', 'shop-data.json');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORT = Number(process.env.PORT || 3001);
-
-function loadShopData() {
-  const raw = fs.readFileSync(DATA_PATH, 'utf-8').replace(/^\uFEFF/, '');
-  const data = JSON.parse(raw);
-  if (process.env.SHOP_NAME && String(process.env.SHOP_NAME).trim()) {
-    data.shop.name = String(process.env.SHOP_NAME).trim().slice(0, 60);
-  }
-  if (process.env.SHOP_INSTAGRAM_HANDLE && String(process.env.SHOP_INSTAGRAM_HANDLE).trim()) {
-    const cleanIg = String(process.env.SHOP_INSTAGRAM_HANDLE)
-      .trim()
-      .replace(/^@+/, '')
-      .replace(/[^a-zA-Z0-9._]/g, '');
-    if (cleanIg.length >= 2) {
-      data.shop.instagramHandle = cleanIg;
-      data.shop.handle = `@${cleanIg}`;
-      data.shop.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
-    }
-  }
-  if (process.env.SHOP_ZALO_PHONE && String(process.env.SHOP_ZALO_PHONE).trim()) {
-    const clean = String(process.env.SHOP_ZALO_PHONE).replace(/\D/g, '');
-    if (clean.length >= 9) {
-      data.shop.zaloPhone = clean;
-      data.shop.zaloDisplay = clean.replace(/(\d{4})(\d{3})(\d+)/, '$1 $2 $3');
-    }
-  }
-  return data;
-}
-
-function saveShopData(data) {
-  fs.writeFileSync(DATA_PATH, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
-}
 
 function formatVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')}₫`;
@@ -509,81 +489,105 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
-function healthPayload() {
+async function healthPayload() {
   const aiStatus = sharedRouter.getStatus();
+  let dbInfo = { connected: false, engine: 'unknown', counts: { products: 0 } };
+  try {
+    dbInfo = await getDbStatus();
+  } catch {
+    // non-fatal
+  }
   return {
     ok: true,
-    service: 'tiem-mo-shop',
+    service: 'ain-korea',
     ai_provider: aiStatus.active_provider,
     ai_model: aiStatus.active_model,
+    db_engine: dbInfo.engine,
+    db_connected: dbInfo.connected,
+    products_count: dbInfo.counts?.products || 0,
   };
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json(healthPayload());
+app.get('/api/health', async (_req, res) => {
+  res.json(await healthPayload());
 });
 
-app.get('/health/ready', (_req, res) => {
-  res.json(healthPayload());
+app.get('/health/ready', async (_req, res) => {
+  res.json(await healthPayload());
 });
 
-app.get('/api/shop', (_req, res) => {
+app.get('/api/db/status', async (_req, res) => {
   try {
-    const data = loadShopData();
+    res.json(await getDbStatus());
+  } catch (err) {
+    res.status(500).json({ ok: false, connected: false, error: err instanceof Error ? err.message : 'DB error' });
+  }
+});
+
+app.get('/api/shop', async (_req, res) => {
+  try {
+    const data = await getShopBundle();
     res.json(data);
   } catch (err) {
     res.status(500).json({ error: 'Không đọc được dữ liệu cửa hàng.' });
   }
 });
 
-app.put('/api/shop/settings', (req, res) => {
+app.put('/api/shop/settings', async (req, res) => {
   try {
-    const data = loadShopData();
-    const { name, tagline, instagramHandle, zaloPhone, zaloDisplay, hours, location } = req.body || {};
-
-    if (typeof name === 'string' && name.trim()) {
-      data.shop.name = name.trim().slice(0, 60);
-    }
-    if (typeof tagline === 'string' && tagline.trim()) {
-      data.shop.tagline = tagline.trim().slice(0, 120);
-    }
-    if (typeof instagramHandle === 'string' && instagramHandle.trim()) {
-      const cleanIg = instagramHandle
-        .trim()
-        .replace(/^@+/, '')
-        .replace(/[^a-zA-Z0-9._]/g, '')
-        .slice(0, 40);
-      if (cleanIg.length < 2) {
-        return res.status(400).json({ error: 'Instagram handle cần tối thiểu 2 ký tự hợp lệ.' });
-      }
-      data.shop.instagramHandle = cleanIg;
-      data.shop.handle = `@${cleanIg}`;
-      data.shop.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
-      data.shop.zaloDisplay = `@${cleanIg}`;
-    }
-    if (typeof zaloPhone === 'string' && zaloPhone.trim()) {
-      const digits = zaloPhone.replace(/\D/g, '');
-      if (digits.length < 9 || digits.length > 13) {
-        return res.status(400).json({ error: 'Số Zalo cần có 9–13 chữ số hợp lệ.' });
-      }
-      data.shop.zaloPhone = digits;
-      if (typeof zaloDisplay === 'string' && zaloDisplay.trim()) {
-        data.shop.zaloDisplay = zaloDisplay.trim().slice(0, 30);
-      } else {
-        data.shop.zaloDisplay = digits.replace(/(\d{4})(\d{3})(\d+)/, '$1 $2 $3');
-      }
-    }
-    if (typeof hours === 'string' && hours.trim()) {
-      data.shop.hours = hours.trim().slice(0, 60);
-    }
-    if (typeof location === 'string' && location.trim()) {
-      data.shop.location = location.trim().slice(0, 100);
-    }
-
-    saveShopData(data);
-    res.json({ ok: true, shop: data.shop });
+    const updatedShop = await updateShopSettings(req.body || {});
+    res.json({ ok: true, shop: updatedShop });
   } catch (err) {
-    res.status(500).json({ error: 'Không lưu được cài đặt shop.' });
+    const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
+    res.status(msg.includes('ký tự') ? 400 : 500).json({ error: msg });
+  }
+});
+
+app.post('/api/products', async (req, res) => {
+  try {
+    const product = await createProduct(req.body || {});
+    res.status(201).json({ ok: true, product });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không thêm được sản phẩm.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.put('/api/products/:id', async (req, res) => {
+  try {
+    const product = await updateProduct(req.params.id, req.body || {});
+    res.json({ ok: true, product });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không cập nhật được sản phẩm.';
+    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
+  }
+});
+
+app.delete('/api/products/:id', async (req, res) => {
+  try {
+    await deleteProduct(req.params.id);
+    res.json({ ok: true, id: req.params.id });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không xóa được sản phẩm.';
+    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
+  }
+});
+
+app.post('/api/inquiries', async (req, res) => {
+  try {
+    const saved = await logInquiry(req.body || {});
+    res.status(201).json({ ok: true, inquiry: saved });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được yêu cầu.' });
+  }
+});
+
+app.get('/api/inquiries', async (_req, res) => {
+  try {
+    const inquiries = await listInquiries(40);
+    res.json({ ok: true, inquiries });
+  } catch (err) {
+    res.status(500).json({ error: 'Không tải được lịch sử đơn hỏi.' });
   }
 });
 
@@ -599,7 +603,7 @@ app.post('/api/ai/chat', async (req, res) => {
       return res.status(400).json({ error: 'Bạn hãy nhập câu hỏi cho bé Mơ nha.' });
     }
 
-    const data = loadShopData();
+    const data = await getShopBundle();
     const catalogBlock = buildCatalogPromptBlock(data.products);
     const historySnippet = Array.isArray(history)
       ? history
@@ -674,7 +678,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     } = req.body || {};
     const userDesc = String(description || note || '').trim();
     const selectedCats = Array.isArray(categories) ? categories.map(String) : [];
-    const data = loadShopData();
+    const data = await getShopBundle();
 
     let maxBudget = 400000;
     if (budget.includes('Dưới 200k')) maxBudget = 200000;
@@ -820,6 +824,16 @@ app.post('/api/ai/recommend', async (req, res) => {
         `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
         `Nhờ shop kiểm tra mẫu, gửi ảnh & báo giá giúp mình nha!`,
       ].join('\n');
+
+      void logAiRecommendation({
+        description: userDesc,
+        recipient,
+        budget,
+        categories: selectedCats,
+        pickedIds: picked.map((p) => p.id),
+        isCustomPick: true,
+        provider: aiRes.provider,
+      });
 
       return res.json({
         ok: true,
@@ -1107,6 +1121,16 @@ app.post('/api/ai/recommend', async (req, res) => {
       `Nhờ shop viết thiệp: "${giftNote}"`,
     ].join('\n');
 
+    void logAiRecommendation({
+      description: userDesc,
+      recipient,
+      budget,
+      categories: selectedCats,
+      pickedIds: picked.map((p) => p.id),
+      isCustomPick: false,
+      provider: aiRes.provider,
+    });
+
     res.json({
       ok: true,
       products: picked,
@@ -1146,6 +1170,10 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
   });
 }
 
+await initDb();
+const bootStatus = await getDbStatus();
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Tiem Mo Shop listening on http://0.0.0.0:${PORT}`);
+  console.log(
+    `AIN Korea Shop listening on http://0.0.0.0:${PORT} | DB=${bootStatus.engine} (${bootStatus.counts.products} products)`,
+  );
 });
