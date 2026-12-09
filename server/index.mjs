@@ -219,6 +219,54 @@ const VN_FILLER_WORDS = new Set([
   'nhieu',
   'it',
   'chut',
+  // Generic descriptors & action verbs that must NOT cause false catalog matches for unrelated custom pick nouns
+  'thuong',
+  'xinh',
+  'xan',
+  'dep',
+  'cute',
+  'ngot',
+  'ngao',
+  'han',
+  'quoc',
+  'korea',
+  'korean',
+  'nhat',
+  'gian',
+  'trendy',
+  'sang',
+  'xin',
+  'am',
+  'ap',
+  'nhe',
+  'nhang',
+  'tuoi',
+  'ngon',
+  'tot',
+  're',
+  'mac',
+  'cao',
+  'cap',
+  'chinh',
+  'hang',
+  'bill',
+  'store',
+  'an',
+  'uong',
+  'deo',
+  'bo',
+  'set',
+  'combo',
+  'mon',
+  'do',
+  'nguoi',
+  'yeu',
+  'gia',
+  'dinh',
+  'tu',
+  'banh',
+  'phu',
+  'kien',
 ]);
 
 function extractContentTokens(rawText) {
@@ -230,8 +278,18 @@ function extractContentTokens(rawText) {
   const normTokens = norm
     .split(/\s+/)
     .filter((w) => w.length >= 2 && !VN_FILLER_WORDS.has(w));
-  const rawTokens = rawLow.split(/\s+/).filter((w) => w.length >= 2);
+  const rawTokens = rawLow
+    .split(/\s+/)
+    .filter((w) => {
+      if (w.length < 2) return false;
+      const ascii = normalizeAscii(w);
+      return Boolean(ascii && !VN_FILLER_WORDS.has(ascii));
+    });
   return { norm, rawLow, normTokens, rawTokens };
+}
+
+function hasVietnameseDiacritics(str) {
+  return /[\u00C0-\u1EF9]/.test(String(str || ''));
 }
 
 function computeDirectRelevance(product, userDesc) {
@@ -241,10 +299,8 @@ function computeDirectRelevance(product, userDesc) {
 
   const nameNorm = normalizeAscii(product.name);
   const tagsNorm = normalizeAscii((product.tags || []).join(' '));
-  const descNorm = normalizeAscii(product.shortDesc);
   const paddedName = ` ${nameNorm} `;
   const paddedTags = ` ${tagsNorm} `;
-  const paddedDesc = ` ${descNorm} `;
 
   const rawName = String(product.name || '').toLowerCase();
   const rawTags = (product.tags || []).join(' ').toLowerCase();
@@ -254,21 +310,26 @@ function computeDirectRelevance(product, userDesc) {
   let score = 0;
   const cleanPhrase = normTokens.join(' ');
   if (cleanPhrase.length >= 4) {
-    if (nameNorm.includes(cleanPhrase) || tagsNorm.includes(cleanPhrase)) score += 35;
+    if (nameNorm.includes(cleanPhrase) || tagsNorm.includes(cleanPhrase)) score += 40;
   }
 
-  for (const tok of normTokens) {
-    if (paddedName.includes(` ${tok} `)) score += 20;
-    else if (paddedTags.includes(` ${tok} `)) score += 16;
-    else if (paddedDesc.includes(` ${tok} `)) score += 8;
-  }
-
-  // Exact diacritic bonus prevents Vietnamese homographs (e.g. "nho" grape vs "nhỏ" small) from mis-scoring
   for (const rtok of rawTokens) {
-    const asAscii = normalizeAscii(rtok);
-    if (!asAscii || VN_FILLER_WORDS.has(asAscii)) continue;
-    if (paddedRawName.includes(` ${rtok} `)) score += 25;
-    else if (paddedRawTags.includes(` ${rtok} `)) score += 18;
+    const ascii = normalizeAscii(rtok);
+    const usesDiacritics = hasVietnameseDiacritics(rtok);
+    if (usesDiacritics) {
+      // Exact accented match prevents Vietnamese homographs (e.g., "cá" vs "cả", "nho" vs "nhỏ")
+      if (paddedRawName.includes(` ${rtok} `)) score += 35;
+      else if (paddedRawTags.includes(` ${rtok} `)) score += 28;
+    } else {
+      // For unaccented tokens (like "nho" grape), only match paddedRawName/Tags where raw token ALSO has no conflicting tone when ambiguous
+      if (ascii === 'nho' || ascii === 'ca' || ascii === 'ma' || ascii === 'da') {
+        if (paddedRawName.includes(` ${rtok} `)) score += 30;
+        else if (paddedRawTags.includes(` ${rtok} `)) score += 24;
+      } else {
+        if (paddedName.includes(` ${ascii} `)) score += 25;
+        else if (paddedTags.includes(` ${ascii} `)) score += 20;
+      }
+    }
   }
 
   return score;
@@ -599,7 +660,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     const affordableDirectMatches = directScoredAll.filter(
       (item) =>
         item.p.price <= maxBudget &&
-        item.directScore >= 20 &&
+        item.directScore >= 24 &&
         (selectedCats.length === 0 || selectedCats.includes(item.p.category)),
     );
 
