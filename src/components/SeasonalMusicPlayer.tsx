@@ -6,36 +6,43 @@ interface SeasonalMusicPlayerProps {
   season: SeasonId;
 }
 
-const TRACKS: Record<SeasonId, { title: string; label: string; src: string }> = {
+const TRACKS: Record<SeasonId, { title: string; label: string; shortLabel: string; src: string }> = {
   christmas: {
     title: 'Jingle Bells Calm',
     label: 'Nhạc Giáng Sinh',
+    shortLabel: 'Nhạc Noel',
     src: '/audio/christmas.mp3',
   },
   new_year: {
     title: 'Celebration',
     label: 'Nhạc Năm Mới',
+    shortLabel: 'Nhạc Tết',
     src: '/audio/new_year.mp3',
   },
   spring: {
     title: 'Ishikari Lore',
     label: 'Nhạc Mùa Xuân',
+    shortLabel: 'Nhạc Xuân',
     src: '/audio/spring.mp3',
   },
   summer: {
     title: 'Carefree',
     label: 'Nhạc Mùa Hè',
+    shortLabel: 'Nhạc Hè',
     src: '/audio/summer.mp3',
   },
   autumn: {
     title: 'Autumn Day',
     label: 'Nhạc Mùa Thu',
+    shortLabel: 'Nhạc Thu',
     src: '/audio/autumn.mp3',
   },
 };
 
 export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const userPausedRef = useRef(false);
+  const autoTriedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const track = TRACKS[season];
@@ -43,7 +50,7 @@ export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = 0.35;
+    audio.volume = 0.28;
     audio.muted = muted;
   }, [muted]);
 
@@ -56,14 +63,45 @@ export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
     }
   }, [track.src]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    function handleFirstInteraction(ev: Event) {
+      if (autoTriedRef.current || userPausedRef.current) return;
+      const target = ev.target as HTMLElement | null;
+      if (target && target.closest('.music-pill')) {
+        autoTriedRef.current = true;
+        return;
+      }
+      autoTriedRef.current = true;
+      const audio = audioRef.current;
+      if (!audio || !audio.paused) return;
+      audio.volume = 0.28;
+      audio
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => {
+          // Will wait for direct Play click
+        });
+    }
+
+    window.addEventListener('pointerdown', handleFirstInteraction, { passive: true });
+    window.addEventListener('keydown', handleFirstInteraction, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
+  }, []);
+
   function togglePlay() {
     const audio = audioRef.current;
     if (!audio) return;
     if (playing) {
+      userPausedRef.current = true;
       audio.pause();
       setPlaying(false);
     } else {
-      audio.volume = 0.35;
+      userPausedRef.current = false;
+      autoTriedRef.current = true;
+      audio.volume = 0.28;
       audio
         .play()
         .then(() => setPlaying(true))
@@ -76,7 +114,7 @@ export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
       className={`music-pill ${playing ? 'is-playing' : ''}`}
       title={`${track.title} — Kevin MacLeod (incompetech.com, CC BY 4.0)`}
     >
-      <audio ref={audioRef} src={track.src} loop preload="none" />
+      <audio ref={audioRef} src={track.src} loop preload="metadata" />
 
       <button
         type="button"
@@ -92,7 +130,9 @@ export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
           <Music size={11} />
           <span>{track.label}</span>
         </div>
-        <div className="music-title">{track.title}</div>
+        <div className="music-title">
+          {playing ? `Đang phát · ${track.title}` : 'Bấm để phát nhạc'}
+        </div>
       </div>
 
       {playing && (

@@ -292,7 +292,7 @@ export function localShopRagReply(userMessage, products = []) {
   }
 
   const keywordGroups = [
-    { cat: 'snack', words: ['ăn vặt', 'bánh', 'kẹo', 'hạnh nhân', 'trà sữa', 'snack', 'ngọt', 'đồ ăn'] },
+    { cat: 'snack', words: ['ăn vặt', 'bim bim', 'bimbim', 'khoai tây', 'rong biển', 'tokbokki', 'bánh', 'kẹo', 'hạnh nhân', 'trà sữa', 'snack', 'ngọt', 'giòn', 'cay', 'đồ ăn'] },
     { cat: 'cosmetic', words: ['mỹ phẩm', 'son', 'tint', 'dưỡng môi', 'mặt nạ', 'skincare', 'kem tay', 'olive young'] },
     { cat: 'decor', words: ['trang trí', 'decor', 'bàn học', 'phòng ngủ', 'quả cầu', 'tuyết', 'nến thơm'] },
     { cat: 'souvenir', words: ['lưu niệm', 'ly', 'cốc', 'sứ', 'móc khóa', 'gấu', 'thỏ', 'bàn làm việc'] },
@@ -310,7 +310,7 @@ export function localShopRagReply(userMessage, products = []) {
   const scored = products.map((p) => {
     let score = 0;
     const haystack = `${p.name} ${p.shortDesc} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase();
-    if (matchedCategories.has(p.category)) score += 6;
+    if (matchedCategories.has(p.category)) score += 12;
 
     const words = q
       .replace(/[^a-z0-9\u00c0-\u1ef9\s]/g, ' ')

@@ -1,5 +1,8 @@
-import { Check, Instagram, Plus, Search, Store } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Instagram, Plus, Search, Store } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
+
+const PAGE_SIZE = 3;
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
 
@@ -150,6 +153,22 @@ export function CatalogSection({
   onQuickZalo,
   onTogglePick,
 }: CatalogSectionProps) {
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeCategory, budgetFilter, searchQuery, products.length]);
+
+  const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const visibleProducts = products.slice(startIdx, startIdx + PAGE_SIZE);
+
+  function goToPage(page: number) {
+    const next = Math.max(1, Math.min(totalPages, page));
+    setCurrentPage(next);
+  }
+
   return (
     <section id="san-pham" className="section">
       <div className="container">
@@ -222,7 +241,7 @@ export function CatalogSection({
           </div>
         ) : (
           <div className="product-grid">
-            {products.map((product) => {
+            {visibleProducts.map((product) => {
               const isPicked = pickedIds.has(product.id);
               const storeIds: StoreId[] = product.stores?.length
                 ? product.stores
@@ -320,6 +339,46 @@ export function CatalogSection({
                 </article>
               );
             })}
+          </div>
+        )}
+
+        {products.length > PAGE_SIZE && (
+          <div className="catalog-pagination-bar">
+            <span className="pagination-info">
+              Đang xem {startIdx + 1}–{Math.min(startIdx + visibleProducts.length, products.length)} /{' '}
+              {products.length} món
+            </span>
+            <nav className="pagination-pages" aria-label="Phân trang sản phẩm">
+              <button
+                type="button"
+                className="page-num-btn"
+                onClick={() => goToPage(safePage - 1)}
+                disabled={safePage <= 1}
+                aria-label="Trang trước"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={`page-num-btn ${pageNum === safePage ? 'active' : ''}`}
+                  onClick={() => goToPage(pageNum)}
+                  aria-current={pageNum === safePage ? 'page' : undefined}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="page-num-btn"
+                onClick={() => goToPage(safePage + 1)}
+                disabled={safePage >= totalPages}
+                aria-label="Trang sau"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </nav>
           </div>
         )}
       </div>

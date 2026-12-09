@@ -437,37 +437,7 @@ a {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-cocoa);
-  max-width: calc(100% - 148px);
-}
-
-.hero-season-sticker {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 110px;
-  padding: 6px;
-  background: #ffffff;
-  border: 1.5px solid var(--ain-burgundy);
-  border-radius: 12px;
-  box-shadow: var(--shadow-float);
-  text-align: center;
-}
-
-.hero-season-sticker img {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
-  border-radius: 8px;
-}
-
-.hero-season-sticker span {
-  display: block;
-  margin-top: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ain-burgundy);
+  max-width: calc(100% - 28px);
 }
 
 .status-dot {
@@ -1459,48 +1429,63 @@ a {
   box-shadow: var(--shadow-card);
 }
 
-/* Seasonal Decor Overlays & Music Player */
-.seasonal-decor-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 36;
-  overflow: hidden;
+/* Catalog 3-Card Pagination */
+.catalog-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 14px;
+  flex-wrap: wrap;
 }
 
-.decor-corner-left {
-  position: fixed;
-  left: 16px;
-  bottom: 74px;
-  opacity: 0.98;
+.pagination-info {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-weight: 500;
 }
 
-.decor-season-card {
-  width: 108px;
-  padding: 6px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1.5px solid var(--border-warm);
-  box-shadow: var(--shadow-card);
-  text-align: center;
+.pagination-pages {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.decor-season-card img {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
+.page-num-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
   border-radius: 8px;
+  border: 1px solid var(--border-warm);
+  background: #ffffff;
+  color: var(--ink-cocoa);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.decor-season-card span {
-  display: block;
-  margin-top: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
+.page-num-btn:hover:not(:disabled) {
+  background: #fff3f5;
+  border-color: var(--ain-burgundy);
   color: var(--ain-burgundy);
-  letter-spacing: 0.02em;
 }
 
+.page-num-btn.active {
+  background: var(--ain-burgundy);
+  border-color: var(--ain-burgundy);
+  color: #ffffff;
+}
+
+.page-num-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Seasonal Music Player */
 .music-pill {
   position: fixed;
   left: 20px;
@@ -1511,10 +1496,10 @@ a {
   gap: 8px;
   padding: 6px 10px 6px 6px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(10px);
-  border: 1px solid var(--border-soft);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-warm);
+  box-shadow: var(--shadow-float);
 }
 
 .music-play-btn {
@@ -1608,22 +1593,6 @@ a {
   box-shadow: var(--shadow-float);
 }
 
-@media (max-width: 1420px) {
-  .decor-corner-left {
-    display: none;
-  }
-
-  .music-pill:not(:hover) .music-meta,
-  .music-pill:not(:hover) .music-mute-btn {
-    display: none;
-  }
-
-  .music-pill:not(:hover) {
-    padding: 5px;
-    gap: 5px;
-  }
-}
-
 @media (max-width: 960px) {
   .hero-grid,
   .ai-studio-card {
@@ -1656,9 +1625,7 @@ a {
 @media (max-width: 640px) {
   .nav-links,
   .brand-handle,
-  .season-pill-label,
-  .decor-corner-left,
-  .music-meta {
+  .music-title {
     display: none;
   }
 
@@ -1667,14 +1634,8 @@ a {
     gap: 24px;
   }
 
-  .hero-season-sticker {
-    width: 84px;
-    right: 10px;
-    bottom: 10px;
-  }
-
   .hero-status-chip {
-    max-width: calc(100% - 110px);
+    max-width: calc(100% - 20px);
     left: 10px;
     bottom: 10px;
     font-size: 11.5px;
@@ -1682,9 +1643,10 @@ a {
   }
 
   .music-pill {
-    left: 14px;
-    bottom: 16px;
-    padding: 5px;
+    left: 12px;
+    bottom: 14px;
+    padding: 5px 8px 5px 5px;
+    gap: 6px;
   }
 
   .brand {

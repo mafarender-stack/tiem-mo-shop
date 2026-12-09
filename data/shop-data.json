@@ -65,6 +65,86 @@
       "image": "/images/prod-peach-jelly.jpg"
     },
     {
+      "id": "bim-bim-khoai-tay-bo-mat-ong",
+      "name": "Bim Bim Khoai Tây Bơ Mật Ong Hàn Quốc",
+      "category": "snack",
+      "price": 85000,
+      "priceMin": 70000,
+      "priceMax": 105000,
+      "stores": ["lottemart", "emart"],
+      "unit": "gói lớn 120g",
+      "badge": "Best-seller ăn vặt",
+      "shortDesc": "Khoai tây lát mỏng giòn rụm phủ bơ mật ong thơm béo chuẩn Hàn.",
+      "description": "Món bim bim quốc dân Honey Butter Chip siêu nổi tiếng tại Hàn Quốc: từng lát khoai tây giòn tan quyện hương bơ Pháp và mật ong ngọt dịu, ăn một miếng là ghiền ngay.",
+      "details": [
+        "Gói lớn 120g chia sẻ cùng bạn bè hoặc nhâm nhi xem phim",
+        "Date mới lấy trực tiếp tại siêu thị Lotte Mart / E-Mart",
+        "Nhắn Instagram nếu bạn muốn mix thêm vị phô mai hoặc caramel"
+      ],
+      "tags": ["đồ ăn vặt", "bim bim", "bimbim", "snack", "khoai tây", "bơ mật ong", "giòn", "ngọt", "dưới 200k", "bạn thân"],
+      "image": "/images/prod-honey-chips.jpg"
+    },
+    {
+      "id": "bim-bim-rong-bien-han-quoc",
+      "name": "Set Bim Bim Rong Biển & Snack Tôm Giòn",
+      "category": "snack",
+      "price": 95000,
+      "priceMin": 80000,
+      "priceMax": 120000,
+      "stores": ["emart", "lottemart"],
+      "unit": "set 3 gói",
+      "badge": "Mặn ngọt vừa miệng",
+      "shortDesc": "Rong biển giòn rụm nướng dầu ô-liu kèm bim bim tôm vị truyền thống.",
+      "description": "Combo bim bim vị mặn nhẹ thanh vị gồm snack rong biển giòn tan ít ngấy và bim bim tôm chiên không dầu siêu bắt miệng, cực hợp làm đồ ăn vặt văn phòng hoặc học bài khuya.",
+      "details": [
+        "Gồm 2 gói snack rong biển nướng + 1 gói snack tôm Hàn",
+        "Giòn rụm tự nhiên, không gắt dầu",
+        "Hàng nội địa chuẩn siêu thị Hàn có bill rõ ràng"
+      ],
+      "tags": ["đồ ăn vặt", "bim bim", "bimbim", "snack", "rong biển", "snack tôm", "mặn", "giòn", "dưới 200k", "bạn thân", "gia đình"],
+      "image": "/images/prod-seaweed-snack.jpg"
+    },
+    {
+      "id": "banh-gao-tokbokki-an-lien",
+      "name": "Snack Bánh Gạo Tokbokki Phô Mai Cay Nhẹ",
+      "category": "snack",
+      "price": 105000,
+      "priceMin": 90000,
+      "priceMax": 130000,
+      "stores": ["lottemart", "daiso"],
+      "unit": "gói 110g",
+      "badge": "Đậm vị Seoul",
+      "shortDesc": "Bánh gạo chiên giòn xốp áo sốt tokbokki ngọt cay nhẹ béo phô mai.",
+      "description": "Bim bim bánh gạo ống hình tokbokki giòn rụm bên ngoài, phủ lớp gia vị sốt tokbokki ngọt cay nhẹ quyện phô mai thơm lừng. Rất được các bạn trẻ mê ăn vặt Hàn săn đón.",
+      "details": [
+        "Vị cay ngọt dịu dễ ăn, phù hợp cả người không ăn cay nhiều",
+        "Đóng gói zip tiện bảo quản sau khi mở",
+        "Pick trực tiếp từ Lotte Mart / Daiso Korea"
+      ],
+      "tags": ["đồ ăn vặt", "bim bim", "bimbim", "snack", "bánh gạo", "tokbokki", "phô mai", "cay nhẹ", "ngọt", "dưới 200k"],
+      "image": "/images/prod-tteokbokki-snack.jpg"
+    },
+    {
+      "id": "dau-tay-say-gion-han-quoc",
+      "name": "Dâu Tây Sấy Giòn Yogurt Phủ Sữa Hàn",
+      "category": "snack",
+      "price": 145000,
+      "priceMin": 125000,
+      "priceMax": 175000,
+      "stores": ["oliveyoung", "lottemart"],
+      "unit": "hộp 90g",
+      "badge": "Ít calo ngon miệng",
+      "shortDesc": "Dâu tây Hàn sấy thăng hoa giữ trọn vị chua ngọt thanh và mùi thơm.",
+      "description": "Những trái dâu tây đỏ mọng Hàn Quốc được sấy thăng hoa giòn xốp, giữ nguyên hương thơm tự nhiên, có thể ăn trực tiếp như bim bim trái cây hoặc rắc cùng sữa chua, ngũ cốc.",
+      "details": [
+        "100% dâu tây tuyển chọn không phẩm màu",
+        "Giòn nhẹ tan trong miệng, chua ngọt dịu",
+        "Hộp đóng kín sang xịn, thích hợp làm quà"
+      ],
+      "tags": ["đồ ăn vặt", "snack", "bim bim", "dâu tây", "sấy giòn", "ít ngọt", "bạn gái", "gia đình", "dưới 200k"],
+      "image": "/images/prod-strawberry.jpg"
+    },
+    {
       "id": "son-tint-bong-han-quoc",
       "name": "Son Tint Bóng & Dưỡng Môi Hàn Quốc",
       "category": "cosmetic",
@@ -102,6 +182,46 @@
         "Đủ bill mua tại Hàn Quốc"
       ],
       "tags": ["mỹ phẩm", "skincare", "mặt nạ", "kem tay", "đào", "dưỡng ẩm", "da nhạy cảm", "dưới 200k", "bạn thân"],
+      "image": "/images/prod-skincare-mask.jpg"
+    },
+    {
+      "id": "phan-ma-hong-pastel-han",
+      "name": "Phấn Má Hồng Kem Mịn Tông Đào Sữa",
+      "category": "cosmetic",
+      "price": 210000,
+      "priceMin": 185000,
+      "priceMax": 250000,
+      "stores": ["oliveyoung", "artbox"],
+      "unit": "hộp",
+      "badge": "Makeup tự nhiên",
+      "shortDesc": "Phấn má mịn lì hạt nhỏ tông đào phấn tạo hiệu ứng má ửng nhẹ kiểu Hàn.",
+      "description": "Hộp má hồng quốc dân tại Olive Young với chất phấn siêu mịn, dễ tán, bám màu dịu nhẹ tự nhiên suốt cả ngày mà không bị bệt phấn.",
+      "details": [
+        "Tông đào sữa dễ hợp với mọi tông da sáng – trung bình",
+        "Pick kèm bill chính hãng tại Olive Young Seoul",
+        "Có thể nhắn Instagram để đổi sang tông hồng baby hoặc cam đất"
+      ],
+      "tags": ["mỹ phẩm", "má hồng", "makeup", "trang điểm", "olive young", "bạn gái", "người yêu", "tự thưởng"],
+      "image": "/images/prod-korean-liptint.jpg"
+    },
+    {
+      "id": "set-duong-am-cap-nuoc-han",
+      "name": "Set Dưỡng Ẩm Cấp Nước Rau Má Dịu Da",
+      "category": "cosmetic",
+      "price": 295000,
+      "priceMin": 260000,
+      "priceMax": 340000,
+      "stores": ["oliveyoung"],
+      "unit": "set mini",
+      "badge": "Chuẩn da nhạy cảm",
+      "shortDesc": "Combo toner + kem dưỡng rau má phục hồi ẩm cho da thiếu nước.",
+      "description": "Bộ chăm sóc da chiết xuất rau má lành tính được yêu thích hàng đầu tại Hàn Quốc, làm dịu da nhanh, cấp ẩm sâu mà không gây bí tắc lỗ chân lông.",
+      "details": [
+        "Bao gồm toner làm dịu 100ml + kem dưỡng cấp ẩm 50ml",
+        "Không cồn, không hương liệu nồng — hợp da nhạy cảm",
+        "Có bill store Olive Young khi bàn giao"
+      ],
+      "tags": ["mỹ phẩm", "skincare", "dưỡng ẩm", "da nhạy cảm", "kem dưỡng", "toner", "olive young", "bạn gái", "tự thưởng"],
       "image": "/images/prod-skincare-mask.jpg"
     },
     {
@@ -145,6 +265,46 @@
       "image": "/images/prod-candle.jpg"
     },
     {
+      "id": "den-ngu-hoa-tulip-decor",
+      "name": "Đèn Ngủ Hoa Tulip Thủy Tinh Ấm Áp",
+      "category": "decor",
+      "price": 215000,
+      "priceMin": 190000,
+      "priceMax": 255000,
+      "stores": ["butter", "artbox"],
+      "unit": "chiếc",
+      "badge": "Decor góc phòng",
+      "shortDesc": "Vòm thủy tinh hoa tulip ánh đèn vàng dịu làm đèn ngủ bàn học xinh xắn.",
+      "description": "Chiếc đèn decor đặt đầu giường hoặc bàn học phong cách Hàn Quốc, ánh sáng vàng ấm nhẹ dịu mắt giúp không gian phòng ngủ trở nên cực kỳ thư giãn và thơ mộng.",
+      "details": [
+        "Ánh đèn LED vàng ấm tiết kiệm điện, dùng pin hoặc USB tiện lợi",
+        "Đế gỗ sáng bo mịn chắc chắn",
+        "Đóng hộp chống sốc cẩn thận khi gửi"
+      ],
+      "tags": ["đồ trang trí", "decor", "đèn ngủ", "hoa tulip", "phòng ngủ", "bàn học", "bạn gái", "dễ thương"],
+      "image": "/images/prod-snowglobe.jpg"
+    },
+    {
+      "id": "tinh-dau-khuech-tan-tra-trang",
+      "name": "Tinh Dầu Khuếch Tán Hương Trà Trắng Seoul",
+      "category": "decor",
+      "price": 245000,
+      "priceMin": 215000,
+      "priceMax": 280000,
+      "stores": ["oliveyoung", "butter"],
+      "unit": "chai 120ml",
+      "badge": "Hương thơm tối giản",
+      "shortDesc": "Lọ thủy tinh kèm que gỗ khuếch tán mùi trà trắng thanh khiết thư giãn.",
+      "description": "Tinh dầu thơm phòng phong cách tối giản với hương trà trắng quyện gỗ tuyết tùng dịu nhẹ, vừa làm món đồ decor tinh tế vừa giữ phòng thơm mát suốt nhiều tuần.",
+      "details": [
+        "Dung tích 120ml kèm 5 que khuếch tán sợi đen",
+        "Hương thanh nhẹ không nồng gắt, hợp phòng ngủ & góc làm việc",
+        "Kèm hộp giấy cứng đẹp mắt"
+      ],
+      "tags": ["đồ trang trí", "decor", "tinh dầu", "thơm phòng", "tối giản", "trà trắng", "gia đình", "bạn gái"],
+      "image": "/images/prod-candle.jpg"
+    },
+    {
       "id": "ly-su-tho-kem",
       "name": "Ly Sứ Tai Thỏ Vẽ Tay",
       "category": "souvenir",
@@ -185,6 +345,46 @@
       "image": "/images/prod-plush-keychain.jpg"
     },
     {
+      "id": "so-tay-sticker-pastel-artbox",
+      "name": "Set Sổ Tay Bìa Vải & Sticker Pastel Artbox",
+      "category": "souvenir",
+      "price": 125000,
+      "priceMin": 105000,
+      "priceMax": 150000,
+      "stores": ["artbox", "daiso"],
+      "unit": "set",
+      "badge": "Văn phòng phẩm Hàn",
+      "shortDesc": "Sổ tay giấy kem dày dặn kèm 2 bảng sticker minh họa siêu cute.",
+      "description": "Bộ sổ tay ghi chép bìa vải pastel phối 2 tấm sticker nhân vật đáng yêu chuẩn Artbox Korea, thích hợp làm quà lưu niệm cho bạn học, đồng nghiệp hay tự ghi nhật ký hằng ngày.",
+      "details": [
+        "Sổ kích thước A5 160 trang giấy mịn không thấm mực",
+        "Kèm 2 tờ sticker bế sẵn tiện trang trí",
+        "Hàng pick trực tiếp tại Artbox Seoul"
+      ],
+      "tags": ["đồ lưu niệm", "sổ tay", "sticker", "bàn làm việc", "artbox", "bạn thân", "dưới 200k", "dễ thương"],
+      "image": "/images/prod-ceramic-mug.jpg"
+    },
+    {
+      "id": "tui-tote-canvas-gau-seoul",
+      "name": "Túi Tote Canvas Thêu Gấu Nhỏ Hàn Quốc",
+      "category": "souvenir",
+      "price": 175000,
+      "priceMin": 150000,
+      "priceMax": 210000,
+      "stores": ["butter", "artbox"],
+      "unit": "chiếc",
+      "badge": "Đựng vừa A4",
+      "shortDesc": "Vải canvas dày dặn tông kem sữa thêu hình gấu nhỏ xinh đi học, đi chơi.",
+      "description": "Chiếc túi tote vải canvas dày đẹp với họa tiết thêu nổi bé gấu nhỏ tối giản, quai đeo êm vai và có ngăn phụ bên trong đựng điện thoại, son môi siêu gọn.",
+      "details": [
+        "Kích thước 36x39cm, đựng vừa laptop 14 inch và sách vở A4",
+        "Có khóa bấm nam châm miệng túi chắc chắn",
+        "Dễ phối mọi outfit đi học hoặc dạo phố"
+      ],
+      "tags": ["đồ lưu niệm", "túi tote", "túi vải", "gấu", "canvas", "bạn thân", "dưới 200k", "thiết thực"],
+      "image": "/images/prod-plush-keychain.jpg"
+    },
+    {
       "id": "ao-cardigan-len-pastel",
       "name": "Áo Cardigan Len Mỏng Pastel Hàn Quốc",
       "category": "fashion",
@@ -222,6 +422,46 @@
         "Gói túi giấy xinh & gửi bill store khi đặt qua Instagram"
       ],
       "tags": ["quần áo", "khăn choàng", "mũ nồi", "thời trang", "giáng sinh", "mùa đông", "bạn gái", "bạn thân"],
+      "image": "/images/prod-pastel-scarf.jpg"
+    },
+    {
+      "id": "ao-thun-cotton-seoul",
+      "name": "Áo Thun Cotton Dáng Rộng Seoul Minimal",
+      "category": "fashion",
+      "price": 265000,
+      "priceMin": 230000,
+      "priceMax": 310000,
+      "stores": ["musinsa", "spao"],
+      "unit": "chiếc",
+      "badge": "Dễ phối đồ",
+      "shortDesc": "Cotton 100% dày dặn thoáng mát form boxy tôn dáng chuẩn Musinsa.",
+      "description": "Mẫu áo thun basic form rộng vừa phải chuẩn phong cách trẻ trung Hàn Quốc, cổ bo dày không bai dão sau nhiều lần giặt. Nhận pick đủ size và nhiều tông màu trung tính.",
+      "details": [
+        "Chất cotton 2 chiều mịn mát, thấm hút mồ hôi tốt",
+        "Nhắn Instagram để shop check bảng size & màu tại Musinsa / SPAO",
+        "Có bill mua hàng chính hãng kèm theo"
+      ],
+      "tags": ["quần áo", "áo thun", "áo phông", "musinsa", "spao", "thời trang", "tối giản", "bạn thân", "tự thưởng"],
+      "image": "/images/prod-knit-cardigan.jpg"
+    },
+    {
+      "id": "set-tat-len-kep-no-lua",
+      "name": "Set Tất Cổ Cao Len Gân & Kẹp Nơ Lụa",
+      "category": "fashion",
+      "price": 135000,
+      "priceMin": 110000,
+      "priceMax": 165000,
+      "stores": ["spao", "daiso"],
+      "unit": "set",
+      "badge": "Combo xinh Noel",
+      "shortDesc": "2 đôi tất len gân tông kem đỏ phối kẹp tóc nơ lụa nữ tính.",
+      "description": "Set phụ kiện thời trang nhỏ xinh phối giữa 2 đôi tất len gân êm chân giữ ấm ngày đông và chiếc kẹp tóc nơ lụa thanh lịch kiểu tiểu thư Seoul.",
+      "details": [
+        "Gồm 2 đôi tất freesize + 1 kẹp tóc nơ lụa cao cấp",
+        "Chất len cotton co giãn tốt, ôm chân không hằn",
+        "Gói túi xinh thích hợp tặng Giáng Sinh dưới 200k"
+      ],
+      "tags": ["quần áo", "tất", "kẹp tóc", "nơ", "phụ kiện", "thời trang", "giáng sinh", "dưới 200k", "bạn gái"],
       "image": "/images/prod-pastel-scarf.jpg"
     },
     {

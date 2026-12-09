@@ -9,18 +9,16 @@ import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
-import { SeasonalDecorOverlay } from './components/SeasonalDecorOverlay';
 import { SeasonalMusicPlayer } from './components/SeasonalMusicPlayer';
 import type {
   AiStatusResponse,
   InquiryItem,
   Product,
   SeasonId,
-  SeasonMode,
   ShopData,
   ShopInfo,
 } from './types';
-import { getAutoSeason, SEASON_META } from './utils/seasonalTheme';
+import { getAutoSeason } from './utils/seasonalTheme';
 import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
 
 const DEFAULT_SHOP: ShopInfo = {
@@ -39,8 +37,6 @@ const DEFAULT_SHOP: ShopInfo = {
   location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
   greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
-
-const VALID_SEASONS: SeasonId[] = ['christmas', 'new_year', 'spring', 'summer', 'autumn'];
 
 export function App() {
   const [shopData, setShopData] = useState<ShopData>({
@@ -64,60 +60,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
-  const [seasonMode, setSeasonMode] = useState<SeasonMode>(() => {
-    try {
-      const saved = localStorage.getItem('ain_season_mode');
-      if (saved === 'auto' || (saved && VALID_SEASONS.includes(saved as SeasonId))) {
-        return saved as SeasonMode;
-      }
-    } catch {
-      // ignore storage access issues
-    }
-    return 'auto';
-  });
-
-  const [effectsEnabled, setEffectsEnabled] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('ain_season_effects');
-      if (saved === 'false') return false;
-    } catch {
-      // ignore
-    }
-    return true;
-  });
-
-  const resolvedSeason: SeasonId = useMemo(
-    () => (seasonMode === 'auto' ? getAutoSeason() : seasonMode),
-    [seasonMode],
-  );
+  const resolvedSeason: SeasonId = useMemo(() => getAutoSeason(), []);
 
   useEffect(() => {
     document.documentElement.dataset.season = resolvedSeason;
   }, [resolvedSeason]);
-
-  function handleSeasonModeChange(mode: SeasonMode) {
-    setSeasonMode(mode);
-    try {
-      localStorage.setItem('ain_season_mode', mode);
-    } catch {
-      // ignore
-    }
-    if (mode === 'auto') {
-      const autoS = getAutoSeason();
-      showToast(`Đã bật chế độ tự động theo mùa (${SEASON_META[autoS].shortLabel})`);
-    } else {
-      showToast(`Đang xem hiệu ứng ${SEASON_META[mode].name}`);
-    }
-  }
-
-  function handleEffectsToggle(enabled: boolean) {
-    setEffectsEnabled(enabled);
-    try {
-      localStorage.setItem('ain_season_effects', String(enabled));
-    } catch {
-      // ignore
-    }
-  }
 
   useEffect(() => {
     fetch('/api/shop')
@@ -240,19 +187,13 @@ export function App() {
 
   return (
     <>
-      <SeasonalCanvas season={resolvedSeason} enabled={effectsEnabled} />
-      <SeasonalDecorOverlay season={resolvedSeason} enabled={effectsEnabled} />
+      <SeasonalCanvas season={resolvedSeason} enabled={true} />
       <SeasonalMusicPlayer season={resolvedSeason} />
 
       <Navbar
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
-        seasonMode={seasonMode}
-        resolvedSeason={resolvedSeason}
-        effectsEnabled={effectsEnabled}
-        onSeasonModeChange={handleSeasonModeChange}
-        onEffectsToggle={handleEffectsToggle}
         onOpenZalo={() => {
           setChatTab('zalo');
           setChatOpen(true);

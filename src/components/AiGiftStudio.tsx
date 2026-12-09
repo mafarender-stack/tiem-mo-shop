@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Instagram, Sparkles } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
-import { tryBrowserKeylessAiRecommend } from '../utils/browserFreeAi';
 
 interface AiGiftStudioProps {
   shopName?: string;
-  aiStatus: AiStatusResponse | null;
+  aiStatus?: AiStatusResponse | null;
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
   onInspectProduct: (product: Product) => void;
 }
@@ -51,7 +50,6 @@ function formatPriceShort(amount: number): string {
 
 export function AiGiftStudio({
   shopName = 'AIN',
-  aiStatus,
   onSendComboToZalo,
   onInspectProduct,
 }: AiGiftStudioProps) {
@@ -89,42 +87,6 @@ export function AiGiftStudio({
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Chưa tạo được gợi ý lúc này.');
       }
-      if (data.provider === 'tiemmo_local_rag') {
-        const browserRec = await tryBrowserKeylessAiRecommend({
-          recipient,
-          budget,
-          style,
-          categories: selectedCategories,
-          description,
-          pickedProducts: data.products || [],
-          totalPrice: data.totalPrice || 0,
-          shopName,
-        });
-        if (browserRec) {
-          data.analysis = browserRec.analysis;
-          data.reply = browserRec.reply;
-          data.giftNote = browserRec.giftNote;
-          data.model = browserRec.model;
-          const totalMin = (data.products || []).reduce(
-            (s: number, p: Product) => s + (p.priceMin || p.price),
-            0,
-          );
-          const totalMax = (data.products || []).reduce(
-            (s: number, p: Product) => s + (p.priceMax || p.price),
-            0,
-          );
-          data.zaloDraft = [
-            `Chào ${shopName} (@rookie_club26), mình muốn hỏi đặt combo quà cho ${recipient} (${budget}):`,
-            ...(description.trim() ? [`Yêu cầu riêng: ${description.trim()}`] : []),
-            ...(data.products || []).map(
-              (p: Product) =>
-                `- ${p.name} (~${formatPriceShort(p.priceMin || p.price)} – ${formatPriceShort(p.priceMax || p.price)})`,
-            ),
-            `Tổng tham khảo: ~${formatPriceShort(totalMin)} – ${formatPriceShort(totalMax)} (*Giá mang tính chất tham khảo)`,
-            `Nhờ shop viết thiệp: "${browserRec.giftNote}"`,
-          ].join('\n');
-        }
-      }
       setResult(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi nhỏ, bạn thử lại nha.');
@@ -141,15 +103,9 @@ export function AiGiftStudio({
             <h2 className="section-title">Nhờ AI nhà {shopName} phân tích &amp; phối quà theo gu</h2>
             <p className="section-desc">
               Chọn mặt hàng quan tâm (đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo...)
-              hoặc mô tả chi tiết để AI phân tích và chọn đúng trong ngân sách bạn đặt.
+              hoặc mô tả chi tiết để trợ lý AIN phân tích từ kho sản phẩm thật đúng ngân sách bạn đặt.
             </p>
           </div>
-          {aiStatus && (
-            <span className="model-pill" title={aiStatus.active_provider_name}>
-              <Sparkles size={13} />
-              <span>Model: {aiStatus.active_model}</span>
-            </span>
-          )}
         </div>
 
         <div className="ai-studio-card">
@@ -285,12 +241,11 @@ export function AiGiftStudio({
                   <strong style={{ fontFamily: 'var(--font-display)', fontSize: '17px' }}>
                     Gợi ý dành riêng cho bạn
                   </strong>
-                  <span className="model-pill">{result.model}</span>
                 </div>
 
                 {result.analysis && (
                   <div className="studio-analysis-box">
-                    <strong>Phân tích nhu cầu từ AI:</strong> {result.analysis}
+                    <strong>Phân tích nhu cầu từ trợ lý AIN:</strong> {result.analysis}
                   </div>
                 )}
 

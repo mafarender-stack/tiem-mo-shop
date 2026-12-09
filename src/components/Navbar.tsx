@@ -1,16 +1,9 @@
 import { Instagram } from 'lucide-react';
-import type { SeasonId, SeasonMode } from '../types';
-import { SeasonalSwitcher } from './SeasonalSwitcher';
 
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   selectedCount: number;
-  seasonMode: SeasonMode;
-  resolvedSeason: SeasonId;
-  effectsEnabled: boolean;
-  onSeasonModeChange: (mode: SeasonMode) => void;
-  onEffectsToggle: (enabled: boolean) => void;
   onOpenZalo: () => void;
 }
 
@@ -18,11 +11,6 @@ export function Navbar({
   shopName,
   shopHandle = '@rookie_club26',
   selectedCount,
-  seasonMode,
-  resolvedSeason,
-  effectsEnabled,
-  onSeasonModeChange,
-  onEffectsToggle,
   onOpenZalo,
 }: NavbarProps) {
   return (
@@ -58,14 +46,6 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions-right">
-          <SeasonalSwitcher
-            seasonMode={seasonMode}
-            resolvedSeason={resolvedSeason}
-            effectsEnabled={effectsEnabled}
-            onModeChange={onSeasonModeChange}
-            onEffectsToggle={onEffectsToggle}
-          />
-
           <button type="button" className="nav-zalo-btn" onClick={onOpenZalo}>
             <Instagram size={16} />
             <span>Hỏi qua IG</span>

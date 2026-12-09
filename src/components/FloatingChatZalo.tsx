@@ -473,18 +473,6 @@ export function FloatingChatZalo({
       ) : (
         <>
           <div className="chatbox-body">
-            {aiStatus && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="model-pill">
-                  <Sparkles size={12} />
-                  <span>{liveModel || aiStatus.active_model}</span>
-                </span>
-                <span style={{ fontSize: '11.5px', color: 'var(--ink-soft)' }}>
-                  Zopalish Free AI
-                </span>
-              </div>
-            )}
-
             <div className="quick-msg-chips">
               {QUICK_AI_PROMPTS.map((q) => (
                 <button

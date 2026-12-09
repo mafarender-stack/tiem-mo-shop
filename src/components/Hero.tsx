@@ -78,17 +78,6 @@ export function Hero({
               Instagram {shop.handle || '@rookie_club26'} · {shop.hours}
             </span>
           </div>
-          <div className="hero-season-sticker" aria-hidden="true">
-            <img
-              src={
-                resolvedSeason === 'new_year'
-                  ? '/images/season-new-year.jpg'
-                  : `/images/season-${resolvedSeason}.jpg`
-              }
-              alt=""
-            />
-            <span>{seasonMeta.shortLabel}</span>
-          </div>
         </div>
       </div>
     </section>

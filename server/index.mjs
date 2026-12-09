@@ -66,6 +66,100 @@ function normalizeAscii(str) {
     .trim();
 }
 
+const INTENT_CATEGORY_KEYWORDS = {
+  snack: [
+    'bim bim',
+    'bimbim',
+    'snack',
+    'an vat',
+    'do an',
+    'banh gao',
+    'tokbokki',
+    'khoai tay',
+    'rong bien',
+    'keo',
+    'banh quy',
+    'hanh nhan',
+    'tra sua',
+    'dau tay say',
+    'gion',
+    'nham nhi',
+  ],
+  cosmetic: [
+    'my pham',
+    'son',
+    'tint',
+    'duong moi',
+    'skincare',
+    'mat na',
+    'kem tay',
+    'duong am',
+    'phan ma',
+    'ma hong',
+    'makeup',
+    'trang diem',
+    'da nhay cam',
+    'olive young',
+  ],
+  decor: [
+    'trang tri',
+    'decor',
+    'nen thom',
+    'nen',
+    'den ngu',
+    'tinh dau',
+    'qua cau',
+    'phong ngu',
+    'ban hoc',
+  ],
+  souvenir: [
+    'luu niem',
+    'ly su',
+    'coc',
+    'moc khoa',
+    'gau bong',
+    'so tay',
+    'sticker',
+    'tui tote',
+    'van phong pham',
+  ],
+  fashion: [
+    'quan ao',
+    'ao',
+    'quan',
+    'cardigan',
+    'khan',
+    'mu noi',
+    'tat',
+    'thoi trang',
+    'mac',
+    'size',
+  ],
+  other: [
+    'trang suc',
+    'day chuyen',
+    'vong tay',
+    'lac tay',
+    'khuyen tai',
+    'bong tai',
+    'nhan',
+    'bac s925',
+    'hop qua',
+  ],
+};
+
+function inferIntentCategories(rawText) {
+  const norm = normalizeAscii(rawText);
+  if (!norm) return [];
+  const hits = [];
+  for (const [cat, keywords] of Object.entries(INTENT_CATEGORY_KEYWORDS)) {
+    if (keywords.some((kw) => norm.includes(kw))) {
+      hits.push(cat);
+    }
+  }
+  return hits;
+}
+
 function extractProductIdsFromText(text, products) {
   const matched = [];
   const raw = String(text || '');
@@ -303,69 +397,96 @@ app.post('/api/ai/recommend', async (req, res) => {
       }
     }
 
-    const scored = data.products.map((p) => {
+    const inferredCats = inferIntentCategories(userDesc);
+    const strictCats = selectedCats.length > 0 ? selectedCats : inferredCats;
+
+    let candidateProducts =
+      strictCats.length > 0
+        ? data.products.filter((p) => strictCats.includes(p.category))
+        : data.products;
+    if (candidateProducts.filter((p) => p.price <= maxBudget).length === 0) {
+      candidateProducts = data.products;
+    }
+
+    const normDesc = normalizeAscii(userDesc);
+    const descWords = normDesc.split(/\s+/).filter((x) => x.length >= 2);
+
+    const scored = candidateProducts.map((p) => {
       let s = 0;
-      if (p.price <= maxBudget) s += 8;
-      else s -= 20;
+      if (p.price <= maxBudget) s += 12;
+      else s -= 50;
 
       if (selectedCats.length > 0) {
-        if (selectedCats.includes(p.category)) s += 10;
-        else s -= 4;
+        if (selectedCats.includes(p.category)) s += 14;
+        else s -= 6;
+      }
+      if (inferredCats.includes(p.category)) {
+        s += 16;
       }
 
-      if (style.includes('Ngọt ngào') && (p.category === 'snack' || p.category === 'souvenir' || p.category === 'decor')) s += 5;
-      if (style.includes('Trendy') && (p.category === 'cosmetic' || p.category === 'fashion')) s += 6;
-      if (style.includes('Tối giản') && (p.category === 'decor' || p.category === 'fashion' || p.category === 'other')) s += 5;
-      if (style.includes('Thiết thực') && (p.category === 'cosmetic' || p.category === 'snack' || p.category === 'fashion')) s += 5;
+      if (style.includes('Ngọt ngào') && (p.category === 'snack' || p.category === 'souvenir' || p.category === 'decor')) s += 4;
+      if (style.includes('Trendy') && (p.category === 'cosmetic' || p.category === 'fashion')) s += 5;
+      if (style.includes('Tối giản') && (p.category === 'decor' || p.category === 'fashion' || p.category === 'other')) s += 4;
+      if (style.includes('Thiết thực') && (p.category === 'cosmetic' || p.category === 'snack' || p.category === 'fashion')) s += 4;
 
-      if (recipient.includes('Bạn gái') && (p.category === 'cosmetic' || p.category === 'fashion' || p.category === 'other')) s += 4;
-      if (recipient.includes('Bạn thân') && (p.category === 'snack' || p.category === 'souvenir' || p.category === 'cosmetic')) s += 4;
-      if (recipient.includes('Gia đình') && (p.category === 'snack' || p.category === 'decor')) s += 4;
-      if (recipient.includes('Tự thưởng') && (p.category === 'cosmetic' || p.category === 'fashion' || p.category === 'decor')) s += 4;
+      if (recipient.includes('Bạn gái') && (p.category === 'cosmetic' || p.category === 'fashion' || p.category === 'other')) s += 3;
+      if (recipient.includes('Bạn thân') && (p.category === 'snack' || p.category === 'souvenir' || p.category === 'cosmetic')) s += 3;
+      if (recipient.includes('Gia đình') && (p.category === 'snack' || p.category === 'decor')) s += 3;
+      if (recipient.includes('Tự thưởng') && (p.category === 'cosmetic' || p.category === 'fashion' || p.category === 'decor')) s += 3;
 
-      if (userDesc) {
-        const normDesc = normalizeAscii(userDesc);
-        const hay = normalizeAscii(`${p.name} ${p.shortDesc} ${p.description} ${(p.tags || []).join(' ')}`);
-        for (const w of normDesc.split(/\s+/).filter((x) => x.length >= 2)) {
-          if (hay.includes(w)) s += 5;
+      if (normDesc) {
+        const nameNorm = normalizeAscii(p.name);
+        const tagsNorm = normalizeAscii((p.tags || []).join(' '));
+        const descNorm = normalizeAscii(`${p.shortDesc} ${p.description}`);
+        const hay = `${nameNorm} ${tagsNorm} ${descNorm}`;
+        if (hay.includes(normDesc)) s += 28;
+        if (normDesc.includes('bim bim') && (nameNorm.includes('bim bim') || tagsNorm.includes('bim bim'))) s += 25;
+        if (normDesc.includes('son') && (nameNorm.includes('son') || tagsNorm.includes('son'))) s += 20;
+        for (const w of descWords) {
+          if (nameNorm.includes(w)) s += 12;
+          else if (tagsNorm.includes(w)) s += 10;
+          else if (descNorm.includes(w)) s += 6;
         }
       }
       return { p, s };
     });
 
-    scored.sort((a, b) => b.s - a.s || b.p.price - a.p.price);
+    scored.sort((a, b) => b.s - a.s || a.p.price - b.p.price);
 
     const affordable = scored.filter((item) => item.p.price <= maxBudget);
     const pool = affordable.length > 0 ? affordable : [...scored].sort((a, b) => a.p.price - b.p.price);
 
-    const picked = [];
+    const fallbackPicked = [];
     let running = 0;
     if (pool.length > 0) {
-      picked.push(pool[0].p);
+      fallbackPicked.push(pool[0].p);
       running += pool[0].p.price;
     }
 
-    // Try adding a second complementary item that fits strictly inside maxBudget
     const secondCandidate =
-      pool.find(
-        (item) =>
-          item.p.id !== picked[0]?.id &&
-          item.p.category !== picked[0]?.category &&
-          running + item.p.price <= maxBudget,
-      ) ||
-      pool.find(
-        (item) => item.p.id !== picked[0]?.id && running + item.p.price <= maxBudget,
-      );
+      (strictCats.length === 1
+        ? pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget)
+        : pool.find(
+            (item) =>
+              item.p.id !== fallbackPicked[0]?.id &&
+              item.p.category !== fallbackPicked[0]?.category &&
+              running + item.p.price <= maxBudget,
+          ) ||
+          pool.find((item) => item.p.id !== fallbackPicked[0]?.id && running + item.p.price <= maxBudget));
 
     if (secondCandidate) {
-      picked.push(secondCandidate.p);
+      fallbackPicked.push(secondCandidate.p);
       running += secondCandidate.p.price;
     }
 
-    const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);
-    const totalMin = picked.reduce((acc, p) => acc + (p.priceMin || p.price), 0);
-    const totalMax = picked.reduce((acc, p) => acc + (p.priceMax || p.price), 0);
-    const pickedText = picked.map((p) => `${p.name} (~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)})`).join(' + ');
+    const dbSlice = pool.slice(0, 8).map((item) => item.p);
+    const dbPromptLines = dbSlice
+      .map(
+        (p) =>
+          `- [${p.id}] ${p.name} | Nhóm: ${p.category} | Giá: ${formatVnd(p.price)} (~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)}) | ${p.shortDesc}`,
+      )
+      .join('\n');
+
     const catNames = {
       snack: 'Đồ ăn vặt',
       cosmetic: 'Mỹ phẩm',
@@ -374,44 +495,77 @@ app.post('/api/ai/recommend', async (req, res) => {
       fashion: 'Quần áo',
       other: 'Khác',
     };
-    const catLabelsText = selectedCats.length ? selectedCats.map((c) => catNames[c] || c).join(', ') : 'Tất cả nhóm hàng';
+    const effectiveCatLabels = (strictCats.length ? strictCats : []).map((c) => catNames[c] || c);
+    const catLabelsText = effectiveCatLabels.length ? effectiveCatLabels.join(', ') : 'Phù hợp nhất theo mô tả';
 
     const systemPrompt = [
-      `Bạn là chuyên viên AI của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — From Korea, with love.`,
-      'Nhiệm vụ: Phân tích yêu cầu của khách (đối tượng, ngân sách, mặt hàng quan tâm, mô tả riêng) rồi giải thích combo đã chọn.',
-      'Trả về đúng 3 dòng:',
-      'PHAN_TICH: <1-2 câu phân tích ngắn gọn gu, nhu cầu và ngân sách khách đã mô tả>',
-      'GOI_Y: <2 câu giải thích vì sao các món được chọn rất hợp lý và đúng ngân sách>',
-      'LOI_CHUC: <1 câu chúc viết thiệp dễ thương>',
+      `Bạn là trợ lý tư vấn AI của shop "${data.shop.name}" (${data.shop.handle || '@rookie_club26'}) — From Korea, with love.`,
+      'BẮT BUỘC: Chỉ chọn 1 đến 2 sản phẩm có sẵn trong DANH SÁCH CƠ SỞ DỮ LIỆU SHOP bên dưới sao cho ĐÚNG NHU CẦU khách mô tả và TỔNG GIÁ <= ngân sách tối đa. KHÔNG tự bịa món ngoài danh sách và KHÔNG chọn sai loại (ví dụ khách hỏi bim bim/đồ ăn vặt thì CHỈ chọn đồ ăn vặt/bim bim).',
+      'Trả về đúng định dạng 4 dòng sạch sẽ tiếng Việt (không sai chính tả):',
+      'IDS: id1, id2',
+      'PHAN_TICH: <1-2 câu phân tích đúng nhu cầu, sở thích và ngân sách khách nêu>',
+      'GOI_Y: <2 câu giải thích ngắn gọn vì sao 1-2 món vừa chọn đúng gu & ngân sách; nhắc thêm khách có thể nhắn Instagram @rookie_club26 nếu muốn pick thêm mẫu Hàn riêng>',
+      'LOI_CHUC: <1 câu lời nhắn/thiệp dễ thương>',
     ].join('\n');
 
     const userPrompt = [
-      `Người nhận: ${recipient} | Ngân sách tối đa: ${formatVnd(maxBudget)} (${budget}) | Mặt hàng: ${catLabelsText} | Phong cách: ${style}`,
-      `Mô tả của khách: ${userDesc || 'Không ghi thêm mô tả'}`,
-      `Combo phù hợp ngân sách đã chọn: ${pickedText} (Tổng ước tính: ${formatVnd(totalPrice)})`,
+      `Người nhận: ${recipient} | Ngân sách tối đa: ${formatVnd(maxBudget)} (${budget}) | Nhóm hàng ưu tiên: ${catLabelsText} | Phong cách: ${style}`,
+      `Mô tả nhu cầu của khách: ${userDesc || 'Không ghi thêm mô tả'}`,
+      '',
+      'CƠ SỞ DỮ LIỆU SẢN PHẨM PHÙ HỢP CỦA AIN:',
+      dbPromptLines,
     ].join('\n');
 
     const aiRes = await sharedRouter.routeCompletion({
       task: 'gift_recommendation',
       systemPrompt,
       userPrompt,
-      maxTokens: 360,
-      temperature: 0.4,
+      maxTokens: 380,
+      temperature: 0.25,
       localFallbackFn: () => {
+        const fbNames = fallbackPicked.map((p) => p.name).join(' và ');
+        const fbTotal = fallbackPicked.reduce((acc, p) => acc + p.price, 0);
         const descSummary = userDesc
-          ? `Dựa theo mô tả "${userDesc}" và nhóm ${catLabelsText} trong tầm ${budget} (tối đa ${formatVnd(maxBudget)}), AI ưu tiên món đúng gu và chuẩn giá.`
-          : `Với người nhận là ${recipient}, nhóm ${catLabelsText} theo gu "${style}" và mức ${budget}, AI ưu tiên món dễ dùng, gói đẹp và vừa túi tiền.`;
+          ? `Khách muốn tìm "${userDesc}" (${catLabelsText}) cho ${recipient} trong hạn mức ${budget}.`
+          : `Với người nhận là ${recipient}, nhóm ${catLabelsText} theo gu "${style}" và mức ${budget}, trợ lý AIN ưu tiên món đúng gu và chuẩn giá.`;
         return [
+          `IDS: ${fallbackPicked.map((p) => p.id).join(', ')}`,
           `PHAN_TICH: ${descSummary}`,
-          `GOI_Y: AIN đã lọc chọn ${pickedText} (tổng tạm tính ${formatVnd(totalPrice)}, hoàn toàn nằm gọn trong ngân sách ${budget}). Toàn bộ hàng cam kết chính hãng 100% và kèm ảnh bill store khi giao!`,
-          `LOI_CHUC: Chúc ${recipient.toLowerCase()} luôn rạng rỡ, vui vẻ và thích mê món quà nhỏ xinh chuẩn Hàn này nhé!`,
+          `GOI_Y: Trợ lý AIN chọn ${fbNames} (tổng tham khảo ~${formatVnd(fbTotal)}, nằm gọn trong hạn mức ${budget}). Nếu muốn pick thêm vị hoặc mẫu Hàn riêng, bạn nhắn Instagram @rookie_club26 để shop tìm kèm bill nhé!`,
+          `LOI_CHUC: Chúc ${recipient.toLowerCase()} luôn thật vui và thưởng thức trọn vẹn món quà chuẩn Hàn từ AIN nhé!`,
         ].join('\n');
       },
     });
 
+    // Resolve IDS chosen by AI strictly against candidateProducts and maxBudget
+    const idsMatch = aiRes.text.match(/IDS:\s*([^\n]+)/i);
+    let picked = [];
+    if (idsMatch?.[1]) {
+      const candidateById = new Map(candidateProducts.map((p) => [p.id, p]));
+      let sum = 0;
+      for (const rawId of idsMatch[1].split(',').map((s) => s.trim().replace(/[\[\]]/g, ''))) {
+        const found = candidateById.get(rawId);
+        if (found && !picked.some((x) => x.id === found.id) && sum + found.price <= maxBudget) {
+          picked.push(found);
+          sum += found.price;
+          if (picked.length >= 2) break;
+        }
+      }
+    }
+    if (picked.length === 0) {
+      picked = fallbackPicked;
+    }
+
+    const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);
+    const totalMin = picked.reduce((acc, p) => acc + (p.priceMin || p.price), 0);
+    const totalMax = picked.reduce((acc, p) => acc + (p.priceMax || p.price), 0);
+    const pickedText = picked
+      .map((p) => `${p.name} (~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)})`)
+      .join(' + ');
+
     let analysis = '';
-    let reason = aiRes.text;
-    let giftNote = `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và ấm áp nhé!`;
+    let reason = '';
+    let giftNote = `Chúc ${recipient.toLowerCase()} một ngày thật ngọt ngào và vui vẻ nhé!`;
     const phanTichMatch = aiRes.text.match(/PHAN_TICH:\s*([\s\S]*?)(?=GOI_Y:|LOI_CHUC:|$)/i);
     const goiYMatch = aiRes.text.match(/GOI_Y:\s*([\s\S]*?)(?=LOI_CHUC:|$)/i);
     const loiChucMatch = aiRes.text.match(/LOI_CHUC:\s*([\s\S]*)/i);
@@ -422,6 +576,9 @@ app.post('/api/ai/recommend', async (req, res) => {
       analysis = userDesc
         ? `Phân tích từ mô tả "${userDesc}": ưu tiên ${catLabelsText} trong hạn mức ${budget}.`
         : `Phù hợp tặng ${recipient} theo gu "${style}" và ngân sách ${budget}.`;
+    }
+    if (!reason || reason.includes('IDS:')) {
+      reason = `Trợ lý AIN gợi ý ${pickedText} (tổng tham khảo ~${formatVnd(totalPrice)}, đúng nhóm ${catLabelsText} trong ngân sách ${budget}).`;
     }
 
     const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
