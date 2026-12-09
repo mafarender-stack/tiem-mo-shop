@@ -15,7 +15,6 @@ import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
-import { SeasonalMusicPlayer } from './components/SeasonalMusicPlayer';
 import { TrustHighlightsSection } from './components/TrustHighlightsSection';
 import type {
   AiStatusResponse,
@@ -377,7 +376,6 @@ export function App() {
   return (
     <>
       <SeasonalCanvas season={resolvedSeason} enabled={true} />
-      <SeasonalMusicPlayer season={resolvedSeason} />
 
       <Navbar
         shopName={shopData.shop.name}
