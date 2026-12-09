@@ -41,6 +41,7 @@ export function Navbar({
         <nav className="nav-links" aria-label="Điều hướng chính">
           <a href="#san-pham">Đồ xinh</a>
           <a href="#goi-y-ai">AI chọn quà</a>
+          <a href="#dat-hang-nhanh">Đặt đơn nhanh</a>
           <a href="#cach-mua">Cách mua</a>
           <a href="#hoi-dap">Q&amp;A</a>
         </nav>

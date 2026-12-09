@@ -38,6 +38,7 @@ interface FloatingChatZaloProps {
   onRemoveItem: (productId: string) => void;
   onClearItems: () => void;
   onInspectProduct: (product: Product) => void;
+  onGoToQuickOrder?: (productSummary: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -76,6 +77,7 @@ export function FloatingChatZalo({
   onRemoveItem,
   onClearItems,
   onInspectProduct,
+  onGoToQuickOrder,
   onToast,
 }: FloatingChatZaloProps) {
   const [customerName, setCustomerName] = useState('');
@@ -188,7 +190,7 @@ export function FloatingChatZalo({
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Bé Mơ chưa phản hồi được.');
+        throw new Error(data.error || 'Trợ lý AIN chưa phản hồi được.');
       }
       let finalReply: string = data.reply;
       let finalMatched: Product[] = data.matchedProducts || [];
@@ -230,7 +232,7 @@ export function FloatingChatZalo({
           text:
             err instanceof Error
               ? err.message
-              : 'Bé Mơ đang bận một chút, bạn bấm sang tab Nhắn thẳng Zalo để hỏi tiệm nha.',
+              : 'Trợ lý AIN đang bận một chút, bạn bấm sang tab Nhắn thẳng IG hoặc điền Form đặt nhanh nha.',
         },
       ]);
     } finally {
@@ -484,6 +486,23 @@ export function FloatingChatZalo({
                 Mở trang Instagram {igDisplay} →
               </a>
             </div>
+          )}
+
+          {onGoToQuickOrder && (
+            <button
+              type="button"
+              className="chat-backup-order-link"
+              onClick={() => {
+                const summary =
+                  inquiryItems.length > 0
+                    ? inquiryItems.map((e) => `${e.quantity}x ${e.product.name}`).join(', ')
+                    : draftNote.trim();
+                onOpenChange(false);
+                onGoToQuickOrder(summary);
+              }}
+            >
+              Không mở được Instagram? Điền form đặt đơn nhanh →
+            </button>
           )}
         </div>
       ) : (

@@ -116,7 +116,21 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 6_500,
+    timeoutMs: 7_500,
+    statusDefault: 'READY_KEYLESS',
+  },
+  kilo_nemotron_super_vl_free: {
+    id: 'kilo_nemotron_super_vl_free',
+    displayName: 'Kilo Free Gateway — Nemotron 3.5 Super VL (:free)',
+    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
+    modelId: 'nvidia/nemotron-3.5-super-vl:free',
+    envKeys: ['KILO_API_KEY'],
+    anonymousAuth: 'anonymous',
+    disableReasoning: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 20,
+    timeoutMs: 9_000,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_ultra_free: {
@@ -158,7 +172,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 8,
-    timeoutMs: 5_500,
+    timeoutMs: 8_500,
     statusDefault: 'READY_KEYLESS',
   },
   tiemmo_local_rag: {
@@ -181,6 +195,7 @@ export const ROUTING_PRIORITY = [
   'groq_free',
   'gemini_free',
   'kilo_nemotron_lightning_free',
+  'kilo_nemotron_super_vl_free',
   'pollinations_free',
   'kilo_nemotron_ultra_free',
   'kilo_gemma4_free',
@@ -209,7 +224,7 @@ export function redactAndSanitize(text) {
 }
 
 function optimizePromptTokens(systemPrompt, userPrompt, maxInputChars = 5200) {
-  const sysC = String(systemPrompt ?? '').trim().replace(/[ \t]{2,}/g, ' ').slice(0, 2800);
+  const sysC = String(systemPrompt ?? '').trim().replace(/[ \t]{2,}/g, ' ').slice(0, 7200);
   let usrC = String(userPrompt ?? '').trim().replace(/[ \t]{2,}/g, ' ');
   if (usrC.length > maxInputChars) {
     usrC = `${usrC.slice(0, maxInputChars)}\n...[truncated_for_token_budget]`;
@@ -284,8 +299,8 @@ export function localShopRagReply(userMessage, products = []) {
     ].filter(Boolean);
     return {
       reply: [
-        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) ạ!',
-        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Instagram" để gửi tin nhắn thẳng tới bà chủ nhé!',
+        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc qua Form đặt hàng nhanh ngay trên web nếu bạn không vào được Instagram ạ!',
+        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Instagram" hoặc kéo xuống Form đặt hàng nhanh nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -494,9 +509,9 @@ export class ZopalishAiRouter {
     const apiKey = this._resolveApiKey(spec) || spec.anonymousAuth || '';
     const headers = {
       'Content-Type': 'application/json',
-      'User-Agent': 'TiemMoShop/1.0 (https://tiem-mo-shop.onrender.com)',
-      'HTTP-Referer': 'https://tiem-mo-shop.onrender.com',
-      'X-Title': 'TiemMoShop',
+      'User-Agent': 'AIN-Korea/1.0 (https://ain-korea.onrender.com)',
+      'HTTP-Referer': 'https://ain-korea.onrender.com',
+      'X-Title': 'AIN-Korea',
     };
     if (!spec.noAuthHeader && apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
@@ -535,7 +550,7 @@ export class ZopalishAiRouter {
     }
   }
 
-  async _invokeGemini(spec, systemPrompt, userPrompt, maxTokens, temperature) {
+  async _invokeGemini(spec, systemPrompt, userPrompt, maxTokens, temperature, expectJson = false) {
     const apiKey = this._resolveApiKey(spec);
     const modelsToTry = [spec.modelId, 'gemini-2.5-flash-lite'];
     let lastErr = null;
@@ -546,6 +561,14 @@ export class ZopalishAiRouter {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), spec.timeoutMs);
       try {
+        const generationConfig = {
+          maxOutputTokens: Math.max(maxTokens, 768),
+          temperature,
+          thinkingConfig: { thinkingBudget: 0 },
+        };
+        if (expectJson) {
+          generationConfig.responseMimeType = 'application/json';
+        }
         const resp = await fetch(ep, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -553,11 +576,7 @@ export class ZopalishAiRouter {
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-            generationConfig: {
-              maxOutputTokens: Math.max(maxTokens, 512),
-              temperature,
-              thinkingConfig: { thinkingBudget: 0 },
-            },
+            generationConfig,
           }),
         });
         if (!resp.ok) {
@@ -579,9 +598,10 @@ export class ZopalishAiRouter {
     throw lastErr || new Error('Gemini request failed');
   }
 
-  _qualityOk(text) {
+  _qualityOk(text, expectJson = false) {
     const clean = String(text || '').trim();
     if (clean.length < 12) return false;
+    if (/[\u3400-\u9fff\u3040-\u30ff]/.test(clean)) return false;
     const low = clean.slice(0, 80).toLowerCase();
     if (
       ['rate limit exceeded', 'quota exceeded', 'invalid api key', '502 bad gateway'].some((e) =>
@@ -589,6 +609,18 @@ export class ZopalishAiRouter {
       )
     ) {
       return false;
+    }
+    if (expectJson) {
+      const stripped = clean.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+      const start = stripped.indexOf('{');
+      const end = stripped.lastIndexOf('}');
+      if (start === -1 || end <= start) return false;
+      try {
+        const parsed = JSON.parse(stripped.slice(start, end + 1));
+        if (!parsed || typeof parsed !== 'object') return false;
+      } catch {
+        return false;
+      }
     }
     return true;
   }
@@ -634,7 +666,8 @@ export class ZopalishAiRouter {
     maxTokens = 450,
     temperature = 0.35,
     allowCache = true,
-    maxTotalMs = 9_500,
+    maxTotalMs = 18_000,
+    expectJson = false,
   }) {
     this._rollDailyBudget();
     const tStart = performance.now();
@@ -693,9 +726,9 @@ export class ZopalishAiRouter {
       try {
         const res =
           spec.id === 'gemini_free'
-            ? await this._invokeGemini(spec, sysC, usrC, maxTokens, temperature)
+            ? await this._invokeGemini(spec, sysC, usrC, maxTokens, temperature, expectJson)
             : await this._invokeOpenAiCompat(spec, sysC, usrC, maxTokens, temperature);
-        if (!this._qualityOk(res.text)) {
+        if (!this._qualityOk(res.text, expectJson)) {
           throw new Error('quality_gate_rejected');
         }
         const latMs = performance.now() - pt0;

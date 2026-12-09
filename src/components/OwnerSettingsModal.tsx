@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Database, Package, Plus, RefreshCw, Settings, Trash2, X } from 'lucide-react';
-import type { CategoryItem, Product, ShopInfo } from '../types';
-import { formatVnd } from '../utils/instagram';
+import {
+  Check,
+  Copy,
+  Database,
+  Download,
+  FileSpreadsheet,
+  Package,
+  Plus,
+  RefreshCw,
+  Settings,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { CategoryItem, CustomerOrder, Product, ShopInfo } from '../types';
+import { copyTextSafely, formatVnd } from '../utils/instagram';
 
 interface DbStatusInfo {
   ok: boolean;
@@ -14,6 +26,7 @@ interface DbStatusInfo {
     categories: number;
     inquiries: number;
     aiLogs: number;
+    orders?: number;
   };
 }
 
@@ -38,7 +51,19 @@ interface OwnerSettingsModalProps {
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'settings' | 'products' | 'inquiries';
+type AdminTab = 'orders' | 'products' | 'inquiries' | 'settings';
+
+const APPS_SCRIPT_SNIPPET = `function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["Mã đơn", "Thời gian", "Tên khách hàng", "Địa chỉ", "SĐT", "Instagram", "Sản phẩm muốn mua", "Trạng thái"]);
+  }
+  var d = JSON.parse(e.postData.contents);
+  sheet.appendRow([d.orderCode, d.createdAt, d.customerName, d.address, "'" + d.phone, d.customerIg, d.productName, d.status || "Mới"]);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+const ORDER_STATUSES = ['Mới', 'Đã báo giá', 'Đã chốt', 'Đã giao', 'Đã hủy'];
 
 export function OwnerSettingsModal({
   open,
@@ -50,7 +75,7 @@ export function OwnerSettingsModal({
   onCatalogRefresh,
   onToast,
 }: OwnerSettingsModalProps) {
-  const [tab, setTab] = useState<AdminTab>('products');
+  const [tab, setTab] = useState<AdminTab>('orders');
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
 
   // Tab 1: Settings
@@ -59,8 +84,18 @@ export function OwnerSettingsModal({
     shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
+  const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState(shop.sheetsWebhookUrl || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Orders & Excel tab
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [showSheetsGuide, setShowSheetsGuide] = useState(false);
+  const [showAppsScriptCode, setShowAppsScriptCode] = useState(false);
+  const [savingWebhook, setSavingWebhook] = useState(false);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [copiedFormula, setCopiedFormula] = useState(false);
 
   // Tab 2: Add / Edit Products
   const [showAddForm, setShowAddForm] = useState(false);
@@ -90,15 +125,23 @@ export function OwnerSettingsModal({
     } catch {
       // ignore
     }
+    setLoadingOrders(true);
     setLoadingInq(true);
     try {
-      const inqRes = await fetch('/api/inquiries').then((r) => r.json());
+      const [ordRes, inqRes] = await Promise.all([
+        fetch('/api/orders').then((r) => r.json()),
+        fetch('/api/inquiries').then((r) => r.json()),
+      ]);
+      if (ordRes?.ok && Array.isArray(ordRes.orders)) {
+        setOrders(ordRes.orders);
+      }
       if (inqRes?.ok && Array.isArray(inqRes.inquiries)) {
         setInquiries(inqRes.inquiries);
       }
     } catch {
       // ignore
     } finally {
+      setLoadingOrders(false);
       setLoadingInq(false);
     }
   }
@@ -109,6 +152,7 @@ export function OwnerSettingsModal({
       shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
     );
     setHours(shop.hours);
+    setSheetsWebhookUrl(shop.sheetsWebhookUrl || '');
     setError('');
     if (open) {
       fetchDbAndInquiries();
@@ -125,7 +169,7 @@ export function OwnerSettingsModal({
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, instagramHandle, hours }),
+        body: JSON.stringify({ name, instagramHandle, hours, sheetsWebhookUrl }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
@@ -138,6 +182,84 @@ export function OwnerSettingsModal({
       setSaving(false);
     }
   }
+
+  async function handleSaveWebhookOnly() {
+    setSavingWebhook(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/shop/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sheetsWebhookUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không lưu được Webhook.');
+      }
+      onSaved(data.shop);
+      onToast('Đã lưu link đồng bộ Google Sheets!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi lưu Webhook.');
+    } finally {
+      setSavingWebhook(false);
+    }
+  }
+
+  async function handleTestWebhook() {
+    setTestingWebhook(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/orders/test-webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ webhookUrl: sheetsWebhookUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || `Không kết nối được (${data.status || 'lỗi'}).`);
+      }
+      onToast('Đã gửi 1 dòng thử nghiệm sang Google Sheets thành công!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi thử webhook.');
+    } finally {
+      setTestingWebhook(false);
+    }
+  }
+
+  async function handleOrderStatusChange(orderId: number, status: string) {
+    try {
+      const resp = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không cập nhật được.');
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
+      onToast(`Đã đổi trạng thái ${data.order.orderCode} → ${status}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không cập nhật được trạng thái.');
+    }
+  }
+
+  async function handleDeleteOrder(order: CustomerOrder) {
+    try {
+      const resp = await fetch(`/api/orders/${order.id}`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được đơn.');
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
+      fetchDbAndInquiries();
+      onToast(`Đã xóa đơn ${order.orderCode}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không xóa được đơn hàng.');
+    }
+  }
+
+  const originUrl =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://ain-korea.onrender.com';
+  const importDataFormula = `=IMPORTDATA("${originUrl}/api/orders/export.csv")`;
 
   async function handleAddProduct(e: React.FormEvent) {
     e.preventDefault();
@@ -253,7 +375,7 @@ export function OwnerSettingsModal({
                 <Database size={12} />
                 <span>
                   {dbStatus?.connected
-                    ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · ${dbStatus.counts.inquiries} đơn hỏi`
+                    ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · ${dbStatus.counts.orders ?? orders.length} đơn đặt`
                     : 'Đang kiểm tra kết nối DB...'}
                 </span>
               </span>
@@ -262,6 +384,19 @@ export function OwnerSettingsModal({
         </div>
 
         <div className="admin-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'orders'}
+            className={`admin-tab-btn ${tab === 'orders' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('orders');
+              fetchDbAndInquiries();
+            }}
+          >
+            <FileSpreadsheet size={14} />
+            <span>Đơn đặt &amp; Excel ({orders.length})</span>
+          </button>
           <button
             type="button"
             role="tab"
@@ -298,6 +433,196 @@ export function OwnerSettingsModal({
 
         {error && (
           <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px' }}>{error}</div>
+        )}
+
+        {tab === 'orders' && (
+          <div className="admin-orders-pane">
+            <div className="admin-orders-toolbar">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <a
+                  href="/api/orders/export.xls"
+                  download="AIN-don-hang.xls"
+                  className="btn-primary"
+                  style={{ padding: '8px 13px', fontSize: '13px', textDecoration: 'none' }}
+                >
+                  <Download size={14} />
+                  <span>Tải Excel (.xls)</span>
+                </a>
+                <a
+                  href="/api/orders/export.csv"
+                  download="AIN-don-hang.csv"
+                  className="btn-pick-card"
+                  style={{ padding: '8px 12px', fontSize: '12.5px', textDecoration: 'none' }}
+                >
+                  <FileSpreadsheet size={14} />
+                  <span>Tải CSV</span>
+                </a>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ padding: '8px 12px', fontSize: '12.5px' }}
+                  onClick={() => setShowSheetsGuide((v) => !v)}
+                >
+                  <span>{showSheetsGuide ? 'Ẩn cấu hình Google Sheets' : 'Tự động đổ vào Google Sheets'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn-pick-card"
+                style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                onClick={fetchDbAndInquiries}
+              >
+                <RefreshCw size={13} />
+                <span>Làm mới</span>
+              </button>
+            </div>
+
+            {showSheetsGuide && (
+              <div className="sheets-sync-card">
+                <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '6px' }}>
+                  Cách tự động đồng bộ đơn sang Google Sheets / Excel:
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
+                  <strong>Cách 1 (Nhanh 5 giây):</strong> Mở 1 file Google Sheets trống, dán công thức này vào ô <code>A1</code> — đơn mới sẽ tự cập nhật vào bảng:
+                </div>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '12px' }}>
+                  <input
+                    type="text"
+                    readOnly
+                    className="chat-input"
+                    style={{ fontSize: '12px', padding: '7px 10px' }}
+                    value={importDataFormula}
+                  />
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    style={{ padding: '7px 10px', fontSize: '12px', flexShrink: 0 }}
+                    onClick={async () => {
+                      await copyTextSafely(importDataFormula);
+                      setCopiedFormula(true);
+                      setTimeout(() => setCopiedFormula(false), 1800);
+                      onToast('Đã sao chép công thức Google Sheets!');
+                    }}
+                  >
+                    {copiedFormula ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copiedFormula ? 'Đã chép' : 'Chép'}</span>
+                  </button>
+                </div>
+
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '6px' }}>
+                  <strong>Cách 2 (Đẩy tức thì 0 giây qua Apps Script Webhook):</strong> Dán URL Web App Google Apps Script vào đây:
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                  <input
+                    type="url"
+                    className="chat-input"
+                    style={{ flex: 1, minWidth: '210px', fontSize: '12.5px', padding: '7px 10px' }}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    value={sheetsWebhookUrl}
+                    onChange={(e) => setSheetsWebhookUrl(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                    disabled={savingWebhook}
+                    onClick={handleSaveWebhookOnly}
+                  >
+                    {savingWebhook ? 'Đang lưu...' : 'Lưu Webhook'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                    disabled={testingWebhook || !sheetsWebhookUrl.trim()}
+                    onClick={handleTestWebhook}
+                  >
+                    {testingWebhook ? 'Đang thử...' : 'Test gửi thử'}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAppsScriptCode((v) => !v)}
+                  style={{
+                    border: 'none',
+                    background: 'none',
+                    color: 'var(--ain-burgundy)',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    padding: 0,
+                  }}
+                >
+                  {showAppsScriptCode ? 'Ẩn mã Apps Script' : 'Xem 8 dòng mã Google Apps Script để tạo Webhook →'}
+                </button>
+                {showAppsScriptCode && (
+                  <pre className="apps-script-pre">{APPS_SCRIPT_SNIPPET}</pre>
+                )}
+              </div>
+            )}
+
+            <div className="admin-list-scroll">
+              {loadingOrders ? (
+                <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                  Đang tải đơn hàng...
+                </div>
+              ) : orders.length === 0 ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
+                  Chưa có đơn nào từ Form đặt hàng nhanh. Khi khách gửi đơn, thông tin sẽ tự động hiển thị tại đây và sẵn sàng tải về file Excel.
+                </div>
+              ) : (
+                orders.map((o) => (
+                  <div key={o.id} className="admin-order-row">
+                    <div className="admin-order-head">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <strong>{o.orderCode}</strong>
+                        <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                          {new Date(o.createdAt).toLocaleString('vi-VN')}
+                        </span>
+                        {o.sheetSynced && (
+                          <span className="sheet-sync-badge">✓ Đã đẩy Sheet</span>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <select
+                          className="order-status-select"
+                          value={o.status}
+                          onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
+                          aria-label={`Trạng thái ${o.orderCode}`}
+                        >
+                          {ORDER_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '4px 7px', color: '#a1253a' }}
+                          onClick={() => handleDeleteOrder(o)}
+                          aria-label={`Xóa đơn ${o.orderCode}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="admin-order-body">
+                      <div>
+                        <strong>Khách:</strong> {o.customerName} · <strong>SĐT:</strong> {o.phone} ·{' '}
+                        <strong>IG:</strong> {o.customerIg}
+                      </div>
+                      <div>
+                        <strong>Địa chỉ:</strong> {o.address}
+                      </div>
+                      <div>
+                        <strong>Sản phẩm muốn mua:</strong> {o.productName}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         )}
 
         {tab === 'settings' && (

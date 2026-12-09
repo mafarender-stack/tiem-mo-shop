@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Instagram, Sparkles, Store } from 'lucide-react';
+import { ClipboardList, Instagram, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, Product } from '../types';
 
 interface AiGiftStudioProps {
   shopName?: string;
   aiStatus?: AiStatusResponse | null;
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
+  onPrefillOrderForm?: (productSummary: string) => void;
   onInspectProduct: (product: Product) => void;
 }
 
@@ -51,6 +52,7 @@ function formatPriceShort(amount: number): string {
 export function AiGiftStudio({
   shopName = 'AIN',
   onSendComboToZalo,
+  onPrefillOrderForm,
   onInspectProduct,
 }: AiGiftStudioProps) {
   const [recipient, setRecipient] = useState(RECIPIENTS[0]);
@@ -72,7 +74,7 @@ export function AiGiftStudio({
     setLoading(true);
     setError('');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
+    const timer = setTimeout(() => controller.abort(), 24_000);
     try {
       const resp = await fetch('/api/ai/recommend', {
         method: 'POST',
@@ -327,23 +329,49 @@ export function AiGiftStudio({
                         </div>
                         <span className="product-price-note">*Giá mang tính chất tham khảo</span>
                       </div>
-                      <button
-                        type="button"
-                        className="btn-zalo-card"
-                        style={{ padding: '11px 16px' }}
-                        onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
-                      >
-                        <Instagram size={16} />
-                        <span>
-                          {result.products.some((p) => p.isCustomPick)
-                            ? 'Gửi yêu cầu pick sang Instagram'
-                            : 'Gửi combo này sang Instagram'}
-                        </span>
-                      </button>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                        {onPrefillOrderForm && (
+                          <button
+                            type="button"
+                            className="btn-pick-card"
+                            style={{ padding: '10px 14px' }}
+                            onClick={() =>
+                              onPrefillOrderForm(result.products.map((p) => p.name).join(' + '))
+                            }
+                          >
+                            <ClipboardList size={15} />
+                            <span>Điền form đặt nhanh</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-zalo-card"
+                          style={{ padding: '11px 16px' }}
+                          onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
+                        >
+                          <Instagram size={16} />
+                          <span>
+                            {result.products.some((p) => p.isCustomPick)
+                              ? 'Gửi yêu cầu pick sang Instagram'
+                              : 'Gửi combo này sang Instagram'}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </>
                 ) : (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
+                    {onPrefillOrderForm && (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '10px 14px' }}
+                        onClick={() => onPrefillOrderForm(description.trim())}
+                      >
+                        <ClipboardList size={15} />
+                        <span>Điền form đặt nhanh</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn-zalo-card"

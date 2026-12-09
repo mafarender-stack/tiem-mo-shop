@@ -241,14 +241,15 @@ a {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 24px;
-  font-size: 14.5px;
+  gap: 18px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--ink-muted);
 }
 
 .nav-links a {
   padding: 6px 4px;
+  white-space: nowrap;
   transition: color 0.16s ease;
 }
 
@@ -1816,6 +1817,191 @@ a {
 
 @media (max-width: 640px) {
   .admin-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Quick Order Form & Excel / Google Sheets Dashboard */
+.quick-order-card {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 28px;
+  padding: 28px;
+  border-radius: var(--radius-card);
+  background: #ffffff;
+  border: 1px solid var(--border-warm);
+  box-shadow: var(--shadow-soft);
+  align-items: start;
+}
+
+.quick-order-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: #fff3f5;
+  border: 1px solid var(--border-warm);
+  color: var(--ain-burgundy);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.quick-order-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.quick-order-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quick-order-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.quick-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-cocoa);
+}
+
+.order-success-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: #fff7f8;
+  border: 1px solid rgba(143, 21, 38, 0.25);
+  color: var(--ink-cocoa);
+}
+
+.order-success-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ain-burgundy);
+}
+
+.order-success-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+}
+
+.chat-backup-order-link {
+  border: none;
+  background: none;
+  padding: 4px 0 0;
+  text-align: center;
+  color: var(--ain-burgundy);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-orders-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sheets-sync-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-warm);
+  margin-bottom: 12px;
+}
+
+.apps-script-pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  color: var(--ink-cocoa);
+}
+
+.admin-order-row {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--bg-milk);
+  border: 1px solid var(--border-soft);
+}
+
+.admin-order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.admin-order-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--ink-cocoa);
+}
+
+.sheet-sync-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9f9f0;
+  color: #157347;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.order-status-select {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-warm);
+  background: #ffffff;
+  color: var(--ink-cocoa);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .quick-order-card {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .quick-order-grid {
     grid-template-columns: 1fr;
   }
 }

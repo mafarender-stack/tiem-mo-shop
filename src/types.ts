@@ -12,6 +12,22 @@ export interface ShopInfo {
   hoursWeekend?: string;
   location: string;
   greeting: string;
+  sheetsWebhookUrl?: string;
+}
+
+export interface CustomerOrder {
+  id: number;
+  orderCode: string;
+  customerName: string;
+  address: string;
+  phone: string;
+  customerIg: string;
+  productName: string;
+  note?: string;
+  status: string;
+  sheetSynced: boolean;
+  sheetError?: string;
+  createdAt: string;
 }
 
 export type SeasonId = 'christmas' | 'new_year' | 'spring' | 'summer' | 'autumn';

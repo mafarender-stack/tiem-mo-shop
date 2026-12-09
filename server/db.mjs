@@ -153,6 +153,7 @@ async function ensureSchemaAndSeed() {
       hours_weekend TEXT,
       location TEXT NOT NULL,
       greeting TEXT NOT NULL,
+      sheets_webhook_url TEXT,
       updated_at TEXT NOT NULL
     )`,
     `CREATE TABLE IF NOT EXISTS categories (
@@ -200,9 +201,29 @@ async function ensureSchemaAndSeed() {
       provider TEXT,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_code TEXT NOT NULL UNIQUE,
+      customer_name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      customer_ig TEXT NOT NULL,
+      product_name TEXT NOT NULL,
+      note TEXT,
+      status TEXT NOT NULL DEFAULT 'Mới',
+      sheet_synced INTEGER NOT NULL DEFAULT 0,
+      sheet_error TEXT,
+      created_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
+
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN sheets_webhook_url TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
 
   const seed = readSeedJson();
   const now = new Date().toISOString();
@@ -301,6 +322,10 @@ function rowToShop(row) {
     hoursWeekend: row.hours_weekend ? String(row.hours_weekend) : '9h – 3h',
     location: String(row.location || ''),
     greeting: String(row.greeting || ''),
+    sheetsWebhookUrl:
+      (row.sheets_webhook_url && String(row.sheets_webhook_url).trim()) ||
+      String(process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim() ||
+      '',
   };
 
   if (process.env.SHOP_NAME && String(process.env.SHOP_NAME).trim()) {
@@ -385,11 +410,18 @@ export async function updateShopSettings(payload) {
   if (typeof payload.location === 'string' && payload.location.trim()) {
     next.location = payload.location.trim().slice(0, 140);
   }
+  if (typeof payload.sheetsWebhookUrl === 'string') {
+    const trimmedHook = payload.sheetsWebhookUrl.trim().slice(0, 400);
+    if (trimmedHook && !/^https:\/\//i.test(trimmedHook)) {
+      throw new Error('Webhook Google Sheets phải bắt đầu bằng https://');
+    }
+    next.sheetsWebhookUrl = trimmedHook;
+  }
 
   await exec(
     `UPDATE shop_settings
      SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, tagline = ?,
-         zalo_display = ?, hours = ?, location = ?, updated_at = ?
+         zalo_display = ?, hours = ?, location = ?, sheets_webhook_url = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -400,6 +432,7 @@ export async function updateShopSettings(payload) {
       next.zaloDisplay,
       next.hours,
       next.location,
+      next.sheetsWebhookUrl || '',
       new Date().toISOString(),
     ],
   );
@@ -641,13 +674,116 @@ export async function logAiRecommendation(input) {
   }
 }
 
+const VALID_ORDER_STATUSES = ['Mới', 'Đã báo giá', 'Đã chốt', 'Đã giao', 'Đã hủy'];
+
+function rowToOrder(r) {
+  return {
+    id: Number(r.id),
+    orderCode: String(r.order_code || ''),
+    customerName: String(r.customer_name || ''),
+    address: String(r.address || ''),
+    phone: String(r.phone || ''),
+    customerIg: String(r.customer_ig || ''),
+    productName: String(r.product_name || ''),
+    note: r.note ? String(r.note) : '',
+    status: String(r.status || 'Mới'),
+    sheetSynced: Boolean(Number(r.sheet_synced || 0)),
+    sheetError: r.sheet_error ? String(r.sheet_error) : '',
+    createdAt: String(r.created_at || ''),
+  };
+}
+
+export async function createOrder(input) {
+  await initDb();
+  const customerName = String(input.customerName || '').trim().slice(0, 100);
+  const address = String(input.address || '').trim().slice(0, 240);
+  const phone = String(input.phone || '').trim().slice(0, 32);
+  const customerIg = String(input.customerIg || '').trim().slice(0, 80);
+  const productName = String(input.productName || '').trim().slice(0, 500);
+  const note = String(input.note || '').trim().slice(0, 400);
+
+  if (!customerName) throw new Error('Vui lòng nhập tên của bạn.');
+  if (!address) throw new Error('Vui lòng nhập địa chỉ nhận hàng.');
+  if (!phone) throw new Error('Vui lòng nhập số điện thoại.');
+  if (!customerIg) throw new Error('Vui lòng nhập Instagram của bạn.');
+  if (!productName) throw new Error('Vui lòng nhập tên sản phẩm muốn mua.');
+
+  const nowDate = new Date();
+  const yymmdd = nowDate.toISOString().slice(2, 10).replace(/-/g, '');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  const orderCode = `AIN-${yymmdd}-${rand}`;
+  const createdAt = nowDate.toISOString();
+
+  const res = await exec(
+    `INSERT INTO orders (
+      order_code, customer_name, address, phone, customer_ig,
+      product_name, note, status, sheet_synced, sheet_error, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Mới', 0, '', ?)`,
+    [orderCode, customerName, address, phone, customerIg, productName, note, createdAt],
+  );
+
+  const row = await queryOne('SELECT * FROM orders WHERE id = ?', [res.lastInsertRowid]);
+  return row ? rowToOrder(row) : {
+    id: res.lastInsertRowid,
+    orderCode,
+    customerName,
+    address,
+    phone,
+    customerIg,
+    productName,
+    note,
+    status: 'Mới',
+    sheetSynced: false,
+    sheetError: '',
+    createdAt,
+  };
+}
+
+export async function markOrderSheetSync(id, synced, errorMsg = '') {
+  await initDb();
+  await exec(
+    'UPDATE orders SET sheet_synced = ?, sheet_error = ? WHERE id = ?',
+    [synced ? 1 : 0, String(errorMsg || '').slice(0, 240), Number(id)],
+  );
+}
+
+export async function listOrders(limit = 200) {
+  await initDb();
+  const safeLimit = Math.max(1, Math.min(500, Number(limit) || 200));
+  const rows = await queryAll(`SELECT * FROM orders ORDER BY id DESC LIMIT ${safeLimit}`);
+  return rows.map(rowToOrder);
+}
+
+export async function updateOrderStatus(id, status) {
+  await initDb();
+  const cleanStatus = VALID_ORDER_STATUSES.includes(String(status || ''))
+    ? String(status)
+    : 'Mới';
+  const res = await exec('UPDATE orders SET status = ? WHERE id = ?', [cleanStatus, Number(id)]);
+  if (res.changes === 0) {
+    throw new Error('Không tìm thấy đơn hàng để cập nhật.');
+  }
+  const row = await queryOne('SELECT * FROM orders WHERE id = ?', [Number(id)]);
+  return row ? rowToOrder(row) : null;
+}
+
+export async function deleteOrder(id) {
+  await initDb();
+  const res = await exec('DELETE FROM orders WHERE id = ?', [Number(id)]);
+  if (res.changes === 0) {
+    throw new Error('Không tìm thấy đơn hàng để xóa.');
+  }
+  return { deletedId: Number(id) };
+}
+
 export async function getDbStatus() {
   await initDb();
-  const [prodRow, catRow, inqRow, aiRow] = await Promise.all([
+  const [prodRow, catRow, inqRow, aiRow, orderRow] = await Promise.all([
     queryOne('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1'),
     queryOne('SELECT COUNT(*) AS cnt FROM categories'),
     queryOne('SELECT COUNT(*) AS cnt FROM inquiries'),
     queryOne('SELECT COUNT(*) AS cnt FROM ai_logs'),
+    queryOne('SELECT COUNT(*) AS cnt FROM orders'),
   ]);
 
   return {
@@ -661,6 +797,7 @@ export async function getDbStatus() {
       categories: Number(catRow?.cnt || 0),
       inquiries: Number(inqRow?.cnt || 0),
       aiLogs: Number(aiRow?.cnt || 0),
+      orders: Number(orderRow?.cnt || 0),
     },
   };
 }

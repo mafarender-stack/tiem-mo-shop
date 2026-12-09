@@ -8,6 +8,7 @@ import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
+import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
 import { SeasonalMusicPlayer } from './components/SeasonalMusicPlayer';
 import type {
@@ -56,6 +57,7 @@ export function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatTab, setChatTab] = useState<ChatTab>('zalo');
   const [draftNote, setDraftNote] = useState('');
+  const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -200,6 +202,16 @@ export function App() {
     showToast('Đã mở khung gửi yêu cầu pick đồ Hàn qua Instagram!');
   }
 
+  function handlePrefillQuickOrder(productSummary: string) {
+    if (productSummary.trim()) {
+      setOrderPrefillText(productSummary.trim());
+    }
+    const el = document.getElementById('dat-hang-nhanh');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   return (
     <>
       <SeasonalCanvas season={resolvedSeason} enabled={true} />
@@ -245,7 +257,15 @@ export function App() {
           shopName={shopData.shop.name}
           aiStatus={aiStatus}
           onSendComboToZalo={handleSendComboToZalo}
+          onPrefillOrderForm={handlePrefillQuickOrder}
           onInspectProduct={setInspectProduct}
+        />
+
+        <QuickOrderForm
+          shop={shopData.shop}
+          inquiryItems={inquiryItems}
+          prefillProductText={orderPrefillText}
+          onToast={showToast}
         />
 
         <HowToBuyAndFaq
@@ -307,6 +327,7 @@ export function App() {
         onRemoveItem={removeInquiryItem}
         onClearItems={() => setInquiryItems([])}
         onInspectProduct={setInspectProduct}
+        onGoToQuickOrder={handlePrefillQuickOrder}
         onToast={showToast}
       />
 
