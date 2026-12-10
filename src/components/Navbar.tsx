@@ -58,7 +58,7 @@ export function Navbar({
         <a href="#top" className="brand">
           <span className="brand-mark">
             <img
-              src="/images/ain-logo.jpg?v=da3"
+              src="/images/ain-logo.jpg?v=da4"
               alt={`${shopName} Seoul Studio Select Shop`}
               className="brand-logo-img"
             />

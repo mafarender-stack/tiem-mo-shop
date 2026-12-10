@@ -497,7 +497,7 @@ export function App() {
         <div className="container footer-inner">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <img
-              src="/images/ain-logo.jpg?v=da3"
+              src="/images/ain-logo.jpg?v=da4"
               alt="AIN Seoul Studio"
               className="footer-logo-img"
             />

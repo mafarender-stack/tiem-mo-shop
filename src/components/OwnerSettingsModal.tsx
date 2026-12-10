@@ -1167,7 +1167,7 @@ export function OwnerSettingsModal({
           </div>
         ) : !adminUser ? (
           <div className="admin-login-card">
-            <img src="/images/ain-logo.jpg?v=da3" alt="AIN Seoul Studio" className="admin-login-logo" />
+            <img src="/images/ain-logo.jpg?v=da4" alt="AIN Seoul Studio" className="admin-login-logo" />
             <h3
               id="owner-settings-title"
               style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
