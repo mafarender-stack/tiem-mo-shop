@@ -206,6 +206,19 @@ async function ensureSchemaAndSeed() {
       size_bytes INTEGER NOT NULL,
       created_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS confirmed_sales_stats (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sale_code TEXT UNIQUE NOT NULL,
+      product_summary TEXT NOT NULL,
+      total_quantity INTEGER NOT NULL DEFAULT 1,
+      total_amount INTEGER NOT NULL DEFAULT 0,
+      province TEXT NOT NULL,
+      delivery_method TEXT NOT NULL DEFAULT '',
+      delivery_area TEXT NOT NULL DEFAULT '',
+      staff_note TEXT NOT NULL DEFAULT '',
+      confirmed_by TEXT NOT NULL DEFAULT 'admin',
+      confirmed_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
@@ -942,6 +955,156 @@ export async function deleteProduct(id) {
   return { deletedId: id };
 }
 
+function containsPersonalContact(text) {
+  const s = String(text || '');
+  if (/(?<!\d)(?:\+84|0)(?:[\s.-]?\d){8,9}(?!\d)/.test(s)) return true;
+  if (/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(s)) return true;
+  return false;
+}
+
+export async function createConfirmedSale(input, adminUsername = 'admin') {
+  await initDb();
+  if (input?.confirmed !== true) {
+    throw new Error('Vui lòng tick xác nhận khách đã mua hàng trước khi ghi sổ.');
+  }
+
+  const productSummary = String(input.productSummary || '').trim().slice(0, 320);
+  if (!productSummary) {
+    throw new Error('Vui lòng chọn hoặc nhập món khách đã mua.');
+  }
+  const province = String(input.province || '').trim().slice(0, 90);
+  if (!province) {
+    throw new Error('Vui lòng chọn Tỉnh / Thành phố giao hàng.');
+  }
+
+  const deliveryMethod = String(input.deliveryMethod || '').trim().slice(0, 80);
+  const deliveryArea = String(input.deliveryArea || '').trim().slice(0, 120);
+  const staffNote = String(input.staffNote || '').trim().slice(0, 200);
+
+  if (
+    containsPersonalContact(productSummary) ||
+    containsPersonalContact(deliveryArea) ||
+    containsPersonalContact(staffNote)
+  ) {
+    throw new Error(
+      "Để đảm bảo 0% dữ liệu cá nhân trên Cloud, không nhập SĐT/email vào ô lưu Cloud — hãy ghi vào ô 'Chi tiết giao hàng (chỉ xuất Excel trên máy)'.",
+    );
+  }
+
+  const totalQuantity = Math.max(1, Math.min(999, Math.round(Number(input.totalQuantity) || 1)));
+  const totalAmount = Math.max(0, Math.min(500_000_000, Math.round(Number(input.totalAmount) || 0)));
+
+  const d = new Date();
+  const ymd = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const rand = crypto.randomInt(1000, 9999);
+  const saleCode = `AIN-SL-${ymd}-${rand}`;
+  const confirmedAt = d.toISOString();
+  const confirmedBy = String(adminUsername || 'admin').slice(0, 40);
+
+  const res = await exec(
+    `INSERT INTO confirmed_sales_stats (
+      sale_code, product_summary, total_quantity, total_amount,
+      province, delivery_method, delivery_area, staff_note, confirmed_by, confirmed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      saleCode,
+      productSummary,
+      totalQuantity,
+      totalAmount,
+      province,
+      deliveryMethod,
+      deliveryArea,
+      staffNote,
+      confirmedBy,
+      confirmedAt,
+    ],
+  );
+
+  const inserted = await queryOne('SELECT * FROM confirmed_sales_stats WHERE id = ?', [
+    Number(res.lastInsertRowid || 0),
+  ]);
+  const row = inserted || {
+    id: Number(res.lastInsertRowid || 0),
+    sale_code: saleCode,
+    product_summary: productSummary,
+    total_quantity: totalQuantity,
+    total_amount: totalAmount,
+    province,
+    delivery_method: deliveryMethod,
+    delivery_area: deliveryArea,
+    staff_note: staffNote,
+    confirmed_by: confirmedBy,
+    confirmed_at: confirmedAt,
+  };
+  return {
+    id: Number(row.id),
+    saleCode: String(row.sale_code),
+    productSummary: String(row.product_summary),
+    totalQuantity: Number(row.total_quantity || 1),
+    totalAmount: Number(row.total_amount || 0),
+    province: String(row.province),
+    deliveryMethod: String(row.delivery_method || ''),
+    deliveryArea: String(row.delivery_area || ''),
+    staffNote: String(row.staff_note || ''),
+    confirmedBy: String(row.confirmed_by || 'admin'),
+    confirmedAt: String(row.confirmed_at),
+  };
+}
+
+export async function listConfirmedSales() {
+  await initDb();
+  const rows = await queryAll(
+    'SELECT * FROM confirmed_sales_stats ORDER BY confirmed_at DESC, id DESC LIMIT 500',
+  );
+  const sales = rows.map((row) => ({
+    id: Number(row.id),
+    saleCode: String(row.sale_code),
+    productSummary: String(row.product_summary),
+    totalQuantity: Number(row.total_quantity || 1),
+    totalAmount: Number(row.total_amount || 0),
+    province: String(row.province),
+    deliveryMethod: String(row.delivery_method || ''),
+    deliveryArea: String(row.delivery_area || ''),
+    staffNote: String(row.staff_note || ''),
+    confirmedBy: String(row.confirmed_by || 'admin'),
+    confirmedAt: String(row.confirmed_at),
+  }));
+
+  const byProvinceMap = new Map();
+  let totalItems = 0;
+  let totalRevenue = 0;
+  for (const s of sales) {
+    totalItems += s.totalQuantity;
+    totalRevenue += s.totalAmount;
+    const prev = byProvinceMap.get(s.province) || { province: s.province, count: 0, revenue: 0 };
+    prev.count += 1;
+    prev.revenue += s.totalAmount;
+    byProvinceMap.set(s.province, prev);
+  }
+  const byProvince = Array.from(byProvinceMap.values()).sort(
+    (a, b) => b.count - a.count || b.revenue - a.revenue,
+  );
+
+  return {
+    sales,
+    summary: {
+      totalOrders: sales.length,
+      totalItems,
+      totalRevenue,
+      byProvince,
+    },
+  };
+}
+
+export async function deleteConfirmedSale(id) {
+  await initDb();
+  const res = await exec('DELETE FROM confirmed_sales_stats WHERE id = ?', [Number(id)]);
+  if (res.changes === 0) {
+    throw new Error('Không tìm thấy bản ghi thống kê này.');
+  }
+  return { deletedId: Number(id) };
+}
+
 export async function getDataHealthSummary() {
   await initDb();
   const status = await getDbStatus();
@@ -957,9 +1120,10 @@ export async function getDataHealthSummary() {
 
 export async function getDbStatus() {
   await initDb();
-  const [prodRow, catRow] = await Promise.all([
+  const [prodRow, catRow, salesRow] = await Promise.all([
     queryOne('SELECT COUNT(*) AS cnt FROM products WHERE is_active = 1'),
     queryOne('SELECT COUNT(*) AS cnt FROM categories'),
+    queryOne('SELECT COUNT(*) AS cnt FROM confirmed_sales_stats'),
   ]);
 
   return {
@@ -973,6 +1137,7 @@ export async function getDbStatus() {
     counts: {
       products: Number(prodRow?.cnt || 0),
       categories: Number(catRow?.cnt || 0),
+      confirmedSales: Number(salesRow?.cnt || 0),
     },
   };
 }

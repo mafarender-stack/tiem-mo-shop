@@ -454,6 +454,7 @@ export function App() {
         <AiGiftStudio
           shopName={shopData.shop.name}
           aiStatus={aiStatus}
+          products={shopData.products}
           cartItems={aiVisibleCartItems}
           onSendComboToZalo={handleSendComboToZalo}
           onPrefillOrderForm={handlePrefillQuickOrder}

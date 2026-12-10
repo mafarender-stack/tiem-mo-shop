@@ -5,8 +5,10 @@ import {
   BellRing,
   Check,
   Database,
+  Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   ImagePlus,
   Instagram,
   KeyRound,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
 import { formatVnd } from '../utils/instagram';
+import { DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
 
@@ -46,7 +49,7 @@ interface AdminUser {
   displayName: string;
 }
 
-export type AdminTab = 'notifications' | 'products' | 'system' | 'settings';
+export type AdminTab = 'notifications' | 'products' | 'sales' | 'system' | 'settings';
 
 interface EphemeralAlertItem {
   id: number;
@@ -55,6 +58,83 @@ interface EphemeralAlertItem {
   body: string;
   createdAt: string;
   isRead: boolean;
+}
+
+interface ConfirmedSaleRecord {
+  id: number;
+  saleCode: string;
+  productSummary: string;
+  totalQuantity: number;
+  totalAmount: number;
+  province: string;
+  deliveryMethod: string;
+  deliveryArea: string;
+  staffNote: string;
+  confirmedBy: string;
+  confirmedAt: string;
+}
+
+interface ConfirmedSalesSummary {
+  totalOrders: number;
+  totalItems: number;
+  totalRevenue: number;
+  byProvince: Array<{ province: string; count: number; revenue: number }>;
+}
+
+interface LocalDeliveryDetail {
+  localDeliveryAddress: string;
+  localStaffInfo: string;
+}
+
+const LOCAL_STAFF_DELIVERY_KEY = 'ain_staff_local_delivery_v1';
+
+function getLocalDeliveryMap(): Record<string, LocalDeliveryDetail> {
+  try {
+    const raw = localStorage.getItem(LOCAL_STAFF_DELIVERY_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalDeliveryEntry(saleCode: string, detail: LocalDeliveryDetail) {
+  try {
+    const map = getLocalDeliveryMap();
+    if (detail.localDeliveryAddress.trim() || detail.localStaffInfo.trim()) {
+      map[saleCode] = {
+        localDeliveryAddress: detail.localDeliveryAddress.trim(),
+        localStaffInfo: detail.localStaffInfo.trim(),
+      };
+      localStorage.setItem(LOCAL_STAFF_DELIVERY_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function removeLocalDeliveryEntry(saleCode: string) {
+  try {
+    const map = getLocalDeliveryMap();
+    if (map[saleCode]) {
+      delete map[saleCode];
+      localStorage.setItem(LOCAL_STAFF_DELIVERY_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function escapeHtmlCell(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function escapeCsvCell(val: unknown): string {
+  const s = String(val ?? '').replace(/\r?\n/g, ' ');
+  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 interface OwnerSettingsModalProps {
@@ -224,11 +304,53 @@ export function OwnerSettingsModal({
       : 'unsupported',
   );
 
+  // Confirmed Sales Stats & Client-Side Excel Export (2-layer zero-PII Cloud)
+  const [sales, setSales] = useState<ConfirmedSaleRecord[]>([]);
+  const [salesSummary, setSalesSummary] = useState<ConfirmedSalesSummary>({
+    totalOrders: 0,
+    totalItems: 0,
+    totalRevenue: 0,
+    byProvince: [],
+  });
+  const [loadingSales, setLoadingSales] = useState(false);
+  const [savingSale, setSavingSale] = useState(false);
+  const [salesProvinceFilter, setSalesProvinceFilter] = useState('all');
+  const [saleDropdownProdId, setSaleDropdownProdId] = useState('');
+  const [salePickedItems, setSalePickedItems] = useState<Array<{ product: Product; quantity: number }>>([]);
+  const [saleCustomText, setSaleCustomText] = useState('');
+  const [saleAmountInput, setSaleAmountInput] = useState('');
+  const [saleProvince, setSaleProvince] = useState(VIETNAM_PROVINCES[0]);
+  const [saleDeliveryMethod, setSaleDeliveryMethod] = useState(DELIVERY_METHODS[0]);
+  const [saleDeliveryArea, setSaleDeliveryArea] = useState('');
+  const [saleStaffNote, setSaleStaffNote] = useState('');
+  const [saleLocalAddress, setSaleLocalAddress] = useState('');
+  const [saleLocalStaffInfo, setSaleLocalStaffInfo] = useState('');
+  const [saleConfirmed, setSaleConfirmed] = useState(false);
+  const [localDeliveryMap, setLocalDeliveryMap] = useState<Record<string, LocalDeliveryDetail>>(() =>
+    getLocalDeliveryMap(),
+  );
+
   // System & Safe Cache Control
   const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
   const [loadingSystem, setLoadingSystem] = useState(false);
   const [clearingScope, setClearingScope] = useState('');
   const [sysNotice, setSysNotice] = useState('');
+
+  async function loadConfirmedSales() {
+    setLoadingSales(true);
+    try {
+      const res = await fetch('/api/admin/sales').then((r) => r.json());
+      if (res?.ok) {
+        setSales(Array.isArray(res.sales) ? res.sales : []);
+        if (res.summary) setSalesSummary(res.summary);
+        setLocalDeliveryMap(getLocalDeliveryMap());
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingSales(false);
+    }
+  }
 
   async function loadAlerts() {
     setLoadingAlerts(true);
@@ -258,8 +380,11 @@ export function OwnerSettingsModal({
       if (dbRes?.ok) setDbStatus(dbRes);
       if (prodsRes?.ok && Array.isArray(prodsRes.products)) {
         setAdminProducts(prodsRes.products);
+        if (!saleDropdownProdId && prodsRes.products.length > 0) {
+          setSaleDropdownProdId(prodsRes.products[0].id);
+        }
       }
-      await loadAlerts();
+      await Promise.all([loadAlerts(), loadConfirmedSales()]);
     } catch {
       // ignore
     }
@@ -363,9 +488,234 @@ export function OwnerSettingsModal({
     setSystemStatus(null);
     setAlerts([]);
     setUnreadCount(0);
+    setSales([]);
+    setSalesSummary({ totalOrders: 0, totalItems: 0, totalRevenue: 0, byProvince: [] });
     onAlertsUpdated?.(0, []);
     onAdminAuthChange?.(false);
     onToast('Đã đăng xuất tài khoản Quản trị.');
+  }
+
+  function handleAddSaleProduct() {
+    const pid = saleDropdownProdId || displayProducts[0]?.id;
+    const found = displayProducts.find((p) => p.id === pid);
+    if (!found) return;
+    setSalePickedItems((prev) => {
+      const idx = prev.findIndex((x) => x.product.id === found.id);
+      const next =
+        idx >= 0
+          ? prev.map((x, i) => (i === idx ? { ...x, quantity: Math.min(99, x.quantity + 1) } : x))
+          : [...prev, { product: found, quantity: 1 }];
+      const autoSum = next.reduce((s, it) => s + it.product.price * it.quantity, 0);
+      setSaleAmountInput(String(autoSum));
+      return next;
+    });
+  }
+
+  function handleUpdateSaleItemQty(productId: string, delta: number) {
+    setSalePickedItems((prev) => {
+      const next = prev
+        .map((it) =>
+          it.product.id === productId
+            ? { ...it, quantity: Math.max(0, Math.min(99, it.quantity + delta)) }
+            : it,
+        )
+        .filter((it) => it.quantity > 0);
+      const autoSum = next.reduce((s, it) => s + it.product.price * it.quantity, 0);
+      setSaleAmountInput(autoSum > 0 ? String(autoSum) : '');
+      return next;
+    });
+  }
+
+  async function handleSaveConfirmedSale(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!saleConfirmed) {
+      setError('Bắt buộc tick xác nhận khách ĐÃ MUA HÀNG trước khi ghi vào file Excel thống kê.');
+      return;
+    }
+
+    const parts: string[] = salePickedItems.map((it) => `${it.quantity}x ${it.product.name}`);
+    if (saleCustomText.trim()) parts.push(saleCustomText.trim());
+    const productSummary = parts.join(' + ');
+    if (!productSummary) {
+      setError('Vui lòng chọn ít nhất 1 sản phẩm hoặc nhập tên món khách đã mua.');
+      return;
+    }
+
+    const totalQuantity = Math.max(
+      1,
+      salePickedItems.reduce((s, it) => s + it.quantity, 0) + (saleCustomText.trim() && salePickedItems.length === 0 ? 1 : 0),
+    );
+    const totalAmount = Math.max(
+      0,
+      Number(saleAmountInput) || salePickedItems.reduce((s, it) => s + it.product.price * it.quantity, 0),
+    );
+
+    setSavingSale(true);
+    try {
+      const resp = await fetch('/api/admin/sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          confirmed: true,
+          productSummary,
+          totalQuantity,
+          totalAmount,
+          province: saleProvince,
+          deliveryMethod: saleDeliveryMethod,
+          deliveryArea: saleDeliveryArea.trim(),
+          staffNote: saleStaffNote.trim(),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không ghi nhận được đơn đã mua.');
+      }
+
+      saveLocalDeliveryEntry(data.sale.saleCode, {
+        localDeliveryAddress: saleLocalAddress,
+        localStaffInfo: saleLocalStaffInfo,
+      });
+
+      setSalePickedItems([]);
+      setSaleCustomText('');
+      setSaleAmountInput('');
+      setSaleDeliveryArea('');
+      setSaleStaffNote('');
+      setSaleLocalAddress('');
+      setSaleLocalStaffInfo('');
+      setSaleConfirmed(false);
+
+      await Promise.all([loadConfirmedSales(), loadProtectedAdminData()]);
+      onToast(`Đã xác nhận đã mua & lưu thống kê (${data.sale.saleCode} · ${data.sale.province})!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi ghi nhận đơn đã mua.');
+    } finally {
+      setSavingSale(false);
+    }
+  }
+
+  async function handleDeleteConfirmedSale(sale: ConfirmedSaleRecord) {
+    setError('');
+    try {
+      const resp = await fetch(`/api/admin/sales/${sale.id}`, { method: 'DELETE' });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xoá được.');
+      removeLocalDeliveryEntry(sale.saleCode);
+      await loadConfirmedSales();
+      onToast(`Đã xoá bản ghi ${sale.saleCode}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi xoá bản ghi.');
+    }
+  }
+
+  function exportSalesFile(format: 'xls' | 'csv') {
+    const rowsToExport =
+      salesProvinceFilter === 'all'
+        ? sales
+        : sales.filter((s) => s.province === salesProvinceFilter);
+
+    if (rowsToExport.length === 0) {
+      onToast('Chưa có đơn nào ĐÃ XÁC NHẬN MUA HÀNG để xuất Excel.');
+      return;
+    }
+
+    const headers = [
+      'STT',
+      'Mã đơn ẩn danh',
+      'Ngày xác nhận mua',
+      'Sản phẩm đã mua',
+      'Số lượng',
+      'Giá trị tham khảo (VND)',
+      'Tỉnh / Thành phố',
+      'Hình thức giao',
+      'Khu vực chung (Cloud)',
+      'Nơi giao hàng chi tiết (máy NV)',
+      'Thông tin nội bộ (máy NV)',
+    ];
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    if (format === 'csv') {
+      const lines = [headers.map(escapeCsvCell).join(',')];
+      rowsToExport.forEach((s, idx) => {
+        const local = localDeliveryMap[s.saleCode] || { localDeliveryAddress: '', localStaffInfo: '' };
+        lines.push(
+          [
+            idx + 1,
+            s.saleCode,
+            new Date(s.confirmedAt).toLocaleString('vi-VN'),
+            s.productSummary,
+            s.totalQuantity,
+            s.totalAmount,
+            s.province,
+            s.deliveryMethod,
+            s.deliveryArea,
+            local.localDeliveryAddress,
+            local.localStaffInfo,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+      });
+      const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `AIN-thong-ke-da-mua-${dateTag}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast(`Đã xuất ${rowsToExport.length} đơn đã xác nhận ra CSV!`);
+      return;
+    }
+
+    const totalAmt = rowsToExport.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalQty = rowsToExport.reduce((sum, s) => sum + s.totalQuantity, 0);
+    const bodyRows = rowsToExport
+      .map((s, idx) => {
+        const local = localDeliveryMap[s.saleCode] || { localDeliveryAddress: '', localStaffInfo: '' };
+        return `<tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtmlCell(s.saleCode)}</td>
+          <td>${escapeHtmlCell(new Date(s.confirmedAt).toLocaleString('vi-VN'))}</td>
+          <td>${escapeHtmlCell(s.productSummary)}</td>
+          <td>${s.totalQuantity}</td>
+          <td>${s.totalAmount}</td>
+          <td>${escapeHtmlCell(s.province)}</td>
+          <td>${escapeHtmlCell(s.deliveryMethod)}</td>
+          <td>${escapeHtmlCell(s.deliveryArea)}</td>
+          <td>${escapeHtmlCell(local.localDeliveryAddress)}</td>
+          <td>${escapeHtmlCell(local.localStaffInfo)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const html = `<!doctype html>
+<html><head><meta charset="utf-8" /></head><body>
+<table border="1" cellspacing="0" cellpadding="6">
+  <thead>
+    <tr><th colspan="11" style="background:#8f1526;color:#ffffff;font-size:14px;">THỐNG KÊ ĐƠN ĐÃ XÁC NHẬN MUA HÀNG — AIN (@ain2026_) · ẨN DANH KHÔNG LƯU SĐT/TÊN KHÁCH</th></tr>
+    <tr style="background:#fff2f4;font-weight:bold;">${headers.map((h) => `<th>${escapeHtmlCell(h)}</th>`).join('')}</tr>
+  </thead>
+  <tbody>
+    ${bodyRows}
+    <tr style="background:#f9f5f6;font-weight:bold;">
+      <td colspan="4">TỔNG CỘNG (${rowsToExport.length} đơn đã mua)</td>
+      <td>${totalQty}</td>
+      <td>${totalAmt}</td>
+      <td colspan="5">Xuất ngày ${escapeHtmlCell(new Date().toLocaleString('vi-VN'))}</td>
+    </tr>
+  </tbody>
+</table>
+</body></html>`;
+
+    const blob = new Blob([`\uFEFF${html}`], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `AIN-thong-ke-da-mua-${dateTag}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast(`Đã xuất ${rowsToExport.length} đơn đã xác nhận ra Excel (.xls)!`);
   }
 
   async function handleTestAlert() {
@@ -919,6 +1269,19 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
+                aria-selected={tab === 'sales'}
+                className={`admin-tab-btn ${tab === 'sales' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('sales');
+                  loadConfirmedSales();
+                }}
+              >
+                <FileSpreadsheet size={14} />
+                <span>Thống kê &amp; Excel ({sales.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={tab === 'system'}
                 className={`admin-tab-btn ${tab === 'system' ? 'active' : ''}`}
                 onClick={() => {
@@ -1426,6 +1789,363 @@ export function OwnerSettingsModal({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {tab === 'sales' && (
+              <div className="admin-orders-pane" style={{ maxHeight: '460px', overflowY: 'auto', paddingRight: '4px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="sys-safety-banner">
+                  <ShieldCheck size={18} style={{ flexShrink: 0 }} />
+                  <div>
+                    <strong>Nguyên tắc 0% dữ liệu cá nhân &amp; Chỉ ghi khi ĐÃ MUA:</strong> Tuyệt đối không thu thập người chưa mua. Cloud chỉ lưu <strong>thống kê ẩn danh theo Tỉnh/Thành phố &amp; sản phẩm</strong> sau khi nhân viên tick xác nhận đã mua. Địa chỉ giao chi tiết chỉ nằm trên máy nhân viên để xuất file Excel.
+                  </div>
+                </div>
+
+                <div className="channel-status-strip" style={{ marginBottom: 0 }}>
+                  <div className="channel-status-pill">
+                    <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>Đơn đã xác nhận mua</span>
+                    <strong style={{ fontSize: '16px', color: 'var(--ain-burgundy)' }}>{salesSummary.totalOrders} đơn</strong>
+                  </div>
+                  <div className="channel-status-pill">
+                    <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>Tổng số món đã chốt</span>
+                    <strong style={{ fontSize: '16px', color: 'var(--ain-burgundy)' }}>{salesSummary.totalItems} món</strong>
+                  </div>
+                  <div className="channel-status-pill">
+                    <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>Tổng giá trị tham khảo</span>
+                    <strong style={{ fontSize: '16px', color: '#13613c' }}>{formatVnd(salesSummary.totalRevenue)}</strong>
+                  </div>
+                </div>
+
+                {salesSummary.byProvince.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {salesSummary.byProvince.slice(0, 6).map((p) => (
+                      <span
+                        key={p.province}
+                        className="sheet-sync-badge"
+                        style={{ background: '#fff5f7', color: 'var(--ain-burgundy)', border: '1px solid #f0c2ca' }}
+                      >
+                        {p.province}: {p.count} đơn ({formatVnd(p.revenue)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveConfirmedSale} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)' }}>
+                    Ghi nhận đơn ĐÃ XÁC NHẬN MUA HÀNG
+                  </strong>
+
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <select
+                      className="catalog-select"
+                      style={{ flex: 1, minWidth: '190px' }}
+                      value={saleDropdownProdId || displayProducts[0]?.id || ''}
+                      onChange={(e) => setSaleDropdownProdId(e.target.value)}
+                      aria-label="Chọn món khách đã mua"
+                    >
+                      {displayProducts.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (~{formatVnd(p.price)})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                      onClick={handleAddSaleProduct}
+                    >
+                      <Plus size={14} />
+                      <span>Thêm món</span>
+                    </button>
+                  </div>
+
+                  {salePickedItems.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {salePickedItems.map((it) => (
+                        <div
+                          key={it.product.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '6px 10px',
+                            borderRadius: '9px',
+                            border: '1px solid var(--border-soft)',
+                            background: '#fffafa',
+                            fontSize: '12.5px',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, flex: 1 }}>{it.product.name}</span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                            <button
+                              type="button"
+                              className="btn-pick-card"
+                              style={{ padding: '2px 8px' }}
+                              onClick={() => handleUpdateSaleItemQty(it.product.id, -1)}
+                            >
+                              -
+                            </button>
+                            <strong>{it.quantity}</strong>
+                            <button
+                              type="button"
+                              className="btn-pick-card"
+                              style={{ padding: '2px 8px' }}
+                              onClick={() => handleUpdateSaleItemQty(it.product.id, 1)}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="admin-form-grid">
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Hoặc ghi thêm món pick riêng (nếu ngoài danh sách)"
+                      value={saleCustomText}
+                      onChange={(e) => setSaleCustomText(e.target.value)}
+                    />
+                    <input
+                      type="number"
+                      className="chat-input"
+                      placeholder="Tổng giá trị chốt đơn (VND)"
+                      value={saleAmountInput}
+                      onChange={(e) => setSaleAmountInput(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="admin-form-grid">
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Tỉnh / Thành phố (lướt chọn nhanh) *
+                      <select
+                        className="catalog-select"
+                        style={{ width: '100%', marginTop: '4px' }}
+                        value={saleProvince}
+                        onChange={(e) => setSaleProvince(e.target.value)}
+                        aria-label="Lướt chọn Tỉnh hoặc Thành phố"
+                      >
+                        {VIETNAM_PROVINCES.map((prov) => (
+                          <option key={prov} value={prov}>
+                            {prov}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Hình thức giao hàng
+                      <select
+                        className="catalog-select"
+                        style={{ width: '100%', marginTop: '4px' }}
+                        value={saleDeliveryMethod}
+                        onChange={(e) => setSaleDeliveryMethod(e.target.value)}
+                      >
+                        {DELIVERY_METHODS.map((dm) => (
+                          <option key={dm} value={dm}>
+                            {dm}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="admin-form-grid">
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Khu vực chung / Ghi chú đóng gói (ẩn danh - KHÔNG gõ SĐT)"
+                      value={saleDeliveryArea}
+                      onChange={(e) => setSaleDeliveryArea(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Ghi chú phân loại (vd: Quà Noel, Hẹn Thứ 2...)"
+                      value={saleStaffNote}
+                      onChange={(e) => setSaleStaffNote(e.target.value)}
+                    />
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '9px 11px',
+                      borderRadius: '10px',
+                      border: '1px dashed #df97a3',
+                      background: '#fff9fa',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '7px',
+                    }}
+                  >
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ain-burgundy)' }}>
+                      Nơi giao hàng &amp; thông tin nhân viên tự điền (CHỈ lưu cục bộ trên máy này để ghép vào file Excel — KHÔNG gửi lên Cloud):
+                    </span>
+                    <div className="admin-form-grid">
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Nơi giao hàng chi tiết (số nhà / đường / phường...)"
+                        value={saleLocalAddress}
+                        onChange={(e) => setSaleLocalAddress(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Thông tin nội bộ nhân viên (mã bill / ca trực / ghi chú ship)"
+                        value={saleLocalStaffInfo}
+                        onChange={(e) => setSaleLocalStaffInfo(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      color: '#13613c',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={saleConfirmed}
+                      onChange={(e) => setSaleConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      Xác nhận khách ĐÃ MUA HÀNG thành công tại shop (chỉ khi tick mới được ghi vào file Excel thống kê)
+                    </span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={savingSale || !saleConfirmed}
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    <Check size={14} />
+                    <span>{savingSale ? 'Đang ghi nhận...' : 'Xác nhận đã mua & Ghi sổ thống kê'}</span>
+                  </button>
+                </form>
+
+                <div className="admin-orders-toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                  <select
+                    className="catalog-select"
+                    style={{ maxWidth: '240px' }}
+                    value={salesProvinceFilter}
+                    onChange={(e) => setSalesProvinceFilter(e.target.value)}
+                    aria-label="Lọc thống kê theo tỉnh thành"
+                  >
+                    <option value="all">Tất cả Tỉnh / Thành phố ({sales.length})</option>
+                    {VIETNAM_PROVINCES.map((prov) => (
+                      <option key={prov} value={prov}>
+                        {prov}
+                      </option>
+                    ))}
+                  </select>
+                  <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                      onClick={() => exportSalesFile('xls')}
+                    >
+                      <Download size={14} />
+                      <span>Tải Excel (.xls)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '7px 11px', fontSize: '12.5px' }}
+                      onClick={() => exportSalesFile('csv')}
+                    >
+                      <FileSpreadsheet size={14} />
+                      <span>Tải CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '7px 10px', fontSize: '12px' }}
+                      onClick={loadConfirmedSales}
+                    >
+                      <RefreshCw size={13} />
+                      <span>Làm mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="admin-list-scroll">
+                  {loadingSales ? (
+                    <div style={{ padding: '18px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                      Đang tải thống kê...
+                    </div>
+                  ) : (
+                    (() => {
+                      const visibleSales =
+                        salesProvinceFilter === 'all'
+                          ? sales
+                          : sales.filter((s) => s.province === salesProvinceFilter);
+                      if (visibleSales.length === 0) {
+                        return (
+                          <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13px' }}>
+                            Chưa có đơn nào được xác nhận đã mua. Chỉ những đơn được nhân viên xác nhận mới xuất hiện và xuất ra Excel tại đây.
+                          </div>
+                        );
+                      }
+                      return visibleSales.map((s) => {
+                        const local = localDeliveryMap[s.saleCode];
+                        return (
+                          <div key={s.id} className="admin-order-row">
+                            <div className="admin-order-head">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                                <strong>{s.saleCode}</strong>
+                                <span className="sheet-sync-badge">{s.province}</span>
+                                <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                                  {new Date(s.confirmedAt).toLocaleString('vi-VN')}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn-pick-card"
+                                style={{ padding: '4px 7px', color: '#a1253a' }}
+                                onClick={() => handleDeleteConfirmedSale(s)}
+                                aria-label={`Xoá ${s.saleCode}`}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                            <div className="admin-order-body">
+                              <div>
+                                <strong>Đã mua:</strong> {s.productSummary} ({s.totalQuantity} món ·{' '}
+                                <strong>{formatVnd(s.totalAmount)}</strong>)
+                              </div>
+                              {(s.deliveryMethod || s.deliveryArea || s.staffNote) && (
+                                <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                                  {s.deliveryMethod}
+                                  {s.deliveryArea ? ` · Khu vực: ${s.deliveryArea}` : ''}
+                                  {s.staffNote ? ` · ${s.staffNote}` : ''}
+                                </div>
+                              )}
+                              {local && (local.localDeliveryAddress || local.localStaffInfo) && (
+                                <div style={{ fontSize: '12px', color: '#13613c' }}>
+                                  <strong>Lưu trên máy này (vào Excel):</strong>{' '}
+                                  {local.localDeliveryAddress}
+                                  {local.localStaffInfo ? ` (${local.localStaffInfo})` : ''}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()
+                  )}
                 </div>
               </div>
             )}

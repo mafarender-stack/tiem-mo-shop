@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { ClipboardList, Instagram, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product } from '../types';
+import { tryBrowserKeylessAiRecommendJson } from '../utils/browserFreeAi';
 import { formatVnd } from '../utils/instagram';
 
 interface AiGiftStudioProps {
   shopName?: string;
   aiStatus?: AiStatusResponse | null;
+  products?: Product[];
   cartItems?: InquiryItem[];
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
   onPrefillOrderForm?: (productSummary: string) => void;
@@ -53,6 +55,7 @@ function formatPriceShort(amount: number): string {
 
 export function AiGiftStudio({
   shopName = 'AIN',
+  products = [],
   cartItems = [],
   onSendComboToZalo,
   onPrefillOrderForm,
@@ -102,7 +105,28 @@ export function AiGiftStudio({
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Chưa tạo được gợi ý lúc này.');
       }
-      setResult(data);
+      let finalData = data;
+      if (data.provider === 'tiemmo_local_rag' && products.length > 0 && description.trim()) {
+        const forceOffTopic =
+          data.mode === 'advice_only' &&
+          Array.isArray(data.products) &&
+          data.products.length === 0;
+        const browserRec = await tryBrowserKeylessAiRecommendJson({
+          recipient,
+          budget,
+          style,
+          categories: selectedCategories,
+          description,
+          products,
+          cartItems,
+          shopName,
+          forceOffTopic,
+        });
+        if (browserRec) {
+          finalData = browserRec;
+        }
+      }
+      setResult(finalData);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setError('Trợ lý phản hồi hơi chậm, bạn bấm thử lại giúp AIN nha.');

@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import {
   authenticateAdmin,
   changeAdminPassword,
+  createConfirmedSale,
   createProduct,
+  deleteConfirmedSale,
   deleteProduct,
   getAdminSession,
   getAdminShopSecrets,
@@ -19,6 +21,7 @@ import {
   getUploadedImage,
   initDb,
   listAllProductsAdmin,
+  listConfirmedSales,
   revokeAdminSession,
   saveUploadedImage,
   updateProduct,
@@ -233,30 +236,43 @@ function detectCartIntent(normText) {
 }
 
 const OFF_TOPIC_NON_SHOP_RE =
-  /\b(nem|nem chua|nem ran|nem nuong|pho|pho bo|bun|bun bo|bun cha|bun dau|com tam|com suon|banh mi|hu tieu|chao long|xoi|tra da|vit lon|hot vit|ca vien|goi cuon|banh xeo|banh cuon|bo kho|mi quang|cao lau|chao ech|oc luoc|lau|nuong than|xe may|o to|oto|iphone|ipad|laptop|macbook|tu lanh|may giat|ti vi|tivi|nha dat|chung cu|ve so|ca do|tien ao|bitcoin)\b/;
+  /\b(kem tuoi|kem que|kem oc que|lkem|nem|nem chua|nem ran|nem nuong|pho|pho bo|bun|bun bo|bun cha|bun dau|com tam|com suon|banh mi|hu tieu|chao long|xoi|tra da|vit lon|hot vit|ca vien|goi cuon|banh xeo|banh cuon|bo kho|mi quang|cao lau|chao ech|oc luoc|lau|nuong than|che|sinh to|nuoc mia|ca phe|cafe|bia|ruou|ga ran|pizza|hamburger|sushi|mi cay|banh trang tron|xe may|o to|oto|iphone|ipad|laptop|macbook|tu lanh|may giat|ti vi|tivi|nha dat|chung cu|ve so|ca do|tien ao|bitcoin)\b/;
 
 function detectOffTopicOrNonShop(normText, products) {
   if (!normText) return false;
-  const shopContext = /\b(han|korea|seoul|pick|olive young|daiso|musinsa|my pham|son|skincare|trang tri|decor|luu niem|quan ao|cardigan|trang suc|vong tay|hoa qua|dau tay|gio hang)\b/.test(
+  const shopContext = /\b(han|korea|seoul|pick|olive young|daiso|musinsa|my pham|son|skincare|kem tay|kem duong|kem chong nang|kem nen|kem mat|tho kem|trang tri|decor|luu niem|quan ao|cardigan|trang suc|vong tay|hoa qua|dau tay|gio hang)\b/.test(
     normText,
   );
   if (shopContext) return false;
 
   const touchesCatalog = (products || []).some((p) => {
     const pName = normalizeAscii(p.name);
-    const keyTokens = pName.split(/\s+/).filter((w) => w.length >= 4);
+    const keyTokens = pName.split(/\s+/).filter((w) => w.length >= 4 && w !== 'han' && w !== 'quoc');
     return keyTokens.some((tok) => normText.includes(tok));
   });
   if (touchesCatalog) return false;
 
-  return OFF_TOPIC_NON_SHOP_RE.test(normText);
+  if (OFF_TOPIC_NON_SHOP_RE.test(normText)) return true;
+
+  // Bare food/eat queries ("tôi muốn ăn kem", "tôi muốn ăn lkem", "thèm ăn cá") without matching any Korean snack keyword
+  const asksToEat = /\b(muon an|them an|an)\b/.test(normText);
+  if (asksToEat) {
+    const hasSnackMatch = INTENT_CATEGORY_KEYWORDS.snack.some(
+      (kw) => !['an', 'muon an', 'them an', 'thich an', 'do an', 'an vat', 'mon an', 'an gi'].includes(kw) && normText.includes(kw),
+    );
+    if (!hasSnackMatch && !/\b(an vat|do an|mon an)\b/.test(normText)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function buildWittyOffTopicReply(userText, igHandle) {
   const snippet = String(userText || '').trim().slice(0, 60);
   const norm = normalizeAscii(userText);
-  if (/\b(nem|pho|bun|com tam|banh mi|hu tieu|chao|xoi|goi cuon|banh xeo|lau|oc)\b/.test(norm)) {
-    return `Haha nghe "${snippet}" là thấy thèm ngang luôn á, nhưng mà AIN nhà mình là tiệm pick đồ Hàn Quốc (đồ ăn vặt đóng gói, mỹ phẩm, decor, lưu niệm, quần áo...) chứ chưa mở quầy bán món nóng Việt Nam đâu nè! Nếu bạn muốn nhâm nhi đồ giòn ngọt chuẩn vị Seoul hay nhờ pick món Hàn chính hãng nào thì cứ ới mình, còn món "${snippet}" thì chắc phải nhờ bạn ghé quán quen gần nhà cho nóng hổi rồi nha ^^`;
+  if (/\b(nem|pho|bun|com tam|banh mi|hu tieu|chao|xoi|goi cuon|banh xeo|lau|oc|kem|lkem|che|sinh to|ca phe|cafe|pizza|ga ran|sushi|mi cay)\b/.test(norm) || /\b(muon an|them an)\b/.test(norm)) {
+    return `Haha nghe "${snippet}" là thấy thèm ngang luôn á, nhưng mà AIN nhà mình chuyên pick đồ ăn vặt đóng gói, mỹ phẩm, decor, lưu niệm, quần áo chính hãng từ Hàn Quốc chứ không bán món tươi/lạnh hay đồ ăn hàng quán đó đâu nè! Nếu bạn muốn nhâm nhi đồ giòn ngọt chuẩn vị Seoul hay nhờ pick món Hàn có bill store thì cứ ới mình, còn "${snippet}" chắc phải nhờ bạn ghé quán quen gần nhà cho đúng điệu rồi nha ^^`;
   }
   return `Ui cái này thì hơi "lệch tủ" nhà AIN mất rồi nè — shop (${igHandle}) chuyên pick & bán đồ Hàn Quốc (đồ ăn vặt Hàn, mỹ phẩm, decor, lưu niệm, phụ kiện thời trang) có bill store chứ không kinh doanh "${snippet}" ạ! Nếu bạn đang tìm quà tặng hoặc món Hàn nào hay ho thì nói gu để mình gợi ý chuẩn bài ngay nha.`;
 }
@@ -1239,6 +1255,39 @@ app.post('/api/admin/alerts/:id/read', requireAdmin, (req, res) => {
 app.delete('/api/admin/alerts', requireAdmin, (_req, res) => {
   ephemeralAlerts.length = 0;
   res.json({ ok: true, unreadCount: 0, tickerItems: [] });
+});
+
+app.get('/api/admin/sales', requireAdmin, async (_req, res) => {
+  try {
+    const data = await listConfirmedSales();
+    res.json({ ok: true, anonymousOnly: true, ...data });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được thống kê đơn đã mua.' });
+  }
+});
+
+app.post('/api/admin/sales', requireAdmin, async (req, res) => {
+  try {
+    const sale = await createConfirmedSale(req.body || {}, req.adminUser?.username || 'admin');
+    res.status(201).json({ ok: true, sale });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không lưu được bản ghi xác nhận đã mua.',
+    });
+  }
+});
+
+app.delete('/api/admin/sales/:id', requireAdmin, async (req, res) => {
+  try {
+    await deleteConfirmedSale(req.params.id);
+    res.json({ ok: true, id: Number(req.params.id) });
+  } catch (err) {
+    res.status(404).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không xoá được bản ghi thống kê.',
+    });
+  }
 });
 
 app.get('/api/system/status', requireAdmin, async (_req, res) => {
