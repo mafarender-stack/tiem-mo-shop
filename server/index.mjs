@@ -37,6 +37,78 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORT = Number(process.env.PORT || 3001);
 
+// ── Zero-PII RAM-only Ephemeral Shop Signal Engine ────────────────────────────
+const EPHEMERAL_ALERT_TTL_MS = 60 * 60 * 1000;
+const EPHEMERAL_ALERT_MAX = 30;
+let ephemeralAlertSeq = 1;
+const ephemeralAlerts = [];
+const pingRateMap = new Map();
+
+function pruneEphemeralAlerts() {
+  const cutoff = Date.now() - EPHEMERAL_ALERT_TTL_MS;
+  while (ephemeralAlerts.length > 0) {
+    const tail = ephemeralAlerts[ephemeralAlerts.length - 1];
+    if (tail.createdAtMs < cutoff) ephemeralAlerts.pop();
+    else break;
+  }
+}
+
+function sanitizeAlertLabel(raw) {
+  return String(raw || '')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[ẩn]')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/@[a-zA-Z0-9._]+/g, '')
+    .replace(/(?:\+?\d[\d\s.\-()]{5,}\d)/g, '[số ẩn]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function pushEphemeralAlert({ source, itemSummary, itemCount }) {
+  pruneEphemeralAlerts();
+  const safeCount = Math.max(0, Math.min(99, Number(itemCount) || 0));
+  const cleanSummary = sanitizeAlertLabel(itemSummary) || 'Hỏi tư vấn / pick đồ Hàn';
+
+  let title = 'Tín hiệu khách bấm IG';
+  if (source === 'quick_order') title = 'Khách vừa bấm đặt qua IG';
+  else if (source === 'chat_ig') title = 'Khách vừa mở chat gửi IG';
+  else if (source === 'product_card') title = 'Khách vừa bấm Mua qua IG';
+  else if (source === 'test') title = 'Thử chuông báo tín hiệu AIN';
+
+  const body =
+    safeCount > 0
+      ? `${cleanSummary} (${safeCount} món · không lưu danh tính)`
+      : `${cleanSummary} · không lưu danh tính`;
+
+  const entry = {
+    id: ephemeralAlertSeq++,
+    source: String(source || 'chat_ig'),
+    title,
+    body,
+    createdAt: new Date().toISOString(),
+    createdAtMs: Date.now(),
+    isRead: false,
+  };
+  ephemeralAlerts.unshift(entry);
+  if (ephemeralAlerts.length > EPHEMERAL_ALERT_MAX) {
+    ephemeralAlerts.length = EPHEMERAL_ALERT_MAX;
+  }
+  return entry;
+}
+
+function getUnreadAlertSnapshot() {
+  pruneEphemeralAlerts();
+  const unread = ephemeralAlerts.filter((a) => !a.isRead);
+  return {
+    unreadCount: unread.length,
+    recentUnread: unread.slice(0, 5).map((a) => ({
+      id: a.id,
+      title: a.title,
+      body: a.body,
+    })),
+  };
+}
+
 function formatVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')}₫`;
 }
@@ -824,6 +896,7 @@ app.get('/api/admin/me', async (req, res) => {
       return res.json({ ok: true, authenticated: false });
     }
     const secrets = await getAdminShopSecrets();
+    const alertSnap = getUnreadAlertSnapshot();
     res.json({
       ok: true,
       authenticated: true,
@@ -833,6 +906,8 @@ app.get('/api/admin/me', async (req, res) => {
         displayName: session.displayName,
       },
       secrets,
+      unreadAlertsCount: alertSnap.unreadCount,
+      unreadTickerItems: alertSnap.recentUnread,
     });
   } catch {
     res.json({ ok: true, authenticated: false });
@@ -927,12 +1002,132 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/ping-alert', async (req, res) => {
+  try {
+    const ip =
+      String(req.headers['x-forwarded-for'] || req.ip || 'anon')
+        .split(',')[0]
+        .trim() || 'anon';
+    const now = Date.now();
+    const prevTs = pingRateMap.get(ip) || 0;
+    if (now - prevTs < 2500) {
+      return res.json({ ok: true, throttled: true, ephemeral: true });
+    }
+    pingRateMap.set(ip, now);
+    if (pingRateMap.size > 500) {
+      for (const [k, ts] of pingRateMap.entries()) {
+        if (now - ts > 60000) pingRateMap.delete(k);
+      }
+    }
+
+    const rawSource = String(req.body?.source || '').trim();
+    const source = ['quick_order', 'chat_ig', 'product_card'].includes(rawSource)
+      ? rawSource
+      : 'chat_ig';
+
+    const rawIds = Array.isArray(req.body?.productIds)
+      ? req.body.productIds.slice(0, 5).map((v) => String(v || '').trim()).filter(Boolean)
+      : [];
+    const rawNames = Array.isArray(req.body?.productNames)
+      ? req.body.productNames.slice(0, 5).map((v) => sanitizeAlertLabel(v)).filter(Boolean)
+      : [];
+
+    const { bundle } = await getCachedShopBundle(getShopBundle);
+    const catalogMap = new Map((bundle?.products || []).map((p) => [p.id, p.name]));
+
+    let resolvedNames = rawIds.map((id) => catalogMap.get(id)).filter(Boolean);
+    if (resolvedNames.length === 0 && rawNames.length > 0) {
+      resolvedNames = rawNames;
+    }
+
+    const itemSummary =
+      resolvedNames.length > 0
+        ? resolvedNames.slice(0, 3).join(', ')
+        : 'Hỏi tư vấn / nhờ pick đồ Hàn';
+
+    const itemCount = Math.max(
+      resolvedNames.length,
+      Math.min(99, Number(req.body?.itemCount) || 0),
+    );
+
+    pushEphemeralAlert({ source, itemSummary, itemCount });
+    res.json({ ok: true, ephemeral: true });
+  } catch {
+    res.json({ ok: true, ephemeral: true });
+  }
+});
+
+app.get('/api/admin/alerts', requireAdmin, (_req, res) => {
+  const snap = getUnreadAlertSnapshot();
+  res.json({
+    ok: true,
+    ephemeral: true,
+    ttlMinutes: 60,
+    unreadCount: snap.unreadCount,
+    tickerItems: snap.recentUnread,
+    alerts: ephemeralAlerts.map(({ id, source, title, body, createdAt, isRead }) => ({
+      id,
+      source,
+      title,
+      body,
+      createdAt,
+      isRead,
+    })),
+  });
+});
+
+app.post('/api/admin/alerts/test', requireAdmin, (_req, res) => {
+  const alert = pushEphemeralAlert({
+    source: 'test',
+    itemSummary: 'Tín hiệu mẫu kiểm tra chuông & chữ chạy (RAM tạm thời)',
+    itemCount: 1,
+  });
+  const snap = getUnreadAlertSnapshot();
+  res.json({
+    ok: true,
+    ephemeral: true,
+    alert: {
+      id: alert.id,
+      source: alert.source,
+      title: alert.title,
+      body: alert.body,
+      createdAt: alert.createdAt,
+      isRead: alert.isRead,
+    },
+    unreadCount: snap.unreadCount,
+    tickerItems: snap.recentUnread,
+  });
+});
+
+app.post('/api/admin/alerts/read-all', requireAdmin, (_req, res) => {
+  pruneEphemeralAlerts();
+  for (const a of ephemeralAlerts) {
+    a.isRead = true;
+  }
+  res.json({ ok: true, unreadCount: 0, tickerItems: [] });
+});
+
+app.post('/api/admin/alerts/:id/read', requireAdmin, (req, res) => {
+  pruneEphemeralAlerts();
+  const targetId = Number(req.params.id);
+  const found = ephemeralAlerts.find((a) => a.id === targetId);
+  if (found) found.isRead = true;
+  const snap = getUnreadAlertSnapshot();
+  res.json({ ok: true, unreadCount: snap.unreadCount, tickerItems: snap.recentUnread });
+});
+
+app.delete('/api/admin/alerts', requireAdmin, (_req, res) => {
+  ephemeralAlerts.length = 0;
+  res.json({ ok: true, unreadCount: 0, tickerItems: [] });
+});
+
 app.get('/api/system/status', requireAdmin, async (_req, res) => {
   try {
     const [dataHealth, aiStatus] = await Promise.all([
       getDataHealthSummary(),
       Promise.resolve(sharedRouter.getStatus()),
     ]);
+    const alertSnap = getUnreadAlertSnapshot();
     res.json({
       ok: true,
       zeroUserDataMode: true,
@@ -941,6 +1136,11 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
       caches: {
         catalog: getShopCacheStats(),
         ai: sharedRouter.getCacheStats(),
+        ephemeralAlerts: {
+          count: ephemeralAlerts.length,
+          unreadCount: alertSnap.unreadCount,
+          ttlMinutes: 60,
+        },
         providersActiveCount: aiStatus.providers.filter((p) => p.callable && p.circuit_state === 'CLOSED').length,
         providersOpenCircuits: aiStatus.providers.filter((p) => p.circuit_state !== 'CLOSED').map((p) => p.id),
       },
@@ -953,12 +1153,12 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
 
 app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
   try {
-    const scope = ['all', 'ai', 'catalog', 'circuits'].includes(String(req.body?.scope || ''))
+    const scope = ['all', 'ai', 'catalog', 'circuits', 'alerts'].includes(String(req.body?.scope || ''))
       ? String(req.body.scope)
       : 'all';
 
-    const beforeStatus = await getDbStatus();
-    const cleared = { catalogEntries: 0, aiEntries: 0, circuitsReset: 0 };
+    await getDbStatus();
+    const cleared = { catalogEntries: 0, aiEntries: 0, circuitsReset: 0, ephemeralAlertsCleared: 0 };
 
     if (scope === 'all' || scope === 'catalog') {
       cleared.catalogEntries = invalidateShopCache().cleared;
@@ -968,6 +1168,10 @@ app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
     }
     if (scope === 'all' || scope === 'circuits') {
       cleared.circuitsReset = sharedRouter.resetCircuits().providersReset;
+    }
+    if (scope === 'all' || scope === 'alerts') {
+      cleared.ephemeralAlertsCleared = ephemeralAlerts.length;
+      ephemeralAlerts.length = 0;
     }
 
     const afterStatus = await getDbStatus();

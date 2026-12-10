@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  Bell,
+  BellRing,
+  Check,
   Database,
   Eye,
   EyeOff,
   ImagePlus,
+  Instagram,
   KeyRound,
   Lock,
   LogOut,
@@ -19,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
 import { formatVnd } from '../utils/instagram';
+import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
 
 interface DbStatusInfo {
   ok: boolean;
@@ -40,18 +45,33 @@ interface AdminUser {
   displayName: string;
 }
 
+export type AdminTab = 'notifications' | 'products' | 'system' | 'settings';
+
+interface EphemeralAlertItem {
+  id: number;
+  source: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  isRead: boolean;
+}
+
 interface OwnerSettingsModalProps {
   open: boolean;
+  initialTab?: AdminTab;
   shop: ShopInfo;
   products: Product[];
   categories: CategoryItem[];
   onClose: () => void;
   onSaved: (updated: ShopInfo) => void;
   onCatalogRefresh: () => void;
+  onAdminAuthChange?: (isAuth: boolean) => void;
+  onAlertsUpdated?: (
+    unreadCount: number,
+    ticker: Array<{ id: number; title: string; body: string }>,
+  ) => void;
   onToast: (msg: string) => void;
 }
-
-type AdminTab = 'products' | 'system' | 'settings';
 
 interface SystemLaneMetric {
   id: string;
@@ -146,12 +166,15 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 
 export function OwnerSettingsModal({
   open,
+  initialTab,
   shop,
   products,
   categories,
   onClose,
   onSaved,
   onCatalogRefresh,
+  onAdminAuthChange,
+  onAlertsUpdated,
   onToast,
 }: OwnerSettingsModalProps) {
   const [authChecked, setAuthChecked] = useState(false);
@@ -201,11 +224,41 @@ export function OwnerSettingsModal({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
 
+  // RAM Ephemeral Signal Alerts (Zero-PII)
+  const [alerts, setAlerts] = useState<EphemeralAlertItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadingAlerts, setLoadingAlerts] = useState(false);
+  const [testingAlert, setTestingAlert] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported',
+  );
+
   // System & Safe Cache Control
   const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
   const [loadingSystem, setLoadingSystem] = useState(false);
   const [clearingScope, setClearingScope] = useState('');
   const [sysNotice, setSysNotice] = useState('');
+
+  async function loadAlerts() {
+    setLoadingAlerts(true);
+    try {
+      const res = await fetch('/api/admin/alerts').then((r) => r.json());
+      if (res?.ok) {
+        const list = Array.isArray(res.alerts) ? res.alerts : [];
+        const count = Number(res.unreadCount || 0);
+        const ticker = Array.isArray(res.tickerItems) ? res.tickerItems : [];
+        setAlerts(list);
+        setUnreadCount(count);
+        onAlertsUpdated?.(count, ticker);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingAlerts(false);
+    }
+  }
 
   async function loadProtectedAdminData() {
     try {
@@ -217,6 +270,7 @@ export function OwnerSettingsModal({
       if (prodsRes?.ok && Array.isArray(prodsRes.products)) {
         setAdminProducts(prodsRes.products);
       }
+      await loadAlerts();
     } catch {
       // ignore
     }
@@ -229,6 +283,7 @@ export function OwnerSettingsModal({
       const res = await fetch('/api/admin/me').then((r) => r.json());
       if (res?.authenticated && res.user) {
         setAdminUser(res.user);
+        onAdminAuthChange?.(true);
         setNewUsernameInput(res.user.username);
         if (res.secrets) {
           setExternalOrderUrl(res.secrets.externalOrderUrl || '');
@@ -236,6 +291,7 @@ export function OwnerSettingsModal({
         await loadProtectedAdminData();
       } else {
         setAdminUser(null);
+        onAdminAuthChange?.(false);
       }
     } catch {
       setAdminUser(null);
@@ -265,9 +321,10 @@ export function OwnerSettingsModal({
     setExternalOrderUrl(shop.externalOrderUrl || '');
     setError('');
     if (open) {
+      if (initialTab) setTab(initialTab);
       checkAdminSession();
     }
-  }, [shop, open]);
+  }, [shop, open, initialTab]);
 
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
@@ -295,6 +352,7 @@ export function OwnerSettingsModal({
         throw new Error(data.error || 'Sai tài khoản hoặc mật khẩu.');
       }
       setAdminUser(data.user);
+      onAdminAuthChange?.(true);
       setNewUsernameInput(data.user.username);
       if (data.secrets) {
         setExternalOrderUrl(data.secrets.externalOrderUrl || '');
@@ -314,7 +372,80 @@ export function OwnerSettingsModal({
     setAdminUser(null);
     setAdminProducts([]);
     setSystemStatus(null);
+    setAlerts([]);
+    setUnreadCount(0);
+    onAlertsUpdated?.(0, []);
+    onAdminAuthChange?.(false);
     onToast('Đã đăng xuất tài khoản Quản trị.');
+  }
+
+  async function handleTestAlert() {
+    setTestingAlert(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/alerts/test', { method: 'POST' }).then((r) => r.json());
+      if (resp?.ok) {
+        playShopOrderChime();
+        showLocalOrderNotification(
+          resp.alert?.title || 'Thử chuông báo tín hiệu AIN',
+          resp.alert?.body || 'Chuông & dòng chữ chạy hoạt động tốt (RAM tạm thời).',
+        );
+        await loadAlerts();
+        onToast('Đã phát chuông & bật dòng chữ chạy thử ở đầu trang!');
+      }
+    } catch {
+      setError('Không gửi được tín hiệu thử.');
+    } finally {
+      setTestingAlert(false);
+    }
+  }
+
+  async function handleMarkAlertRead(id: number) {
+    try {
+      await fetch(`/api/admin/alerts/${id}/read`, { method: 'POST' });
+      await loadAlerts();
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleMarkAllAlertsRead() {
+    try {
+      await fetch('/api/admin/alerts/read-all', { method: 'POST' });
+      await loadAlerts();
+      onToast('Đã đánh dấu tất cả thông báo là đã đọc.');
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleClearAllAlerts() {
+    try {
+      await fetch('/api/admin/alerts', { method: 'DELETE' });
+      await loadAlerts();
+      onToast('Đã xoá sạch thông báo tạm thời trong RAM.');
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleEnableBrowserNotif() {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotifPerm('unsupported');
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPerm(result);
+      if (result === 'granted') {
+        playShopOrderChime();
+        onToast('Đã bật thông báo nổi trên trình duyệt!');
+      } else {
+        onToast('Bạn đã từ chối quyền thông báo — web vẫn phát tiếng chuông & chạy chữ trên trang Admin.');
+      }
+    } catch {
+      // ignore
+    }
   }
 
   function resetProductEditor(forCreate = true) {
@@ -756,6 +887,19 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
+                aria-selected={tab === 'notifications'}
+                className={`admin-tab-btn ${tab === 'notifications' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('notifications');
+                  loadAlerts();
+                }}
+              >
+                <Bell size={14} />
+                <span>Thông báo{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={tab === 'products'}
                 className={`admin-tab-btn ${tab === 'products' ? 'active' : ''}`}
                 onClick={() => setTab('products')}
@@ -791,6 +935,167 @@ export function OwnerSettingsModal({
             {error && (
               <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
                 {error}
+              </div>
+            )}
+
+            {tab === 'notifications' && (
+              <div className="admin-orders-pane">
+                <div className="push-banner-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: '220px' }}>
+                      <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <BellRing size={15} />
+                        <span>Chuông báo tín hiệu tức thì (RAM tạm thời · 0% dữ liệu cá nhân)</span>
+                      </strong>
+                      <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '4px', lineHeight: 1.45 }}>
+                        Khi khách bấm đặt/hỏi sang Instagram, web chỉ báo tín hiệu món quan tâm trong RAM (tự xoá sau 60 phút, không lưu tên/SĐT/lịch sử khách), đồng thời phát chuông Ting Ting &amp; chạy chữ đầu trang.
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                      {notifPerm === 'default' && (
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '7px 11px', fontSize: '12px' }}
+                          onClick={handleEnableBrowserNotif}
+                        >
+                          <Bell size={13} />
+                          <span>Bật thông báo nổi</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                        disabled={testingAlert}
+                        onClick={handleTestAlert}
+                      >
+                        <BellRing size={13} />
+                        <span>{testingAlert ? 'Đang thử...' : 'Test chuông báo ngay'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="admin-orders-toolbar">
+                  <div style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+                    <strong>Tín hiệu RAM 60 phút gần nhất</strong> — Chưa đọc:{' '}
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>{unreadCount}</strong>
+                  </div>
+                  <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '6px 10px', fontSize: '12px' }}
+                        onClick={handleMarkAllAlertsRead}
+                      >
+                        <Check size={13} />
+                        <span>Đánh dấu tất cả đã đọc</span>
+                      </button>
+                    )}
+                    {alerts.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '6px 10px', fontSize: '12px', color: '#a1253a' }}
+                        onClick={handleClearAllAlerts}
+                      >
+                        <Trash2 size={13} />
+                        <span>Xoá sạch RAM</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '6px 10px', fontSize: '12px' }}
+                      onClick={loadAlerts}
+                    >
+                      <RefreshCw size={13} />
+                      <span>Làm mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="admin-list-scroll">
+                  {loadingAlerts ? (
+                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                      Đang kiểm tra tín hiệu...
+                    </div>
+                  ) : alerts.length === 0 ? (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
+                      Chưa có tín hiệu mới trong RAM. Khi khách bấm “Mua qua Instagram”, “Nhắn IG” hoặc “Soạn đơn gửi IG”, chuông sẽ reo &amp; dòng chữ chạy sẽ hiện ngay ở đây (tự xoá sau 60 phút, không lưu dữ liệu khách).
+                    </div>
+                  ) : (
+                    alerts.map((al) => (
+                      <div
+                        key={al.id}
+                        className={`admin-notif-row ${!al.isRead ? 'admin-notif-unread' : ''}`}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            {!al.isRead && (
+                              <span
+                                style={{
+                                  width: '8px',
+                                  height: '8px',
+                                  borderRadius: '999px',
+                                  background: '#c62828',
+                                  display: 'inline-block',
+                                }}
+                              />
+                            )}
+                            <span
+                              className="sheet-sync-badge"
+                              style={{
+                                background: al.source === 'test' ? '#eef3ff' : '#fff0f3',
+                                color: al.source === 'test' ? '#254edb' : 'var(--ain-burgundy)',
+                              }}
+                            >
+                              {al.source === 'quick_order'
+                                ? 'Đặt IG'
+                                : al.source === 'product_card'
+                                  ? 'Thẻ món'
+                                  : al.source === 'test'
+                                    ? 'Test'
+                                    : 'Chat IG'}
+                            </span>
+                            <strong style={{ fontSize: '13.5px' }}>{al.title}</strong>
+                          </div>
+                          <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                            {new Date(al.createdAt).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '12.5px', color: 'var(--ink-body)', lineHeight: 1.45 }}>
+                          {al.body}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                          <a
+                            href="https://www.instagram.com/direct/inbox/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-pick-card"
+                            style={{ padding: '4px 9px', fontSize: '11.5px', textDecoration: 'none' }}
+                          >
+                            <Instagram size={12} />
+                            <span>Mở hộp thư DM @rookie_club26</span>
+                          </a>
+                          {!al.isRead && (
+                            <button
+                              type="button"
+                              className="btn-pick-card"
+                              style={{ padding: '4px 9px', fontSize: '11.5px' }}
+                              onClick={() => handleMarkAlertRead(al.id)}
+                            >
+                              <Check size={12} />
+                              <span>Đã đọc</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             )}
 

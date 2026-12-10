@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Lock } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
@@ -25,7 +25,12 @@ import type {
   ShopInfo,
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
-import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
+import {
+  buildInstagramOrderMessage,
+  openInstagramWithMessage,
+  sendAnonymousIgPing,
+} from './utils/instagram';
+import { playShopOrderChime, showLocalOrderNotification } from './utils/webPush';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
@@ -86,6 +91,11 @@ export function App() {
   const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<'notifications' | 'products' | 'system' | 'settings'>('products');
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
+  const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
+  const lastSeenAlertIdRef = useRef<number>(0);
   const [toastMsg, setToastMsg] = useState('');
 
   const resolvedSeason: SeasonId = useMemo(() => getAutoSeason(), []);
@@ -112,7 +122,71 @@ export function App() {
         if (data?.ok) setAiStatus(data);
       })
       .catch(() => {});
+
+    fetch('/api/admin/me')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.authenticated) {
+          setIsAdmin(true);
+          const count = Number(data.unreadAlertsCount || 0);
+          const ticker = Array.isArray(data.unreadTickerItems) ? data.unreadTickerItems : [];
+          setUnreadAlertsCount(count);
+          setUnreadTickerItems(ticker);
+          const maxId = ticker.reduce((m: number, x: { id: number }) => Math.max(m, Number(x.id || 0)), 0);
+          if (maxId > 0) lastSeenAlertIdRef.current = maxId;
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  async function refreshAdminAlerts(silent = false) {
+    if (!isAdmin) return;
+    try {
+      const res = await fetch('/api/admin/alerts').then((r) => r.json());
+      if (!res?.ok) return;
+      const count = Number(res.unreadCount || 0);
+      const ticker: Array<{ id: number; title: string; body: string }> = Array.isArray(res.tickerItems)
+        ? res.tickerItems
+        : [];
+      setUnreadAlertsCount(count);
+      setUnreadTickerItems(ticker);
+
+      const unreadList: Array<{ id: number; title: string; body: string }> = Array.isArray(res.alerts)
+        ? res.alerts.filter((a: { isRead: boolean }) => !a.isRead)
+        : [];
+      const newest = unreadList[0];
+      if (newest && newest.id > lastSeenAlertIdRef.current) {
+        lastSeenAlertIdRef.current = newest.id;
+        if (!silent) {
+          playShopOrderChime();
+          showLocalOrderNotification(newest.title, newest.body);
+          showToast(`🔔 ${newest.title}: ${newest.body}`);
+        }
+      }
+    } catch {
+      // ignore network error
+    }
+  }
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    refreshAdminAlerts(true);
+    const timer = setInterval(() => {
+      refreshAdminAlerts(false);
+    }, 8000);
+
+    const requestPermOnFirstClick = () => {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    };
+    window.addEventListener('click', requestPermOnFirstClick, { once: true });
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('click', requestPermOnFirstClick);
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     if (shopData.products.length === 0) return;
@@ -251,6 +325,7 @@ export function App() {
   }
 
   async function handleQuickZalo(product: Product, quantity = 1) {
+    sendAnonymousIgPing('product_card', [{ product, quantity }]).then(() => refreshAdminAlerts(false));
     const igTarget = shopData.shop.instagramHandle || shopData.shop.handle || 'rookie_club26';
     const msg = buildInstagramOrderMessage({
       items: [{ product, quantity }],
@@ -300,7 +375,17 @@ export function App() {
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
-        onOpenAdmin={() => setSettingsOpen(true)}
+        isAdmin={isAdmin}
+        unreadAlertsCount={unreadAlertsCount}
+        unreadTickerItems={unreadTickerItems}
+        onOpenAdmin={() => {
+          setAdminInitialTab('products');
+          setSettingsOpen(true);
+        }}
+        onOpenNotifications={() => {
+          setAdminInitialTab('notifications');
+          setSettingsOpen(true);
+        }}
         onOpenZalo={() => {
           setChatTab('zalo');
           setChatOpen(true);
@@ -356,6 +441,7 @@ export function App() {
           products={shopData.products}
           inquiryItems={inquiryItems}
           prefillProductText={orderPrefillText}
+          onPingSent={() => refreshAdminAlerts(false)}
           onToast={showToast}
         />
 
@@ -434,6 +520,7 @@ export function App() {
         onClearItems={() => setInquiryItems([])}
         onInspectProduct={handleInspectProduct}
         onGoToQuickOrder={handlePrefillQuickOrder}
+        onPingSent={() => refreshAdminAlerts(false)}
         onToast={showToast}
       />
 
@@ -450,6 +537,7 @@ export function App() {
 
       <OwnerSettingsModal
         open={settingsOpen}
+        initialTab={adminInitialTab}
         shop={shopData.shop}
         products={shopData.products}
         categories={shopData.categories}
@@ -459,6 +547,20 @@ export function App() {
           showToast(`Đã cập nhật cài đặt shop: ${updated.handle || '@rookie_club26'}`);
         }}
         onCatalogRefresh={reloadCatalog}
+        onAdminAuthChange={(auth) => {
+          setIsAdmin(auth);
+          if (!auth) {
+            setUnreadAlertsCount(0);
+            setUnreadTickerItems([]);
+            lastSeenAlertIdRef.current = 0;
+          }
+        }}
+        onAlertsUpdated={(count, ticker) => {
+          setUnreadAlertsCount(count);
+          setUnreadTickerItems(ticker);
+          const maxId = ticker.reduce((m, x) => Math.max(m, Number(x.id || 0)), 0);
+          if (maxId > lastSeenAlertIdRef.current) lastSeenAlertIdRef.current = maxId;
+        }}
         onToast={showToast}
       />
 

@@ -98,3 +98,31 @@ export async function openInstagramWithMessage(
   window.open(url, '_blank', 'noopener,noreferrer');
   return { copied, url, handle: formatHandleDisplay(handle) };
 }
+
+export async function sendAnonymousIgPing(
+  source: 'quick_order' | 'chat_ig' | 'product_card',
+  items: Array<{ product: { id: string; name: string }; quantity: number }>,
+): Promise<void> {
+  try {
+    const productIds = items.slice(0, 5).map((i) => i.product.id).filter(Boolean);
+    const productNames = items
+      .slice(0, 5)
+      .map((i) => `${i.quantity}x ${i.product.name}`)
+      .filter(Boolean);
+    const itemCount = items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+
+    await fetch('/api/ping-alert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source,
+        productIds,
+        productNames,
+        itemCount,
+      }),
+      keepalive: true,
+    });
+  } catch {
+    // Best-effort anonymous RAM signal; never block UX or collect PII
+  }
+}

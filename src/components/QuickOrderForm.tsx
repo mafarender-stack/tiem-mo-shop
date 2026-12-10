@@ -19,6 +19,7 @@ import {
   formatHandleDisplay,
   formatVnd,
   openInstagramWithMessage,
+  sendAnonymousIgPing,
 } from '../utils/instagram';
 
 interface QuickOrderFormProps {
@@ -26,6 +27,7 @@ interface QuickOrderFormProps {
   products: Product[];
   inquiryItems: InquiryItem[];
   prefillProductText: string;
+  onPingSent?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -34,6 +36,7 @@ export function QuickOrderForm({
   products,
   inquiryItems,
   prefillProductText,
+  onPingSent,
   onToast,
 }: QuickOrderFormProps) {
   const [selectedItems, setSelectedItems] = useState<Array<{ product: Product; quantity: number }>>([]);
@@ -144,6 +147,7 @@ export function QuickOrderForm({
   }, [shop.name, igDisplay, selectedItems, totalEstimate, localNote]);
 
   async function handleOpenIgOrder() {
+    sendAnonymousIgPing('quick_order', selectedItems).then(() => onPingSent?.());
     const { copied } = await openInstagramWithMessage(igUsername, composedMessage);
     onToast(
       copied

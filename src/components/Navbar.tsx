@@ -1,10 +1,20 @@
-import { Instagram, Lock } from 'lucide-react';
+import { Bell, Instagram, Lock } from 'lucide-react';
+
+interface UnreadTickerItem {
+  id: number;
+  title: string;
+  body: string;
+}
 
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   selectedCount: number;
+  isAdmin?: boolean;
+  unreadAlertsCount?: number;
+  unreadTickerItems?: UnreadTickerItem[];
   onOpenAdmin: () => void;
+  onOpenNotifications?: () => void;
   onOpenZalo: () => void;
 }
 
@@ -12,11 +22,31 @@ export function Navbar({
   shopName,
   shopHandle = '@rookie_club26',
   selectedCount,
+  isAdmin = false,
+  unreadAlertsCount = 0,
+  unreadTickerItems = [],
   onOpenAdmin,
+  onOpenNotifications,
   onOpenZalo,
 }: NavbarProps) {
   return (
     <header className="navbar">
+      {isAdmin && unreadAlertsCount > 0 && unreadTickerItems.length > 0 && (
+        <button
+          type="button"
+          className="order-marquee-bar"
+          onClick={() => onOpenNotifications?.()}
+          title="Bấm để mở hộp thông báo tín hiệu khách bấm IG"
+        >
+          <span className="order-marquee-track">
+            {unreadTickerItems.map((item) => (
+              <span key={item.id}>
+                🔔 {item.title}: {item.body}
+              </span>
+            ))}
+          </span>
+        </button>
+      )}
       <div className="season-ribbon-bar" aria-hidden="true" />
       <div className="container navbar-inner">
         <a href="#top" className="brand">
@@ -40,6 +70,23 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions-right">
+          {isAdmin && (
+            <button
+              type="button"
+              className={`nav-admin-bell ${unreadAlertsCount > 0 ? 'has-unread' : ''}`}
+              onClick={() => onOpenNotifications?.()}
+              title="Thông báo tín hiệu tin nhắn mới"
+              aria-label={`Thông báo tín hiệu (${unreadAlertsCount} chưa đọc)`}
+            >
+              <Bell size={16} />
+              {unreadAlertsCount > 0 && (
+                <span className="nav-bell-badge">
+                  {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                </span>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             className="nav-admin-btn"

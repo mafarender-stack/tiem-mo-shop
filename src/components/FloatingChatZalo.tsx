@@ -20,6 +20,7 @@ import {
   formatHandleDisplay,
   formatVnd,
   openInstagramWithMessage,
+  sendAnonymousIgPing,
 } from '../utils/instagram';
 
 export type ChatTab = 'zalo' | 'ai';
@@ -40,6 +41,7 @@ interface FloatingChatZaloProps {
   onClearItems: () => void;
   onInspectProduct: (product: Product) => void;
   onGoToQuickOrder?: (productSummary: string) => void;
+  onPingSent?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -79,6 +81,7 @@ export function FloatingChatZalo({
   onClearItems,
   onInspectProduct,
   onGoToQuickOrder,
+  onPingSent,
   onToast,
 }: FloatingChatZaloProps) {
   const [showQr, setShowQr] = useState(false);
@@ -139,6 +142,7 @@ export function FloatingChatZalo({
   }
 
   async function handleSendToZalo() {
+    sendAnonymousIgPing('chat_ig', inquiryItems).then(() => onPingSent?.());
     const fullMessage = getComposedMessage();
     const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
     onToast(
