@@ -15,7 +15,7 @@ services:
       - key: SHOP_NAME
         value: AIN
       - key: SHOP_INSTAGRAM_HANDLE
-        value: rookie_club26
+        value: ain2026_
       - key: ADMIN_USERNAME
         sync: false
       - key: ADMIN_PASSWORD

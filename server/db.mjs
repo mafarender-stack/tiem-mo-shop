@@ -452,7 +452,7 @@ function rowToShop(row) {
       .trim()
       .replace(/^@+/, '')
       .replace(/[^a-zA-Z0-9._]/g, '');
-    if (cleanIg.length >= 2) {
+    if (cleanIg.length >= 2 && cleanIg !== 'rookie_club26') {
       shop.instagramHandle = cleanIg;
       shop.handle = `@${cleanIg}`;
       shop.instagramUrl =
