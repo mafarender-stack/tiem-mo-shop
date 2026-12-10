@@ -1,4 +1,4 @@
-import type { Product } from '../types';
+import type { InquiryItem, Product } from '../types';
 import { formatVnd } from './instagram';
 
 const PII_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
@@ -68,21 +68,30 @@ export async function tryBrowserKeylessAiChat(params: {
   message: string;
   history: Array<{ role: string; text: string }>;
   products: Product[];
+  cartItems?: InquiryItem[];
   shopName: string;
 }): Promise<{ ok: true; reply: string; matchedProducts: Product[]; model: string } | null> {
-  const { message, history, products, shopName } = params;
+  const { message, history, products, cartItems = [], shopName } = params;
   if (!products || products.length === 0) return null;
 
   const cleanMessage = sanitizeUserText(message);
   const historyLines = history
     .slice(-4)
-    .map((m) => `${m.role === 'user' ? 'Khách' : 'Bé Mơ'}: ${sanitizeUserText(m.text).slice(0, 180)}`)
+    .map((m) => `${m.role === 'user' ? 'Khách' : 'AIN AI'}: ${sanitizeUserText(m.text).slice(0, 180)}`)
     .join('\n');
 
+  const cartSummaryLines =
+    cartItems.length > 0
+      ? cartItems.map((i) => `- ${i.quantity}x ${i.product.name} (~${formatVnd(i.product.price * i.quantity)})`).join('\n')
+      : 'Giỏ đang trống (0 món).';
+
   const systemPrompt = [
-    `Bạn là trợ lý AI dễ thương của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
-    'Shop trưng bày đồ lưu niệm, hoa quả tươi, trang sức và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2, hỗ trợ Ngày thường 9h–2h & Cuối tuần 9h–3h).',
-    'Quy tắc: Chỉ gợi ý món có trong danh mục bên dưới với đúng khoảng giá tham khảo VND; nhắc khách bấm "Chuyển sang Instagram" hoặc "Mua qua Instagram" để đặt hàng với @rookie_club26; trả lời 3-4 câu tiếng Việt tự nhiên, ấm áp; cuối câu thêm 1 dòng [PRODUCTS: id1, id2].',
+    `Bạn là trợ lý AI hóm hỉnh, dễ thương của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
+    'Shop trưng bày đồ ăn vặt Hàn, mỹ phẩm, đồ trang trí, lưu niệm, quần áo và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2).',
+    'Quy tắc: 1) Nếu khách đùa hoặc hỏi món không bán (ví dụ nem, phở, xe máy...), hãy trả lời chéo hóm hỉnh, thật thà shop chỉ chuyên đồ Hàn và ghi [PRODUCTS: NONE]. 2) Biết nhìn GIỎ HÀNG để báo đúng món khách đang chọn & gợi ý phối thêm món chưa có. 3) Gợi ý đúng khoảng giá VND; trả lời 2-4 câu tiếng Việt tự nhiên; cuối câu thêm 1 dòng [PRODUCTS: id1, id2] hoặc [PRODUCTS: NONE].',
+    '',
+    'Giỏ hàng hiện tại của khách:',
+    cartSummaryLines,
     '',
     'Danh mục sản phẩm:',
     buildCatalogSnippet(products),

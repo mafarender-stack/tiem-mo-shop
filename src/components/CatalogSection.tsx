@@ -11,6 +11,7 @@ import {
   Store,
 } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
+import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 
 const PAGE_SIZE = 3;
 
@@ -21,6 +22,7 @@ export type StoreFilter = 'all' | StoreId;
 interface CatalogSectionProps {
   categories: CategoryItem[];
   products: Product[];
+  allProducts?: Product[];
   recentProducts: Product[];
   activeCategory: string;
   budgetFilter: BudgetFilter;
@@ -59,98 +61,6 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
   { id: 'over400', label: 'Trên 400k' },
 ];
 
-interface StoreMeta {
-  name: string;
-  shortMark: string;
-  bg: string;
-  color: string;
-  border: string;
-  dot: string;
-}
-
-const STORE_META: Record<StoreId, StoreMeta> = {
-  daiso: {
-    name: 'Daiso Korea',
-    shortMark: 'D',
-    bg: '#FFF0F2',
-    color: '#C8102E',
-    border: '#F7C9D0',
-    dot: '#E60023',
-  },
-  oliveyoung: {
-    name: 'Olive Young',
-    shortMark: 'OY',
-    bg: '#F1F9E8',
-    color: '#467418',
-    border: '#CBE3B1',
-    dot: '#7FB82D',
-  },
-  artbox: {
-    name: 'ARTBOX',
-    shortMark: 'AB',
-    bg: '#FFF6E8',
-    color: '#B45309',
-    border: '#F7DAA9',
-    dot: '#F59E0B',
-  },
-  lottemart: {
-    name: 'Lotte Mart',
-    shortMark: 'L',
-    bg: '#FEF0F1',
-    color: '#B91C1C',
-    border: '#F5C6CA',
-    dot: '#DC2626',
-  },
-  emart: {
-    name: 'E-Mart',
-    shortMark: 'e',
-    bg: '#FFFBEB',
-    color: '#92400E',
-    border: '#FDE68A',
-    dot: '#FBBF24',
-  },
-  clue: {
-    name: 'CLUE',
-    shortMark: 'C',
-    bg: '#F6F1FF',
-    color: '#6D28D9',
-    border: '#DDD6FE',
-    dot: '#8B5CF6',
-  },
-  ost: {
-    name: 'O.S.T',
-    shortMark: 'O',
-    bg: '#EFF6FF',
-    color: '#1D4ED8',
-    border: '#BFDBFE',
-    dot: '#3B82F6',
-  },
-  butter: {
-    name: 'Butter Shop',
-    shortMark: 'B',
-    bg: '#FFF8E1',
-    color: '#A16207',
-    border: '#FDE047',
-    dot: '#EAB308',
-  },
-  musinsa: {
-    name: 'MUSINSA',
-    shortMark: 'M',
-    bg: '#F3F4F6',
-    color: '#1F2937',
-    border: '#D1D5DB',
-    dot: '#111827',
-  },
-  spao: {
-    name: 'SPAO Korea',
-    shortMark: 'S',
-    bg: '#EFF6FF',
-    color: '#1E40AF',
-    border: '#BFDBFE',
-    dot: '#2563EB',
-  },
-};
-
 function formatPriceShort(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
 }
@@ -164,6 +74,7 @@ function formatPriceRange(product: Product): string {
 export function CatalogSection({
   categories,
   products,
+  allProducts,
   recentProducts,
   activeCategory,
   budgetFilter,
@@ -275,9 +186,20 @@ export function CatalogSection({
                 onChange={(e) => onStoreFilterChange(e.target.value as StoreFilter)}
               >
                 <option value="all">Tất cả cửa hàng Hàn</option>
-                {Object.entries(STORE_META).map(([sid, meta]) => (
+                {Object.entries(PRESET_STORES).map(([sid, meta]) => (
                   <option key={sid} value={sid}>
                     {meta.name}
+                  </option>
+                ))}
+                {Array.from(
+                  new Set(
+                    (allProducts || products)
+                      .flatMap((p) => (Array.isArray(p.stores) ? p.stores : []))
+                      .filter((sid) => sid && !PRESET_STORES[sid.toLowerCase()]),
+                  ),
+                ).map((customSid) => (
+                  <option key={customSid} value={customSid}>
+                    {customSid}
                   </option>
                 ))}
               </select>
@@ -315,9 +237,7 @@ export function CatalogSection({
             {visibleProducts.map((product) => {
               const isPicked = pickedIds.has(product.id);
               const isWishlisted = wishlistIds.has(product.id);
-              const storeIds: StoreId[] = product.stores?.length
-                ? product.stores
-                : ['daiso', 'oliveyoung'];
+              const storeIds: StoreId[] = Array.isArray(product.stores) ? product.stores : [];
 
               return (
                 <article key={product.id} className="product-card">
@@ -369,36 +289,37 @@ export function CatalogSection({
                       <span className="product-price-note">*Giá mang tính chất tham khảo</span>
                     </div>
 
-                    <div className="product-stores-row" aria-label="Chuỗi cửa hàng phân phối">
-                      <span className="stores-label">
-                        <Store size={12} />
-                        <span>Nơi mua:</span>
-                      </span>
-                      {storeIds.map((sid) => {
-                        const meta = STORE_META[sid];
-                        if (!meta) return null;
-                        return (
-                          <span
-                            key={sid}
-                            className="store-badge"
-                            style={{
-                              backgroundColor: meta.bg,
-                              color: meta.color,
-                              borderColor: meta.border,
-                            }}
-                          >
+                    {storeIds.length > 0 && (
+                      <div className="product-stores-row" aria-label="Chuỗi cửa hàng phân phối">
+                        <span className="stores-label">
+                          <Store size={12} />
+                          <span>Nơi mua:</span>
+                        </span>
+                        {storeIds.map((sid) => {
+                          const meta = getStoreMeta(sid);
+                          return (
                             <span
-                              className="store-logo-dot"
-                              style={{ backgroundColor: meta.dot }}
-                              aria-hidden="true"
+                              key={sid}
+                              className="store-badge"
+                              style={{
+                                backgroundColor: meta.bg,
+                                color: meta.color,
+                                borderColor: meta.border,
+                              }}
                             >
-                              {meta.shortMark}
+                              <span
+                                className="store-logo-dot"
+                                style={{ backgroundColor: meta.dot }}
+                                aria-hidden="true"
+                              >
+                                {meta.shortMark}
+                              </span>
+                              <span>{meta.name}</span>
                             </span>
-                            <span>{meta.name}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     <div className="product-actions">
                       <button

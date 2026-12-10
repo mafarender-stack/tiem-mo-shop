@@ -83,6 +83,7 @@ export function App() {
   const [showBackToTop, setShowBackToTop] = useState(false);
 
   const [inquiryItems, setInquiryItems] = useState<InquiryItem[]>([]);
+  const [quickOrderItems, setQuickOrderItems] = useState<InquiryItem[]>([]);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
   const [chatOpen, setChatOpen] = useState(false);
@@ -283,6 +284,25 @@ export function App() {
     [inquiryItems],
   );
 
+  const aiVisibleCartItems = useMemo(() => {
+    const merged = new Map<string, InquiryItem>();
+    for (const item of inquiryItems) {
+      merged.set(item.product.id, { ...item });
+    }
+    for (const item of quickOrderItems) {
+      const existing = merged.get(item.product.id);
+      if (existing) {
+        merged.set(item.product.id, {
+          product: existing.product,
+          quantity: Math.max(existing.quantity, item.quantity),
+        });
+      } else {
+        merged.set(item.product.id, { ...item });
+      }
+    }
+    return Array.from(merged.values());
+  }, [inquiryItems, quickOrderItems]);
+
   function togglePickProduct(product: Product) {
     setInquiryItems((prev) => {
       const exists = prev.some((i) => i.product.id === product.id);
@@ -335,8 +355,8 @@ export function App() {
     const { copied, handle } = await openInstagramWithMessage(igTarget, msg);
     showToast(
       copied
-        ? `Đã chép thông tin "${product.name}" & mở Instagram ${handle}!`
-        : `Đang mở Instagram ${handle} để đặt "${product.name}"!`,
+        ? `Đã chép thông tin "${product.name}" & mở Instagram ${handle} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi shop nha!`
+        : `Đang mở Instagram ${handle} — bấm nút 'Nhắn tin' để đặt "${product.name}"!`,
     );
   }
 
@@ -406,6 +426,7 @@ export function App() {
         <CatalogSection
           categories={shopData.categories}
           products={filteredProducts}
+          allProducts={shopData.products}
           recentProducts={recentProducts}
           activeCategory={activeCategory}
           budgetFilter={budgetFilter}
@@ -431,6 +452,7 @@ export function App() {
         <AiGiftStudio
           shopName={shopData.shop.name}
           aiStatus={aiStatus}
+          cartItems={aiVisibleCartItems}
           onSendComboToZalo={handleSendComboToZalo}
           onPrefillOrderForm={handlePrefillQuickOrder}
           onInspectProduct={handleInspectProduct}
@@ -441,6 +463,7 @@ export function App() {
           products={shopData.products}
           inquiryItems={inquiryItems}
           prefillProductText={orderPrefillText}
+          onSelectedItemsChange={setQuickOrderItems}
           onPingSent={() => refreshAdminAlerts(false)}
           onToast={showToast}
         />
@@ -511,6 +534,7 @@ export function App() {
         products={shopData.products}
         aiStatus={aiStatus}
         inquiryItems={inquiryItems}
+        aiCartItems={aiVisibleCartItems}
         draftNote={draftNote}
         onOpenChange={setChatOpen}
         onTabChange={setChatTab}

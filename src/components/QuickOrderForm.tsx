@@ -27,6 +27,7 @@ interface QuickOrderFormProps {
   products: Product[];
   inquiryItems: InquiryItem[];
   prefillProductText: string;
+  onSelectedItemsChange?: (items: InquiryItem[]) => void;
   onPingSent?: () => void;
   onToast: (msg: string) => void;
 }
@@ -36,6 +37,7 @@ export function QuickOrderForm({
   products,
   inquiryItems,
   prefillProductText,
+  onSelectedItemsChange,
   onPingSent,
   onToast,
 }: QuickOrderFormProps) {
@@ -78,6 +80,10 @@ export function QuickOrderForm({
       setLocalNote(leftover.join(', '));
     }
   }, [prefillProductText, products]);
+
+  useEffect(() => {
+    onSelectedItemsChange?.(selectedItems);
+  }, [selectedItems, onSelectedItemsChange]);
 
   function handleAddDropdownProduct(pid = dropdownProdId) {
     const found = products.find((p) => p.id === pid);
@@ -151,8 +157,8 @@ export function QuickOrderForm({
     const { copied } = await openInstagramWithMessage(igUsername, composedMessage);
     onToast(
       copied
-        ? `Đã chép sẵn đơn hàng & mở Instagram ${igDisplay} — chỉ cần dán (Ctrl+V) gửi cho shop!`
-        : `Đang mở Instagram ${igDisplay} để bạn chốt đơn trực tiếp với ${shop.name}!`,
+        ? `Đã chép sẵn đơn hàng & mở Instagram ${igDisplay} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi cho shop nha!`
+        : `Đang mở Instagram ${igDisplay} — bấm nút 'Nhắn tin' để chốt đơn trực tiếp với ${shop.name}!`,
     );
   }
 

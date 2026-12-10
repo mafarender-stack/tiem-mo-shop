@@ -33,17 +33,7 @@ export interface CustomerOrder {
 export type SeasonId = 'christmas' | 'new_year' | 'spring' | 'summer' | 'autumn';
 export type SeasonMode = 'auto' | SeasonId;
 
-export type StoreId =
-  | 'daiso'
-  | 'oliveyoung'
-  | 'artbox'
-  | 'lottemart'
-  | 'emart'
-  | 'clue'
-  | 'ost'
-  | 'butter'
-  | 'musinsa'
-  | 'spao';
+export type StoreId = string;
 
 export interface CategoryItem {
   id: string;

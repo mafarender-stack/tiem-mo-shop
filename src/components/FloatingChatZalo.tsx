@@ -32,6 +32,7 @@ interface FloatingChatZaloProps {
   products: Product[];
   aiStatus: AiStatusResponse | null;
   inquiryItems: InquiryItem[];
+  aiCartItems?: InquiryItem[];
   draftNote: string;
   onOpenChange: (open: boolean) => void;
   onTabChange: (tab: ChatTab) => void;
@@ -60,9 +61,9 @@ const QUICK_ZALO_CHIPS = [
 ];
 
 const QUICK_AI_PROMPTS = [
+  'Nhìn giỏ hàng của mình & tư vấn phối thêm',
   'Tư vấn quà sinh nhật bạn gái tầm 350k',
-  'Gợi ý hoa quả tươi tặng gia đình',
-  'Có món lưu niệm nào dưới 200k không?',
+  'Gợi ý đồ ăn vặt hoặc mỹ phẩm Hàn dưới 200k',
 ];
 
 export function FloatingChatZalo({
@@ -72,6 +73,7 @@ export function FloatingChatZalo({
   products,
   aiStatus,
   inquiryItems,
+  aiCartItems,
   draftNote,
   onOpenChange,
   onTabChange,
@@ -147,8 +149,8 @@ export function FloatingChatZalo({
     const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
     onToast(
       copied
-        ? `Đã chép tin nhắn & mở Instagram ${igDisplay} — chỉ cần dán (Ctrl+V) gửi shop!`
-        : `Đang mở Instagram ${igDisplay} để nhắn cho ${shop.name}!`,
+        ? `Đã chép tin nhắn & mở Instagram ${igDisplay} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi shop nha!`
+        : `Đang mở Instagram ${igDisplay} — bấm 'Nhắn tin' để chat với ${shop.name}!`,
     );
   }
 
@@ -166,6 +168,7 @@ export function FloatingChatZalo({
     setAiInput('');
     setAiLoading(true);
 
+    const cartForAi = aiCartItems || inquiryItems;
     try {
       const resp = await fetch('/api/ai/chat', {
         method: 'POST',
@@ -173,6 +176,13 @@ export function FloatingChatZalo({
         body: JSON.stringify({
           message: clean,
           history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
+          cartItems: cartForAi.map((i) => ({
+            id: i.product.id,
+            name: i.product.name,
+            category: i.product.category,
+            price: i.product.price,
+            quantity: i.quantity,
+          })),
         }),
       });
       const data = await resp.json();
@@ -188,6 +198,7 @@ export function FloatingChatZalo({
           message: clean,
           history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
           products,
+          cartItems: cartForAi,
           shopName: shop.name,
         });
         if (browserAi) {
@@ -493,6 +504,23 @@ export function FloatingChatZalo({
       ) : (
         <>
           <div className="chatbox-body">
+            {(aiCartItems || inquiryItems).length > 0 && (
+              <div
+                style={{
+                  marginBottom: '8px',
+                  padding: '6px 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #f0c2ca',
+                  background: '#fff6f8',
+                  fontSize: '12px',
+                  color: 'var(--ain-burgundy)',
+                  fontWeight: 600,
+                }}
+              >
+                🛍️ AI thấy {(aiCartItems || inquiryItems).reduce((s, i) => s + i.quantity, 0)} món trong giỏ (~
+                {formatVnd((aiCartItems || inquiryItems).reduce((s, i) => s + i.product.price * i.quantity, 0))})
+              </div>
+            )}
             <div className="quick-msg-chips">
               {QUICK_AI_PROMPTS.map((q) => (
                 <button

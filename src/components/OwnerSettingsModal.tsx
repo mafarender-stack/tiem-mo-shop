@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
 import { formatVnd } from '../utils/instagram';
+import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
 
 interface DbStatusInfo {
@@ -124,19 +125,6 @@ interface SystemStatusData {
   };
 }
 
-const ADMIN_STORE_OPTIONS: Array<{ id: StoreId; label: string }> = [
-  { id: 'oliveyoung', label: 'Olive Young' },
-  { id: 'daiso', label: 'Daiso Korea' },
-  { id: 'lottemart', label: 'Lotte Mart' },
-  { id: 'emart', label: 'E-Mart' },
-  { id: 'musinsa', label: 'MUSINSA' },
-  { id: 'spao', label: 'SPAO Korea' },
-  { id: 'artbox', label: 'ARTBOX' },
-  { id: 'butter', label: 'Butter Shop' },
-  { id: 'clue', label: 'CLUE' },
-  { id: 'ost', label: 'O.S.T' },
-];
-
 async function compressImageToDataUrl(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -217,6 +205,7 @@ export function OwnerSettingsModal({
   const [formImages, setFormImages] = useState<string[]>(['/images/prod-gift-box.jpg']);
   const [extraPhotoUrl, setExtraPhotoUrl] = useState('');
   const [formStores, setFormStores] = useState<StoreId[]>(['oliveyoung', 'daiso']);
+  const [customStoreInput, setCustomStoreInput] = useState('');
   const [formShortDesc, setFormShortDesc] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formDetailsText, setFormDetailsText] = useState('');
@@ -459,7 +448,8 @@ export function OwnerSettingsModal({
     setFormImage('/images/prod-gift-box.jpg');
     setFormImages(['/images/prod-gift-box.jpg']);
     setExtraPhotoUrl('');
-    setFormStores(['oliveyoung', 'daiso']);
+    setFormStores([]);
+    setCustomStoreInput('');
     setFormShortDesc('');
     setFormDescription('');
     setFormDetailsText(
@@ -494,7 +484,8 @@ export function OwnerSettingsModal({
     setFormImage(existingGallery[0]);
     setFormImages(existingGallery);
     setExtraPhotoUrl('');
-    setFormStores((p.stores?.length ? p.stores : ['oliveyoung', 'daiso']) as StoreId[]);
+    setFormStores((Array.isArray(p.stores) ? p.stores : []) as StoreId[]);
+    setCustomStoreInput('');
     setFormShortDesc(p.shortDesc || '');
     setFormDescription(p.description || '');
     setFormDetailsText((p.details || []).join('\n'));
@@ -504,12 +495,30 @@ export function OwnerSettingsModal({
 
   function toggleFormStore(sid: StoreId) {
     setFormStores((prev) =>
-      prev.includes(sid)
-        ? prev.length > 1
-          ? prev.filter((s) => s !== sid)
-          : prev
-        : [...prev, sid],
+      prev.includes(sid) ? prev.filter((s) => s !== sid) : [...prev, sid],
     );
+  }
+
+  function handleAddCustomStore() {
+    const parts = customStoreInput
+      .split(',')
+      .map((s) => s.trim().slice(0, 40))
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    setFormStores((prev) => {
+      const next = [...prev];
+      for (const nameItem of parts) {
+        const presetMatch = Object.values(PRESET_STORES).find(
+          (m) => m.id === nameItem.toLowerCase() || m.name.toLowerCase() === nameItem.toLowerCase(),
+        );
+        const val = presetMatch ? presetMatch.id : nameItem;
+        if (!next.some((x) => x.toLowerCase() === val.toLowerCase())) {
+          next.push(val);
+        }
+      }
+      return next;
+    });
+    setCustomStoreInput('');
   }
 
   async function handlePhotoFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1272,7 +1281,7 @@ export function OwnerSettingsModal({
 
                     <div>
                       <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '5px', color: 'var(--ink-muted)' }}>
-                        Cửa hàng chính hãng tại Hàn Quốc:
+                        Cửa hàng / Nơi mua (tuỳ chọn — chọn nhanh hoặc tự nhập tên bất kỳ cửa hàng/hãng nào):
                       </div>
                       <div className="admin-store-chips">
                         {ADMIN_STORE_OPTIONS.map((st) => (
@@ -1285,6 +1294,44 @@ export function OwnerSettingsModal({
                             {st.label}
                           </button>
                         ))}
+                        {formStores
+                          .filter((sid) => !PRESET_STORES[sid.toLowerCase()])
+                          .map((customSid) => (
+                            <button
+                              key={customSid}
+                              type="button"
+                              className="admin-store-chip active"
+                              onClick={() => toggleFormStore(customSid)}
+                              title="Bấm để bỏ cửa hàng này"
+                            >
+                              {customSid} ×
+                            </button>
+                          ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', marginTop: '7px', flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          className="chat-input"
+                          style={{ flex: 1, minWidth: '180px', fontSize: '12.5px', padding: '7px 10px' }}
+                          placeholder="Tự nhập tên cửa hàng (vd: Tamburins, Gentle Monster, MLB, Kakao Friends...)"
+                          value={customStoreInput}
+                          onChange={(e) => setCustomStoreInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddCustomStore();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '7px 11px', fontSize: '12px' }}
+                          onClick={handleAddCustomStore}
+                        >
+                          <Plus size={13} />
+                          <span>Thêm cửa hàng</span>
+                        </button>
                       </div>
                     </div>
 

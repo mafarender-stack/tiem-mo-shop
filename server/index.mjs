@@ -166,9 +166,98 @@ function buildCompactCatalogBlock(products) {
   return products
     .map(
       (p) =>
-        `- [${p.id}] ${p.name} | ${p.category} | ~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)} (TB: ${formatVnd(p.price)}/${p.unit}) | ${p.shortDesc}`,
+        `- [${p.id}] ${p.name} | ${p.category} | ~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)}`,
     )
     .join('\n');
+}
+
+function formatCartBlock(rawCart, catalogProducts) {
+  if (!Array.isArray(rawCart) || rawCart.length === 0) {
+    return {
+      items: [],
+      totalQty: 0,
+      totalVnd: 0,
+      cartIds: new Set(),
+      promptText: 'GIỎ HÀNG HIỆN TẠI CỦA KHÁCH: Đang trống (0 món).',
+    };
+  }
+
+  const catalogById = new Map((catalogProducts || []).map((p) => [p.id, p]));
+  const items = [];
+  const cartIds = new Set();
+
+  for (const raw of rawCart.slice(0, 12)) {
+    const id = String(raw?.id || '').trim();
+    const qty = Math.max(1, Math.min(20, Number(raw?.quantity) || 1));
+    const found = id ? catalogById.get(id) : null;
+    const name = found ? found.name : String(raw?.name || '').trim().slice(0, 80);
+    if (!name) continue;
+    const price = found ? Number(found.price) : Math.max(0, Number(raw?.price) || 0);
+    const category = found ? found.category : String(raw?.category || 'other');
+    if (found) cartIds.add(found.id);
+    else if (id) cartIds.add(id);
+    items.push({ id: found ? found.id : id, name, quantity: qty, price, category });
+  }
+
+  if (items.length === 0) {
+    return {
+      items: [],
+      totalQty: 0,
+      totalVnd: 0,
+      cartIds: new Set(),
+      promptText: 'GIỎ HÀNG HIỆN TẠI CỦA KHÁCH: Đang trống (0 món).',
+    };
+  }
+
+  const totalQty = items.reduce((s, it) => s + it.quantity, 0);
+  const totalVnd = items.reduce((s, it) => s + it.price * it.quantity, 0);
+  const lines = items.map(
+    (it) => `- ${it.quantity}x ${it.name} (~${formatVnd(it.price * it.quantity)})`,
+  );
+
+  return {
+    items,
+    totalQty,
+    totalVnd,
+    cartIds,
+    promptText: `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH (${totalQty} món · tạm tính ~${formatVnd(totalVnd)}):\n${lines.join('\n')}`,
+  };
+}
+
+function detectCartIntent(normText) {
+  if (!normText) return false;
+  return /\b(gio hang|trong gio|gio cua|gio minh|nhin gio|xem gio|dang chon|da chon|phoi them|them mon|bo bot|tong gio|tong don|check gio)\b/.test(
+    normText,
+  );
+}
+
+const OFF_TOPIC_NON_SHOP_RE =
+  /\b(nem|nem chua|nem ran|nem nuong|pho|pho bo|bun|bun bo|bun cha|bun dau|com tam|com suon|banh mi|hu tieu|chao long|xoi|tra da|vit lon|hot vit|ca vien|goi cuon|banh xeo|banh cuon|bo kho|mi quang|cao lau|chao ech|oc luoc|lau|nuong than|xe may|o to|oto|iphone|ipad|laptop|macbook|tu lanh|may giat|ti vi|tivi|nha dat|chung cu|ve so|ca do|tien ao|bitcoin)\b/;
+
+function detectOffTopicOrNonShop(normText, products) {
+  if (!normText) return false;
+  const shopContext = /\b(han|korea|seoul|pick|olive young|daiso|musinsa|my pham|son|skincare|trang tri|decor|luu niem|quan ao|cardigan|trang suc|vong tay|hoa qua|dau tay|gio hang)\b/.test(
+    normText,
+  );
+  if (shopContext) return false;
+
+  const touchesCatalog = (products || []).some((p) => {
+    const pName = normalizeAscii(p.name);
+    const keyTokens = pName.split(/\s+/).filter((w) => w.length >= 4);
+    return keyTokens.some((tok) => normText.includes(tok));
+  });
+  if (touchesCatalog) return false;
+
+  return OFF_TOPIC_NON_SHOP_RE.test(normText);
+}
+
+function buildWittyOffTopicReply(userText, igHandle) {
+  const snippet = String(userText || '').trim().slice(0, 60);
+  const norm = normalizeAscii(userText);
+  if (/\b(nem|pho|bun|com tam|banh mi|hu tieu|chao|xoi|goi cuon|banh xeo|lau|oc)\b/.test(norm)) {
+    return `Haha nghe "${snippet}" là thấy thèm ngang luôn á, nhưng mà AIN nhà mình là tiệm pick đồ Hàn Quốc (đồ ăn vặt đóng gói, mỹ phẩm, decor, lưu niệm, quần áo...) chứ chưa mở quầy bán món nóng Việt Nam đâu nè! Nếu bạn muốn nhâm nhi đồ giòn ngọt chuẩn vị Seoul hay nhờ pick món Hàn chính hãng nào thì cứ ới mình, còn món "${snippet}" thì chắc phải nhờ bạn ghé quán quen gần nhà cho nóng hổi rồi nha ^^`;
+  }
+  return `Ui cái này thì hơi "lệch tủ" nhà AIN mất rồi nè — shop (${igHandle}) chuyên pick & bán đồ Hàn Quốc (đồ ăn vặt Hàn, mỹ phẩm, decor, lưu niệm, phụ kiện thời trang) có bill store chứ không kinh doanh "${snippet}" ạ! Nếu bạn đang tìm quà tặng hoặc món Hàn nào hay ho thì nói gu để mình gợi ý chuẩn bài ngay nha.`;
 }
 
 function mapAiCategory(rawCat, textHint = '') {
@@ -349,16 +438,17 @@ const INTENT_CATEGORY_KEYWORDS = {
   ],
 };
 
-function inferIntentCategories(rawText) {
+function inferIntentCategories(rawText, products = []) {
   const norm = normalizeAscii(rawText);
   if (!norm) return [];
   const hits = [];
+  const offTopic = detectOffTopicOrNonShop(norm, products);
   for (const [cat, keywords] of Object.entries(INTENT_CATEGORY_KEYWORDS)) {
     if (keywords.some((kw) => norm.includes(kw))) {
       hits.push(cat);
     }
   }
-  if (hits.length === 0 && /\ban\b/.test(norm)) {
+  if (!offTopic && hits.length === 0 && /\ban\b/.test(norm)) {
     hits.push('snack');
   }
   return hits;
@@ -1193,7 +1283,7 @@ app.get('/api/ai/status', (_req, res) => {
 
 app.post('/api/ai/chat', async (req, res) => {
   try {
-    const { message, history = [] } = req.body || {};
+    const { message, history = [], cartItems = [] } = req.body || {};
     const userMsg = String(message || '').trim();
     if (!userMsg) {
       return res.status(400).json({ error: 'Bạn hãy nhập câu hỏi cho trợ lý AIN nha.' });
@@ -1203,6 +1293,11 @@ app.post('/api/ai/chat', async (req, res) => {
     res.setHeader('X-AIN-Cache', cacheStatus);
     const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
     const catalogBlock = buildCompactCatalogBlock(data.products);
+    const cartInfo = formatCartBlock(cartItems, data.products);
+    const normMsg = normalizeAscii(userMsg);
+    const isCartAsk = detectCartIntent(normMsg);
+    const isOffTopic = !isCartAsk && detectOffTopicOrNonShop(normMsg, data.products);
+
     const historySnippet = Array.isArray(history)
       ? history
           .slice(-6)
@@ -1211,49 +1306,76 @@ app.post('/api/ai/chat', async (req, res) => {
       : '';
 
     const systemPrompt = [
-      `Bạn là trợ lý tư vấn thông minh, tinh tế của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
+      `Bạn là trợ lý tư vấn thông minh, hóm hỉnh, tinh tế của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
       `Thông tin shop: Bán sẵn đồ Hàn/hoa quả/lưu niệm/trang sức/quần áo/mỹ phẩm VÀ nhận PICK ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB...).`,
       `Hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường), 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo.`,
-      `Cách đặt hàng: Khách chốt đơn trực tiếp qua Instagram ${igHandle} hoặc dùng khung "Soạn tin nhắn đặt hàng gửi thẳng Instagram ${igHandle}" trên web. Web KHÔNG lưu thông tin cá nhân khách và KHÔNG thanh toán online.`,
+      `Cách đặt hàng: Khách chốt đơn trực tiếp qua Instagram ${igHandle} hoặc dùng mục "Soạn đơn gửi IG" trên web. Web KHÔNG lưu thông tin cá nhân khách và KHÔNG thanh toán online.`,
       'Quy tắc bắt buộc:',
-      '1. CHỈ trả lời bằng 100% tiếng Việt chuẩn tự nhiên, chuẩn xác, KHÔNG chêm chữ Trung Quốc/Nhật. Trả lời ngắn gọn 3–5 câu súc tích.',
-      '2. Trả lời linh hoạt, thông minh MỌI kiểu câu hỏi trong 3–5 câu ngắn gọn: hỏi về loại da (da dầu mụn, da khô, nhạy cảm), tư vấn quà tặng theo tuổi/dịp/tính cách, chọn size, so sánh sản phẩm, hỏi thông tin shop/bill/ship, hay trò chuyện thoải mái.',
-      '3. Nếu trong KHO SẴN bên dưới có món thật sự khớp nhu cầu, gợi ý tự nhiên kèm khoảng giá VND và ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID) ở dòng cuối cùng.',
-      '4. Nếu khách hỏi món cần pick riêng ngoài kho, hỏi tư vấn da/quà chung, hoặc chỉ hỏi thông tin shop/cách mua thì TƯ VẤN CHUYÊN SÂU RÕ TÊN MÓN HÀN PHÙ HỢP (hoặc trả lời trực tiếp câu hỏi) và ghi `[PRODUCTS: NONE]` ở dòng cuối — TUYỆT ĐỐI không ép ghép sản phẩm kho sẵn không liên quan.',
+      '1. CHỈ trả lời bằng 100% tiếng Việt chuẩn tự nhiên, thân thiện (xưng "AIN" / "mình" – "bạn"), KHÔNG chêm chữ Trung Quốc/Nhật. Trả lời ngắn gọn 2–4 câu súc tích.',
+      '2. BIẾT "TRẢ CHÉO" KHÉO LÉO: Nếu khách đùa vui hoặc hỏi món/đồ KHÔNG phải hàng của shop (ví dụ: ăn nem, bún chả, phở, xe máy, iPhone...), hãy trả lời duyên dáng, hài hước thừa nhận AIN chỉ chuyên pick đồ Hàn Quốc chứ không bán món đó — TUYỆT ĐỐI không bịa hay gượng ép ghép sản phẩm trong kho, và ghi `[PRODUCTS: NONE]` ở cuối.',
+      '3. BIẾT NHÌN GIỎ HÀNG: Luôn đọc kỹ mục `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` bên dưới. Khi khách hỏi trong giỏ có gì / nhờ phối thêm món / xem tổng giá, hãy nêu rõ tên & tổng tạm tính các món đang có trong giỏ và gợi ý món bổ sung KHÔNG trùng lặp với món đã chọn.',
+      '4. Nếu trong KHO SẴN bên dưới có món thật sự khớp nhu cầu, gợi ý kèm khoảng giá VND và ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID) ở dòng cuối cùng; nếu không khớp hoặc chỉ trò chuyện thì ghi `[PRODUCTS: NONE]`.',
+      '',
+      cartInfo.promptText,
       '',
       'KHO SẢN PHẨM SẴN CỦA AIN:',
       catalogBlock,
     ].join('\n');
 
     const userPrompt = historySnippet
-      ? `Lịch sử trò chuyện gần đây:\n${historySnippet}\n\nCâu hỏi hiện tại của khách: ${userMsg}`
-      : userMsg;
+      ? `Lịch sử gần đây:\n${historySnippet}\n\n${cartInfo.promptText}\n\nCâu hỏi hiện tại của khách: ${userMsg}`
+      : `${cartInfo.promptText}\n\nCâu hỏi hiện tại của khách: ${userMsg}`;
 
     let fallbackMatchedIds = [];
+    const buildChatLocalFallback = () => {
+      if (isOffTopic) {
+        fallbackMatchedIds = [];
+        return buildWittyOffTopicReply(userMsg, igHandle);
+      }
+      if (isCartAsk) {
+        if (cartInfo.items.length === 0) {
+          const suggest = data.products.slice(0, 2);
+          fallbackMatchedIds = suggest.map((p) => p.id);
+          return `Mình vừa ngó giỏ của bạn thì hiện vẫn đang trống (0 món) nè! Bạn có thể bấm "+ Chọn hỏi" ở thẻ món như ${suggest.map((p) => p.name).join(' hoặc ')} rồi nhắn mình kiểm tra & phối combo cho chuẩn bài nhé.`;
+        }
+        const summary = cartInfo.items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+        const extra = data.products.filter((p) => !cartInfo.cartIds.has(p.id)).slice(0, 2);
+        fallbackMatchedIds = extra.map((p) => p.id);
+        return `Mình thấy trong giỏ của bạn đang có ${cartInfo.totalQty} món (${summary}) với tổng tham khảo ~${formatVnd(cartInfo.totalVnd)}. ${
+          extra.length > 0
+            ? `Nếu muốn phối thêm cho tròn set quà, bạn cân nhắc thêm ${extra.map((p) => `${p.name} (~${formatVnd(p.price)})`).join(' hoặc ')} nha!`
+            : 'Combo này đã khá đầy đủ rồi, bạn bấm "Nhắn qua IG" để gửi sang @rookie_club26 nha!'
+        }`;
+      }
+      const local = localShopRagReply(userMsg, data.products);
+      fallbackMatchedIds = local.matchedIds;
+      return local.reply;
+    };
+
     const result = await sharedRouter.routeCompletion({
-      task: 'ain_smart_chat_v2',
+      task: 'ain_smart_chat_v3',
       systemPrompt,
       userPrompt,
       maxTokens: 480,
-      temperature: 0.4,
-      maxTotalMs: 18_500,
-      localFallbackFn: () => {
-        const local = localShopRagReply(userMsg, data.products);
-        fallbackMatchedIds = local.matchedIds;
-        return local.reply;
-      },
+      temperature: 0.45,
+      maxTotalMs: 21_000,
+      localFallbackFn: buildChatLocalFallback,
     });
 
-    const parsedIds =
-      fallbackMatchedIds.length > 0
+    let parsedIds = isOffTopic
+      ? []
+      : fallbackMatchedIds.length > 0
         ? fallbackMatchedIds
         : extractProductIdsFromText(result.text, data.products);
+
+    if (isOffTopic) parsedIds = [];
 
     const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
     const cleanReply = cleanAiProse(
       stripProductTag(result.text)
         .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
-        .replace(/\bZalo\b/gi, `Instagram ${igHandle}`),
+        .replace(/\bZalo\b/gi, `Instagram ${igHandle}`)
+        .replace(/Form đặt hàng nhanh/gi, 'mục "Soạn đơn gửi IG"'),
     );
 
     res.json({
@@ -1280,11 +1402,14 @@ app.post('/api/ai/recommend', async (req, res) => {
       categories = [],
       description = '',
       note = '',
+      cartItems = [],
     } = req.body || {};
     const userDesc = String(description || note || '').trim();
     const selectedCats = Array.isArray(categories) ? categories.map(String) : [];
     const { bundle: data, cacheStatus } = await getCachedShopBundle(getShopBundle);
     res.setHeader('X-AIN-Cache', cacheStatus);
+
+    const cartInfo = formatCartBlock(cartItems, data.products);
 
     let maxBudget = 400000;
     if (budget.includes('Dưới 200k')) maxBudget = 200000;
@@ -1316,37 +1441,98 @@ app.post('/api/ai/recommend', async (req, res) => {
 
     const fullCatalogBlock = buildCompactCatalogBlock(data.products);
     const jsonSystemPrompt = [
-      `Bạn là chuyên gia tư vấn Personal Shopper cực kỳ thông minh, khéo léo của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
-      `Thông tin shop: AIN bán sẵn đồ tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB, COSRX, Rom&nd...). Giờ hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường) và 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách đặt qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" trên web.`,
+      `Bạn là chuyên gia tư vấn Personal Shopper cực kỳ thông minh, hóm hỉnh và tinh tế của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
+      `Thông tin shop: AIN bán sẵn đồ tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Tamburins, Sulwhasoo, MLB...). Giờ hỗ trợ: 09:00 sáng – 02:00 đêm (Ngày thường), 09:00 sáng – 03:00 sáng (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách chốt đơn qua Instagram ${igHandle} hoặc mục "Soạn đơn gửi IG" trên web (không thu tiền / không lưu thông tin khách trên web).`,
       'NGUYÊN TẮC CỐT LÕI:',
-      '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip bên trên nếu khách đang hỏi chuyện khác.',
+      '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách và `GIỎ HÀNG HIỆN TẠI`. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip nếu khách đang hỏi chuyện khác hoặc đùa vui.',
       '2. Chọn CHÍNH XÁC 1 trong 3 mode:',
-      '   - "catalog": Khi 1–2 món trong KHO SẴN phù hợp nhu cầu khách (hoặc khi khách bấm chọn quà mà không hỏi chuyện ngoài lề). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds" (1–3 mã) để web hiển thị ảnh minh họa sản phẩm đẹp bên dưới.',
-      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da cụ thể ngoài kho (ví dụ: da dầu mụn cần COSRX/Skin1004/Round Lab, tặng sếp nữ cần Sulwhasoo/túi da, giày MLB size 42, bánh cá Orion, son Rom&nd...). Đề xuất 1–2 sản phẩm Hàn Quốc THẬT vào "customPicks". Đặc biệt nếu khách hỏi vấn đề da chuyên biệt (như da dầu mụn), TUYỆT ĐỐI không gượng ép ghép son môi, phấn má hay kẹo trong kho sẵn.',
-      '   - "advice_only": CHỈ dùng khi khách hỏi thông tin vận hành shop (giờ mở cửa, ship, bill, cách đặt) hoặc trò chuyện vu vơ KHÔNG gợi ý món nào. TUYỆT ĐỐI không nhắc tên sản phẩm trong "reply" nếu đang để "catalogIds": [].',
-      '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm ký tự Trung Quốc/Nhật, KHÔNG dùng dấu ** markdown trong văn bản JSON). Luôn xưng hô thân thiện "AIN" / "mình" – "bạn" (tuyệt đối KHÔNG xưng "tôi"). Phần "analysis" và "reply" PHẢI nhất quán với các món đã chọn, và nếu chọn món đã có trong KHO SẴN thì BẮT BUỘC dùng "mode":"catalog" và điền "catalogIds".',
-      '4. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất (không markdown, không giải thích ngoài JSON):',
-      '{"mode":"catalog|custom_pick|advice_only","analysis":"1-2 câu phân tích sắc sảo đúng ý khách","reply":"2-4 câu tư vấn tự nhiên, thông minh, hữu ích","giftNote":"1 câu lời chúc/nhắn dễ thương hoặc chuỗi rỗng nếu không phải quà tặng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
+      '   - "advice_only": BẮT BUỘC dùng khi khách hỏi chuyện ngoài lề / nói đùa / hỏi món KHÔNG phải đồ Hàn shop bán (ví dụ: "tôi muốn ăn nem", "ăn phở bò", "mua xe máy", "ship thế nào"...). Hãy "TRẢ CHÉO" thật duyên dáng, hài hước, thừa nhận AIN chuyên đồ Hàn nên không bán món đó, để `"catalogIds": []`, `"customPicks": []`. TUYỆT ĐỐI không ghép đại snack/son/móc khoá cho câu hỏi không liên quan!',
+      '   - "catalog": Khi 1–3 món trong KHO SẴN thật sự khớp nhu cầu (hoặc khi khách nhờ xem `GIỎ HÀNG HIỆN TẠI` để phối thêm món không trùng lặp). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds".',
+      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể ngoài kho (ví dụ: da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vào "customPicks".',
+      '3. BIẾT NHÌN GIỎ HÀNG: Nếu `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` có sản phẩm và khách hỏi về giỏ hàng hoặc cần phối thêm, hãy nhắc đúng tên & tổng giá món đang có trong giỏ, tính phần ngân sách còn lại, và chỉ gợi ý thêm món CHƯA CÓ trong giỏ.',
+      '4. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** markdown). Xưng hô "AIN" / "mình" – "bạn" (tuyệt đối không xưng "tôi").',
+      '5. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
+      '{"mode":"catalog|custom_pick|advice_only","analysis":"1-2 câu phân tích sắc sảo đúng ý khách","reply":"2-4 câu tư vấn hoặc trả chéo duyên dáng, tự nhiên","giftNote":"1 câu lời chúc/nhắn dễ thương hoặc chuỗi rỗng nếu không phù hợp","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
+      '',
+      cartInfo.promptText,
       '',
       'KHO SẴN CỦA AIN:',
       fullCatalogBlock,
     ].join('\n');
 
     const jsonUserPrompt = [
-      `Thông tin form: Người nhận="${recipient}" | Ngân sách tối đa=${formatVnd(maxBudget)} (${budget}) | Nhóm chip=${selectedCatText} | Phong cách="${style}"`,
-      `Câu hỏi / mô tả của khách: ${userDesc || 'Khách muốn AI chọn combo quà chuẩn gu theo các mục đã chọn trên form.'}`,
+      `Form: Người nhận="${recipient}" | Ngân sách tối đa=${formatVnd(maxBudget)} (${budget}) | Nhóm chip=${selectedCatText} | Gu="${style}"`,
+      cartInfo.promptText,
+      `Mô tả / câu hỏi của khách: ${userDesc || 'Khách muốn AI chọn combo quà chuẩn gu theo các mục đã chọn (hoặc phối tiếp theo giỏ hiện tại).'}`,
     ].join('\n');
 
-    const inferredCats = inferIntentCategories(userDesc);
+    const inferredCats = inferIntentCategories(userDesc, data.products);
     const occasion = detectOccasionIntent(userDesc);
     const friendlyTarget = friendlyRecipient(recipient);
     const normDesc = normalizeAscii(userDesc);
+    const isCartAsk = detectCartIntent(normDesc);
+    const isOffTopic = !isCartAsk && detectOffTopicOrNonShop(normDesc, data.products);
 
     const buildFallbackJsonString = () => {
+      if (userDesc && /(mo cua|may gio|ship|bao lau|bill|dia chi|o dau|cach mua)/.test(normDesc)) {
+        return JSON.stringify({
+          mode: 'advice_only',
+          analysis: 'Khách đang hỏi về thông tin vận hành, chính sách bill và thời gian giao hàng của AIN.',
+          reply: `AIN (${igHandle}) hỗ trợ ${data.shop.hours || 'Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng'}. Shop cam kết hàng chính hãng 100% có ảnh bill store Hàn; đơn pick về sau 7–14 ngày kể từ Thứ 2 tiếp theo, chốt trực tiếp qua Instagram ${igHandle} hoặc mục "Soạn đơn gửi IG" ở dưới nhé!`,
+          giftNote: '',
+          catalogIds: [],
+          customPicks: [],
+        });
+      }
+
+      if (isOffTopic) {
+        return JSON.stringify({
+          mode: 'advice_only',
+          analysis: `Khách đang nhắc "${userDesc}" — đây không phải mặt hàng hay đồ Hàn trong danh mục trưng bày của AIN.`,
+          reply: buildWittyOffTopicReply(userDesc, igHandle),
+          giftNote: '',
+          catalogIds: [],
+          customPicks: [],
+        });
+      }
+
+      if (isCartAsk) {
+        if (cartInfo.items.length === 0) {
+          const starter = data.products.filter((p) => p.price <= maxBudget).slice(0, 2);
+          return JSON.stringify({
+            mode: 'catalog',
+            analysis: `Khách nhờ xem giỏ hàng (hiện 0 món) và gợi ý chọn món trong tầm ${budget}.`,
+            reply: `Mình vừa kiểm tra giỏ của bạn thì hiện vẫn đang trống (0 món) nè! Trong tầm ngân sách ${budget}, bạn thử mở màn bằng ${starter.map((p) => p.name).join(' và ')} rồi bấm "+ Chọn hỏi" để mình tiếp tục phối thêm cho chuẩn gu nha!`,
+            giftNote: `Chúc ${friendlyTarget} thật vui và ưng ý món quà chuẩn Hàn từ AIN nha!`,
+            catalogIds: starter.map((p) => p.id),
+            customPicks: [],
+          });
+        }
+
+        const remainingBudget = Math.max(80000, maxBudget - cartInfo.totalVnd);
+        let pool = (selectedCats.length > 0 ? data.products.filter((p) => selectedCats.includes(p.category)) : data.products)
+          .filter((p) => !cartInfo.cartIds.has(p.id) && p.price <= remainingBudget);
+        if (pool.length === 0) {
+          pool = data.products.filter((p) => !cartInfo.cartIds.has(p.id) && p.price <= maxBudget);
+        }
+        const addOns = pool.slice(0, 2);
+        const cartSummary = cartInfo.items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+        return JSON.stringify({
+          mode: addOns.length > 0 ? 'catalog' : 'advice_only',
+          analysis: `Trong giỏ của bạn hiện đã có ${cartInfo.totalQty} món (${cartSummary}) tạm tính ~${formatVnd(cartInfo.totalVnd)} trên hạn mức ${budget}.`,
+          reply: addOns.length > 0
+            ? `Nhìn vào giỏ hiện có (${cartSummary} · ~${formatVnd(cartInfo.totalVnd)}), để set quà thêm hài hoà mà không bị trùng, AIN gợi ý ghép thêm ${addOns.map((p) => `${p.name} (~${formatVnd(p.price)})`).join(' hoặc ')} nhé!`
+            : `Giỏ của bạn đang có ${cartSummary} (~${formatVnd(cartInfo.totalVnd)}), khá vừa vặn với tầm ${budget} rồi — bạn có thể bấm "Nhắn thẳng IG" để chốt ngay với @rookie_club26 nha!`,
+          giftNote: `Chúc ${friendlyTarget} thật vui với set quà tự tay bạn chọn lọc từ AIN nha!`,
+          catalogIds: addOns.map((p) => p.id),
+          customPicks: [],
+        });
+      }
+
       const strictCats = selectedCats.length > 0 ? selectedCats : inferredCats;
       let pool = strictCats.length > 0
-        ? data.products.filter((p) => strictCats.includes(p.category) && p.price <= maxBudget)
-        : data.products.filter((p) => p.price <= maxBudget);
+        ? data.products.filter((p) => strictCats.includes(p.category) && p.price <= maxBudget && !cartInfo.cartIds.has(p.id))
+        : data.products.filter((p) => p.price <= maxBudget && !cartInfo.cartIds.has(p.id));
       if (pool.length === 0) pool = data.products.filter((p) => p.price <= maxBudget);
       if (pool.length === 0) pool = [...data.products].sort((a, b) => a.price - b.price);
 
@@ -1359,17 +1545,6 @@ app.post('/api/ai/recommend', async (req, res) => {
         }
       }
 
-      if (userDesc && /(mo cua|may gio|ship|bao lau|bill|dia chi|o dau|cach mua)/i.test(normDesc)) {
-        return JSON.stringify({
-          mode: 'advice_only',
-          analysis: 'Khách đang hỏi về thông tin vận hành, chính sách bill và thời gian giao hàng của AIN.',
-          reply: `AIN (${igHandle}) hỗ trợ ${data.shop.hours || 'Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng'}. Shop cam kết hàng chính hãng 100% có ảnh bill store Hàn; đơn pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo, đặt trực tiếp qua Instagram ${igHandle} hoặc điền Form đặt hàng nhanh ngay bên dưới nhé!`,
-          giftNote: '',
-          catalogIds: [],
-          customPicks: [],
-        });
-      }
-
       const fallbackNames = picks.map((p) => p.name).join(' và ');
       const fallbackNote =
         occasion === 'romantic_crush'
@@ -1380,8 +1555,10 @@ app.post('/api/ai/recommend', async (req, res) => {
         mode: 'catalog',
         analysis: userDesc
           ? `Khách đang tìm "${userDesc}" trong tầm ngân sách ${budget} dành cho ${friendlyTarget}.`
-          : `Lọc từ kho sẵn của AIN theo nhóm ${selectedCatText} trong hạn mức ${budget}.`,
-        reply: `AIN gợi ý ${fallbackNames} (tổng tham khảo ~${formatVnd(sum)}, vừa gọn ngân sách ${budget}). Bạn có thể gửi combo này sang Instagram ${igHandle} hoặc điền Form đặt hàng nhanh để shop chốt đơn ngay nha!`,
+          : cartInfo.items.length > 0
+            ? `Gợi ý thêm món từ kho sẵn phù hợp ${friendlyTarget} (bên cạnh ${cartInfo.totalQty} món đã chọn trong giỏ).`
+            : `Lọc từ kho sẵn của AIN theo nhóm ${selectedCatText} trong hạn mức ${budget}.`,
+        reply: `AIN gợi ý ${fallbackNames} (tổng tham khảo ~${formatVnd(sum)}, vừa gọn ngân sách ${budget}). Bạn bấm "Soạn đơn gửi IG" hoặc nhắn thẳng Instagram ${igHandle} để shop chốt đơn nha!`,
         giftNote: fallbackNote,
         catalogIds: picks.map((p) => p.id),
         customPicks: [],
@@ -1389,12 +1566,12 @@ app.post('/api/ai/recommend', async (req, res) => {
     };
 
     const aiRes = await sharedRouter.routeCompletion({
-      task: 'ain_smart_recommend_v3',
+      task: 'ain_smart_recommend_v4',
       systemPrompt: jsonSystemPrompt,
       userPrompt: jsonUserPrompt,
-      maxTokens: 760,
-      temperature: 0.35,
-      maxTotalMs: 20_000,
+      maxTokens: 700,
+      temperature: 0.4,
+      maxTotalMs: 21_500,
       expectJson: true,
       localFallbackFn: buildFallbackJsonString,
     });
@@ -1409,58 +1586,58 @@ app.post('/api/ai/recommend', async (req, res) => {
     let picked = [];
     let isCustomPick = false;
 
-    if (rawMode === 'catalog' || (Array.isArray(parsed.catalogIds) && parsed.catalogIds.length > 0 && rawMode !== 'advice_only' && rawMode !== 'custom_pick')) {
-      let running = 0;
-      for (const rawId of parsed.catalogIds || []) {
-        const cleanId = String(rawId || '').trim().replace(/[\[\]]/g, '');
-        const found = productById.get(cleanId);
-        if (found && !picked.some((x) => x.id === found.id)) {
-          if (picked.length === 0 || running + found.price <= maxBudget * 1.08) {
-            picked.push(found);
-            running += found.price;
-            if (picked.length >= 3) break;
+    if (!isOffTopic) {
+      if (rawMode === 'catalog' || (Array.isArray(parsed.catalogIds) && parsed.catalogIds.length > 0 && rawMode !== 'advice_only' && rawMode !== 'custom_pick')) {
+        let running = 0;
+        for (const rawId of parsed.catalogIds || []) {
+          const cleanId = String(rawId || '').trim().replace(/[\[\]]/g, '');
+          const found = productById.get(cleanId);
+          if (found && !picked.some((x) => x.id === found.id)) {
+            if (picked.length === 0 || running + found.price <= maxBudget * 1.08) {
+              picked.push(found);
+              running += found.price;
+              if (picked.length >= 3) break;
+            }
           }
         }
       }
-    }
 
-    if (picked.length === 0 && (rawMode === 'custom_pick' || (Array.isArray(parsed.customPicks) && parsed.customPicks.length > 0 && rawMode !== 'advice_only'))) {
-      const rawCustom = Array.isArray(parsed.customPicks) ? parsed.customPicks.slice(0, 2) : [];
-      for (let idx = 0; idx < rawCustom.length; idx += 1) {
-        const customNameNorm = normalizeAscii(rawCustom[idx]?.name || '');
-        const catalogMatch = customNameNorm.length >= 6
-          ? data.products.find((p) => {
-              const pNorm = normalizeAscii(p.name);
-              return pNorm === customNameNorm || pNorm.includes(customNameNorm) || customNameNorm.includes(pNorm);
-            })
-          : null;
-        if (catalogMatch && !picked.some((x) => x.id === catalogMatch.id)) {
-          picked.push(catalogMatch);
-          continue;
+      if (picked.length === 0 && (rawMode === 'custom_pick' || (Array.isArray(parsed.customPicks) && parsed.customPicks.length > 0 && rawMode !== 'advice_only'))) {
+        const rawCustom = Array.isArray(parsed.customPicks) ? parsed.customPicks.slice(0, 2) : [];
+        for (let idx = 0; idx < rawCustom.length; idx += 1) {
+          const customNameNorm = normalizeAscii(rawCustom[idx]?.name || '');
+          const catalogMatch = customNameNorm.length >= 6
+            ? data.products.find((p) => {
+                const pNorm = normalizeAscii(p.name);
+                return pNorm === customNameNorm || pNorm.includes(customNameNorm) || customNameNorm.includes(pNorm);
+              })
+            : null;
+          if (catalogMatch && !picked.some((x) => x.id === catalogMatch.id)) {
+            picked.push(catalogMatch);
+            continue;
+          }
+          const built = buildCustomPickFromObj(rawCustom[idx], idx + 1, maxBudget, userDesc);
+          if (built) picked.push(built);
         }
-        const built = buildCustomPickFromObj(rawCustom[idx], idx + 1, maxBudget, userDesc);
-        if (built) picked.push(built);
+        isCustomPick = picked.some((p) => Boolean(p.isCustomPick));
       }
-      isCustomPick = picked.some((p) => Boolean(p.isCustomPick));
-    }
 
-    // Safety net 1: If the AI named real catalog products in prose but forgot to fill `catalogIds`, recover them automatically so product illustration cards always show!
-    if (picked.length === 0) {
-      const proseCombined = `${parsed.analysis || ''} ${parsed.reply || ''}`;
-      const recovered = matchCatalogProductsInProse(proseCombined, data.products, 3);
-      if (recovered.length > 0) {
-        picked = recovered;
+      if (picked.length === 0 && rawMode !== 'advice_only') {
+        const proseCombined = `${parsed.analysis || ''} ${parsed.reply || ''}`;
+        const recovered = matchCatalogProductsInProse(proseCombined, data.products, 3);
+        if (recovered.length > 0) {
+          picked = recovered;
+        }
       }
-    }
 
-    // Safety net 2: When user clicked "Nhờ AI chọn giúp" using filter chips with no free-text query, guarantee catalog picks so cards show.
-    if (picked.length === 0 && !userDesc) {
-      const fallbackParsed = JSON.parse(buildFallbackJsonString());
-      for (const rawId of fallbackParsed.catalogIds || []) {
-        const found = productById.get(String(rawId).trim());
-        if (found && !picked.some((x) => x.id === found.id)) picked.push(found);
+      if (picked.length === 0 && !userDesc) {
+        const fallbackParsed = JSON.parse(buildFallbackJsonString());
+        for (const rawId of fallbackParsed.catalogIds || []) {
+          const found = productById.get(String(rawId).trim());
+          if (found && !picked.some((x) => x.id === found.id)) picked.push(found);
+        }
+        parsed = fallbackParsed;
       }
-      parsed = fallbackParsed;
     }
 
     const effectiveMode =
@@ -1472,8 +1649,10 @@ app.post('/api/ai/recommend', async (req, res) => {
 
     const analysis = cleanAiProse(parsed.analysis) ||
       (userDesc ? `Phân tích yêu cầu "${userDesc}" dành cho ${friendlyTarget}.` : `Gợi ý chọn lọc từ AIN cho ${friendlyTarget}.`);
-    const reply = cleanAiProse(parsed.reply) ||
-      `AIN sẵn sàng hỗ trợ chốt đơn qua Instagram ${igHandle} hoặc bấm "Soạn đơn gửi IG" ngay bên dưới nha!`;
+    const reply = cleanAiProse(
+      String(parsed.reply || '')
+        .replace(/Form đặt hàng nhanh/gi, 'mục "Soạn đơn gửi IG"'),
+    ) || `AIN sẵn sàng hỗ trợ chốt đơn qua Instagram ${igHandle} hoặc bấm "Soạn đơn gửi IG" ngay bên dưới nha!`;
     const giftNote = typeof parsed.giftNote === 'string' ? cleanAiProse(parsed.giftNote) : '';
 
     const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);

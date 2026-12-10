@@ -561,6 +561,19 @@ export async function updateShopSettings(payload) {
   return next;
 }
 
+function sanitizeStores(rawStores, fallback = []) {
+  if (!Array.isArray(rawStores)) return fallback;
+  const out = [];
+  for (const s of rawStores) {
+    const clean = String(s || '').trim().slice(0, 40);
+    if (clean && !out.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      out.push(clean);
+      if (out.length >= 8) break;
+    }
+  }
+  return out;
+}
+
 export async function createProduct(input) {
   await initDb();
   const name = String(input.name || '').trim();
@@ -599,8 +612,7 @@ export async function createProduct(input) {
   const shortDesc =
     String(input.shortDesc || '').trim() || `Hàng chính hãng Hàn Quốc do AIN tuyển chọn (${name}).`;
   const description = String(input.description || '').trim() || shortDesc;
-  const stores =
-    Array.isArray(input.stores) && input.stores.length > 0 ? input.stores : ['oliveyoung', 'daiso'];
+  const stores = sanitizeStores(input.stores, []);
   const details =
     Array.isArray(input.details) && input.details.length > 0
       ? input.details
@@ -848,8 +860,7 @@ export async function updateProduct(id, input) {
     typeof input.description === 'string' && input.description.trim()
       ? input.description.trim()
       : existing.description;
-  const stores =
-    Array.isArray(input.stores) && input.stores.length > 0 ? input.stores : existing.stores;
+  const stores = Array.isArray(input.stores) ? sanitizeStores(input.stores, existing.stores) : existing.stores;
   const details =
     Array.isArray(input.details) && input.details.length > 0
       ? input.details.map((d) => String(d).trim()).filter(Boolean)

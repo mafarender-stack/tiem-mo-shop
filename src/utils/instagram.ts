@@ -17,7 +17,7 @@ export function formatHandleDisplay(handle?: string): string {
 }
 
 export function buildInstagramDmUrl(handle?: string): string {
-  return `https://ig.me/m/${cleanHandle(handle)}`;
+  return `https://www.instagram.com/${cleanHandle(handle)}/`;
 }
 
 export function buildInstagramProfileUrl(handle?: string): string {

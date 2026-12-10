@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ClipboardList, Instagram, Sparkles, Store } from 'lucide-react';
-import type { AiStatusResponse, Product } from '../types';
+import type { AiStatusResponse, InquiryItem, Product } from '../types';
+import { formatVnd } from '../utils/instagram';
 
 interface AiGiftStudioProps {
   shopName?: string;
   aiStatus?: AiStatusResponse | null;
+  cartItems?: InquiryItem[];
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
   onPrefillOrderForm?: (productSummary: string) => void;
   onInspectProduct: (product: Product) => void;
@@ -51,6 +53,7 @@ function formatPriceShort(amount: number): string {
 
 export function AiGiftStudio({
   shopName = 'AIN',
+  cartItems = [],
   onSendComboToZalo,
   onPrefillOrderForm,
   onInspectProduct,
@@ -86,6 +89,13 @@ export function AiGiftStudio({
           style,
           categories: selectedCategories,
           description,
+          cartItems: cartItems.map((i) => ({
+            id: i.product.id,
+            name: i.product.name,
+            category: i.product.category,
+            price: i.product.price,
+            quantity: i.quantity,
+          })),
         }),
       });
       const data = await resp.json();
@@ -186,9 +196,35 @@ export function AiGiftStudio({
 
             <div>
               <label htmlFor="gift-note-input" className="studio-field-label">
-                Mô tả cho AI phân tích (sở thích, màu sắc, loại da, size, món muốn pick...)
+                Mô tả cho AI phân tích (sở thích, màu sắc, loại da, size, hoặc hỏi về giỏ hàng...)
               </label>
+              {cartItems.length > 0 && (
+                <div
+                  style={{
+                    marginBottom: '8px',
+                    padding: '7px 10px',
+                    borderRadius: '10px',
+                    border: '1px solid #f0c2ca',
+                    background: '#fff6f8',
+                    fontSize: '12.5px',
+                    color: 'var(--ain-burgundy)',
+                    fontWeight: 600,
+                  }}
+                >
+                  🛍️ AI đang nhìn thấy {cartItems.reduce((s, i) => s + i.quantity, 0)} món trong giỏ (~
+                  {formatVnd(cartItems.reduce((s, i) => s + i.product.price * i.quantity, 0))})
+                </div>
+              )}
               <div className="quick-msg-chips" style={{ marginBottom: '8px' }}>
+                {cartItems.length > 0 && (
+                  <button
+                    type="button"
+                    className="quick-msg-chip"
+                    onClick={() => setDescription('Nhìn giỏ hàng của mình & gợi ý phối thêm món cho hợp')}
+                  >
+                    + Nhìn giỏ hàng &amp; phối thêm món
+                  </button>
+                )}
                 {QUICK_DESCRIPTIONS.map((q) => (
                   <button
                     key={q}

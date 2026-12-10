@@ -116,7 +116,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 7_500,
+    timeoutMs: 13_500,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_super_vl_free: {
@@ -299,8 +299,8 @@ export function localShopRagReply(userMessage, products = []) {
     ].filter(Boolean);
     return {
       reply: [
-        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc qua Form đặt hàng nhanh ngay trên web nếu bạn không vào được Instagram ạ!',
-        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Chuyển sang Instagram" hoặc kéo xuống Form đặt hàng nhanh nhé!',
+        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc bạn kéo xuống mục "Soạn đơn gửi IG" ở dưới nhé!',
+        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Hỏi qua IG" hoặc kéo xuống "Soạn đơn gửi IG" nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -374,7 +374,7 @@ export function localShopRagReply(userMessage, products = []) {
   const reply = [
     `Dạ nhà AIN (@rookie_club26) gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
     ...lines,
-    `Tổng tham khảo tạm tính ${picks.length} món: ~${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Chuyển sang Instagram" để gửi thẳng tới @rookie_club26 nha!`,
+    `Tổng tham khảo tạm tính ${picks.length} món: ~${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Sao chép & Mở DM" để gửi thẳng tới @rookie_club26 nha!`,
   ].join('\n');
 
   return {
@@ -498,7 +498,11 @@ export class ZopalishAiRouter {
     st.totalFailures += 1;
     st.consecutiveFailures += 1;
     st.lastError = redactAndSanitize(errorMsg).cleaned.slice(0, 180);
-    if (st.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD || st.circuitState === 'HALF_OPEN') {
+    if (
+      st.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD ||
+      st.circuitState === 'HALF_OPEN' ||
+      /HTTP\s*(?:401|402|403)\b/i.test(errorMsg)
+    ) {
       st.circuitState = 'OPEN';
       st.openedAt = Date.now();
     }
