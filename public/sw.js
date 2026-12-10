@@ -31,8 +31,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: '/images/ain-logo.jpg?v=ad2',
-      badge: '/images/ain-logo.jpg?v=ad2',
+      icon: '/images/ain-logo.jpg?v=da3',
+      badge: '/images/ain-logo.jpg?v=da3',
       vibrate: [260, 120, 260, 120, 320],
       tag: data.tag || 'ain-order-alert',
       renotify: true,

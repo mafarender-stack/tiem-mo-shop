@@ -51,7 +51,7 @@ export function showLocalOrderNotification(title: string, body: string): boolean
   try {
     const notif = new Notification(title, {
       body,
-      icon: '/images/ain-logo.jpg?v=ad2',
+      icon: '/images/ain-logo.jpg?v=da3',
       tag: 'ain-order-local',
     });
     notif.onclick = () => {
