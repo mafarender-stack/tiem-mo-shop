@@ -42,6 +42,7 @@ interface FloatingChatZaloProps {
   onClearItems: () => void;
   onInspectProduct: (product: Product) => void;
   onGoToQuickOrder?: (productSummary: string) => void;
+  isAdmin?: boolean;
   onPingSent?: () => void;
   onToast: (msg: string) => void;
 }
@@ -83,6 +84,7 @@ export function FloatingChatZalo({
   onClearItems,
   onInspectProduct,
   onGoToQuickOrder,
+  isAdmin = false,
   onPingSent,
   onToast,
 }: FloatingChatZaloProps) {
@@ -144,7 +146,9 @@ export function FloatingChatZalo({
   }
 
   async function handleSendToZalo() {
-    sendAnonymousIgPing('chat_ig', inquiryItems).then(() => onPingSent?.());
+    if (!isAdmin) {
+      sendAnonymousIgPing('chat_ig', inquiryItems).then(() => onPingSent?.());
+    }
     const fullMessage = getComposedMessage();
     const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
     onToast(

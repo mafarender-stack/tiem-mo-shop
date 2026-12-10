@@ -1115,6 +1115,15 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
 
 app.post('/api/ping-alert', async (req, res) => {
   try {
+    // Distinguish logged-in Shop Admin actions from real Customer inquiries
+    const adminToken = extractAdminToken(req);
+    if (adminToken) {
+      const adminSession = await getAdminSession(adminToken).catch(() => null);
+      if (adminSession) {
+        return res.json({ ok: true, skipped: 'admin_session', ephemeral: true });
+      }
+    }
+
     const ip =
       String(req.headers['x-forwarded-for'] || req.ip || 'anon')
         .split(',')[0]

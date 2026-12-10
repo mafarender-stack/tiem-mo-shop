@@ -345,7 +345,9 @@ export function App() {
   }
 
   async function handleQuickZalo(product: Product, quantity = 1) {
-    sendAnonymousIgPing('product_card', [{ product, quantity }]).then(() => refreshAdminAlerts(false));
+    if (!isAdmin) {
+      sendAnonymousIgPing('product_card', [{ product, quantity }]).then(() => refreshAdminAlerts(false));
+    }
     const igTarget = shopData.shop.instagramHandle || shopData.shop.handle || 'ain2026_';
     const msg = buildInstagramOrderMessage({
       items: [{ product, quantity }],
@@ -463,6 +465,7 @@ export function App() {
           products={shopData.products}
           inquiryItems={inquiryItems}
           prefillProductText={orderPrefillText}
+          isAdmin={isAdmin}
           onSelectedItemsChange={setQuickOrderItems}
           onPingSent={() => refreshAdminAlerts(false)}
           onToast={showToast}
@@ -544,6 +547,7 @@ export function App() {
         onClearItems={() => setInquiryItems([])}
         onInspectProduct={handleInspectProduct}
         onGoToQuickOrder={handlePrefillQuickOrder}
+        isAdmin={isAdmin}
         onPingSent={() => refreshAdminAlerts(false)}
         onToast={showToast}
       />

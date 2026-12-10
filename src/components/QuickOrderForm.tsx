@@ -27,6 +27,7 @@ interface QuickOrderFormProps {
   products: Product[];
   inquiryItems: InquiryItem[];
   prefillProductText: string;
+  isAdmin?: boolean;
   onSelectedItemsChange?: (items: InquiryItem[]) => void;
   onPingSent?: () => void;
   onToast: (msg: string) => void;
@@ -37,6 +38,7 @@ export function QuickOrderForm({
   products,
   inquiryItems,
   prefillProductText,
+  isAdmin = false,
   onSelectedItemsChange,
   onPingSent,
   onToast,
@@ -153,7 +155,9 @@ export function QuickOrderForm({
   }, [shop.name, igDisplay, selectedItems, totalEstimate, localNote]);
 
   async function handleOpenIgOrder() {
-    sendAnonymousIgPing('quick_order', selectedItems).then(() => onPingSent?.());
+    if (!isAdmin) {
+      sendAnonymousIgPing('quick_order', selectedItems).then(() => onPingSent?.());
+    }
     const { copied } = await openInstagramWithMessage(igUsername, composedMessage);
     onToast(
       copied
