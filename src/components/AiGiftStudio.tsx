@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { ClipboardList, Instagram, Sparkles, Store } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ClipboardList, Copy, Instagram, ShieldCheck, ShoppingBag, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product } from '../types';
 import { tryBrowserKeylessAiRecommendJson } from '../utils/browserFreeAi';
-import { formatVnd } from '../utils/instagram';
+import { copyTextSafely, formatVnd } from '../utils/instagram';
 
 interface AiGiftStudioProps {
   shopName?: string;
@@ -10,6 +10,7 @@ interface AiGiftStudioProps {
   aiStatus?: AiStatusResponse | null;
   products?: Product[];
   cartItems?: InquiryItem[];
+  isAdmin?: boolean;
   onSendComboToZalo: (products: Product[], draftMessage: string) => void;
   onPrefillOrderForm?: (productSummary: string) => void;
   onInspectProduct: (product: Product) => void;
@@ -36,8 +37,16 @@ const QUICK_DESCRIPTIONS = [
   'Decor góc bàn học tông pastel xinh xắn',
   'Áo hoặc khăn choàng ấm áp dịp Noel',
 ];
+const ADMIN_QUICK_DESCRIPTIONS = [
+  'Gợi ý combo quà 300k để đăng bài Instagram',
+  'Viết mẫu tin nhắn trả lời khách hỏi hàng pick Hàn về mấy ngày',
+  'Tóm tắt nhanh tình trạng kho & tin nhắn khách đang chờ',
+];
 
 interface RecommendResult {
+  role?: 'admin' | 'user';
+  roleLabel?: string;
+  mode?: string;
   products: Product[];
   totalPrice: number;
   totalMin?: number;
@@ -59,6 +68,7 @@ export function AiGiftStudio({
   shopHandle = '@ain2026_',
   products = [],
   cartItems = [],
+  isAdmin = false,
   onSendComboToZalo,
   onPrefillOrderForm,
   onInspectProduct,
@@ -71,6 +81,13 @@ export function AiGiftStudio({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<RecommendResult | null>(null);
+  const [copiedAdminText, setCopiedAdminText] = useState(false);
+
+  useEffect(() => {
+    setResult(null);
+    setError('');
+    setCopiedAdminText(false);
+  }, [isAdmin]);
 
   function toggleCategory(catId: string) {
     setSelectedCategories((prev) =>
@@ -87,6 +104,7 @@ export function AiGiftStudio({
       const resp = await fetch('/api/ai/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         signal: controller.signal,
         body: JSON.stringify({
           recipient,
@@ -94,13 +112,15 @@ export function AiGiftStudio({
           style,
           categories: selectedCategories,
           description,
-          cartItems: cartItems.map((i) => ({
-            id: i.product.id,
-            name: i.product.name,
-            category: i.product.category,
-            price: i.product.price,
-            quantity: i.quantity,
-          })),
+          cartItems: isAdmin
+            ? []
+            : cartItems.map((i) => ({
+                id: i.product.id,
+                name: i.product.name,
+                category: i.product.category,
+                price: i.product.price,
+                quantity: i.quantity,
+              })),
         }),
       });
       const data = await resp.json();
@@ -108,7 +128,8 @@ export function AiGiftStudio({
         throw new Error(data.error || 'Chưa tạo được gợi ý lúc này.');
       }
       let finalData = data;
-      if (data.provider === 'tiemmo_local_rag' && products.length > 0 && description.trim()) {
+      const isServerAdmin = isAdmin || data.role === 'admin';
+      if (!isServerAdmin && data.provider === 'tiemmo_local_rag' && products.length > 0 && description.trim()) {
         const forceOffTopic =
           data.mode === 'advice_only' &&
           Array.isArray(data.products) &&
@@ -128,6 +149,7 @@ export function AiGiftStudio({
           finalData = browserRec;
         }
       }
+      setCopiedAdminText(false);
       setResult(finalData);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -146,10 +168,37 @@ export function AiGiftStudio({
       <div className="container">
         <div className="section-head">
           <div>
-            <h2 className="section-title">Nhờ AI nhà {shopName} phân tích &amp; phối quà theo gu</h2>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 11px',
+                borderRadius: '999px',
+                marginBottom: '8px',
+                fontSize: '12px',
+                fontWeight: 700,
+                background: isAdmin ? '#fdf2f4' : '#f8f3ee',
+                border: isAdmin
+                  ? '1px solid rgba(143, 21, 38, 0.28)'
+                  : '1px solid rgba(111, 79, 63, 0.16)',
+                color: isAdmin ? 'var(--ain-burgundy)' : 'var(--ink-cocoa)',
+              }}
+            >
+              {isAdmin ? <ShieldCheck size={14} /> : <ShoppingBag size={14} />}
+              <span>
+                {isAdmin ? 'Chế độ Trợ lý Chủ shop (Admin)' : 'Chế độ Tư vấn Khách hàng'}
+              </span>
+            </div>
+            <h2 className="section-title">
+              {isAdmin
+                ? `Trợ lý AI vận hành & phối bài cho Chủ shop ${shopName}`
+                : `Nhờ AI nhà ${shopName} phân tích & phối quà theo gu`}
+            </h2>
             <p className="section-desc">
-              Chọn mặt hàng quan tâm (đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo...)
-              hoặc mô tả chi tiết để trợ lý AIN phân tích từ kho sản phẩm thật đúng ngân sách bạn đặt.
+              {isAdmin
+                ? 'Bạn đang đăng nhập tài khoản Chủ shop — Trợ lý AIN sẽ hỗ trợ tóm tắt kho, soạn caption IG, mẫu trả lời khách hoặc lọc combo mẫu để đăng bán.'
+                : 'Chọn mặt hàng quan tâm (đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo...) hoặc mô tả chi tiết để trợ lý AIN phân tích từ kho sản phẩm thật đúng ngân sách bạn đặt.'}
             </p>
           </div>
         </div>
@@ -222,9 +271,11 @@ export function AiGiftStudio({
 
             <div>
               <label htmlFor="gift-note-input" className="studio-field-label">
-                Mô tả cho AI phân tích (sở thích, màu sắc, loại da, size, hoặc hỏi về giỏ hàng...)
+                {isAdmin
+                  ? 'Yêu cầu Chủ shop gửi Trợ lý AIN (viết caption IG, mẫu trả lời khách, lọc combo bán...)'
+                  : 'Mô tả cho AI phân tích (sở thích, màu sắc, loại da, size, hoặc hỏi về giỏ hàng...)'}
               </label>
-              {cartItems.length > 0 && (
+              {!isAdmin && cartItems.length > 0 && (
                 <div
                   style={{
                     marginBottom: '8px',
@@ -242,7 +293,7 @@ export function AiGiftStudio({
                 </div>
               )}
               <div className="quick-msg-chips" style={{ marginBottom: '8px' }}>
-                {cartItems.length > 0 && (
+                {!isAdmin && cartItems.length > 0 && (
                   <button
                     type="button"
                     className="quick-msg-chip"
@@ -251,7 +302,7 @@ export function AiGiftStudio({
                     + Nhìn giỏ hàng &amp; phối thêm món
                   </button>
                 )}
-                {QUICK_DESCRIPTIONS.map((q) => (
+                {(isAdmin ? ADMIN_QUICK_DESCRIPTIONS : QUICK_DESCRIPTIONS).map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -265,7 +316,11 @@ export function AiGiftStudio({
               <textarea
                 id="gift-note-input"
                 className="studio-textarea"
-                placeholder="Ví dụ: Bạn mình thích đồ ăn vặt ngọt nhẹ, hay dùng son tint hồng đào hoặc muốn tìm áo cardigan kem size M..."
+                placeholder={
+                  isAdmin
+                    ? 'Ví dụ: Viết caption đăng IG cho combo ăn vặt 250k, hoặc phối mẫu quà 300k để tư vấn khách...'
+                    : 'Ví dụ: Bạn mình thích đồ ăn vặt ngọt nhẹ, hay dùng son tint hồng đào hoặc muốn tìm áo cardigan kem size M...'
+                }
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -279,7 +334,13 @@ export function AiGiftStudio({
               style={{ alignSelf: 'flex-start' }}
             >
               <Sparkles size={16} />
-              <span>{loading ? 'AI đang phân tích & chọn đồ...' : `Nhờ AI ${shopName} chọn giúp`}</span>
+              <span>
+                {loading
+                  ? 'AI đang phân tích...'
+                  : isAdmin
+                    ? 'Nhờ Trợ lý AIN (Chủ shop) xử lý'
+                    : `Nhờ AI ${shopName} chọn giúp`}
+              </span>
             </button>
           </div>
 
@@ -289,17 +350,22 @@ export function AiGiftStudio({
             {!result && !error && (
               <div style={{ color: 'var(--ink-muted)', fontSize: '14px', lineHeight: 1.65 }}>
                 <p style={{ margin: '0 0 10px', fontWeight: 600, color: 'var(--ink-cocoa)' }}>
-                  Góc AI phân tích &amp; phối quà sẵn sàng
+                  {isAdmin
+                    ? 'Trợ lý vận hành & nội dung dành cho Chủ shop sẵn sàng'
+                    : 'Góc AI phân tích & phối quà sẵn sàng'}
                 </p>
                 <p style={{ margin: 0 }}>
-                  Bạn chọn nhóm mặt hàng (*Đồ ăn vặt, Mỹ phẩm, Đồ trang trí, Đồ lưu niệm, Quần áo,
-                  Khác*), đặt ngân sách và viết mô tả gu người nhận — AI sẽ phân tích đúng nhu cầu
-                  và không chọn vượt ngân sách bạn đặt.
+                  {isAdmin
+                    ? 'Chủ shop có thể gõ câu chào, hỏi tình trạng kho/tin nhắn khách chờ trả lời, nhờ viết caption IG hoặc chọn nhóm mặt hàng & ngân sách để phối mẫu combo đăng bán.'
+                    : 'Bạn chọn nhóm mặt hàng (Đồ ăn vặt, Mỹ phẩm, Đồ trang trí, Đồ lưu niệm, Quần áo, Khác), đặt ngân sách và viết mô tả gu người nhận — AI sẽ phân tích đúng nhu cầu và không chọn vượt ngân sách bạn đặt.'}
                 </p>
               </div>
             )}
 
-            {result && (
+            {result && (() => {
+              const isResultAdmin = isAdmin || result.role === 'admin';
+              const copyPayload = result.zaloDraft || [result.reply, result.giftNote].filter(Boolean).join('\n\n');
+              return (
               <>
                 <div
                   style={{
@@ -311,13 +377,31 @@ export function AiGiftStudio({
                   }}
                 >
                   <strong style={{ fontFamily: 'var(--font-display)', fontSize: '17px' }}>
-                    Gợi ý dành riêng cho bạn
+                    {isResultAdmin ? 'Phản hồi dành cho Chủ shop (Admin)' : 'Gợi ý dành riêng cho bạn'}
                   </strong>
+                  <span
+                    style={{
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      background: isResultAdmin ? '#fdf2f4' : '#f4f7f5',
+                      color: isResultAdmin ? 'var(--ain-burgundy)' : '#256045',
+                      border: isResultAdmin
+                        ? '1px solid rgba(143, 21, 38, 0.25)'
+                        : '1px solid rgba(37, 96, 69, 0.18)',
+                    }}
+                  >
+                    {isResultAdmin ? 'Chủ shop (Admin)' : 'Khách hàng'}
+                  </span>
                 </div>
 
                 {result.analysis && (
                   <div className="studio-analysis-box">
-                    <strong>Phân tích nhu cầu từ trợ lý AIN:</strong> {result.analysis}
+                    <strong>
+                      {isResultAdmin ? 'Phân tích cho Chủ shop (Admin):' : 'Phân tích nhu cầu từ trợ lý AIN:'}
+                    </strong>{' '}
+                    {result.analysis}
                   </div>
                 )}
 
@@ -372,7 +456,7 @@ export function AiGiftStudio({
 
                     {result.giftNote && (
                       <div className="studio-gift-note">
-                        <strong>Lời chúc gợi ý:</strong> “{result.giftNote}”
+                        <strong>{isResultAdmin ? 'Gợi ý caption / lời chúc kèm:' : 'Lời chúc gợi ý:'}</strong> “{result.giftNote}”
                       </div>
                     )}
 
@@ -392,14 +476,81 @@ export function AiGiftStudio({
                         <span className="product-price-note">*Giá mang tính chất tham khảo</span>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                        {isResultAdmin ? (
+                          <button
+                            type="button"
+                            className="btn-zalo-card"
+                            style={{ padding: '11px 16px' }}
+                            onClick={async () => {
+                              const ok = await copyTextSafely(copyPayload);
+                              if (ok) {
+                                setCopiedAdminText(true);
+                                setTimeout(() => setCopiedAdminText(false), 2500);
+                              }
+                            }}
+                          >
+                            {copiedAdminText ? <Check size={16} /> : <Copy size={16} />}
+                            <span>{copiedAdminText ? 'Đã sao chép nội dung ✓' : 'Sao chép nội dung mẫu'}</span>
+                          </button>
+                        ) : (
+                          <>
+                            {onPrefillOrderForm && (
+                              <button
+                                type="button"
+                                className="btn-pick-card"
+                                style={{ padding: '10px 14px' }}
+                                onClick={() =>
+                                  onPrefillOrderForm(result.products.map((p) => p.name).join(' + '))
+                                }
+                              >
+                                <ClipboardList size={15} />
+                                <span>Soạn đơn gửi IG</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-zalo-card"
+                              style={{ padding: '11px 16px' }}
+                              onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
+                            >
+                              <Instagram size={16} />
+                              <span>
+                                {result.products.some((p) => p.isCustomPick)
+                                  ? 'Gửi yêu cầu pick sang Instagram'
+                                  : 'Gửi combo này sang Instagram'}
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
+                    {isResultAdmin ? (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '10px 14px' }}
+                        onClick={async () => {
+                          const ok = await copyTextSafely(copyPayload);
+                          if (ok) {
+                            setCopiedAdminText(true);
+                            setTimeout(() => setCopiedAdminText(false), 2500);
+                          }
+                        }}
+                      >
+                        {copiedAdminText ? <Check size={15} /> : <Copy size={15} />}
+                        <span>{copiedAdminText ? 'Đã sao chép nội dung ✓' : 'Sao chép phản hồi'}</span>
+                      </button>
+                    ) : (
+                      <>
                         {onPrefillOrderForm && (
                           <button
                             type="button"
                             className="btn-pick-card"
                             style={{ padding: '10px 14px' }}
-                            onClick={() =>
-                              onPrefillOrderForm(result.products.map((p) => p.name).join(' + '))
-                            }
+                            onClick={() => onPrefillOrderForm(description.trim())}
                           >
                             <ClipboardList size={15} />
                             <span>Soạn đơn gửi IG</span>
@@ -409,44 +560,18 @@ export function AiGiftStudio({
                           type="button"
                           className="btn-zalo-card"
                           style={{ padding: '11px 16px' }}
-                          onClick={() => onSendComboToZalo(result.products, result.zaloDraft)}
+                          onClick={() => onSendComboToZalo([], result.zaloDraft)}
                         >
                           <Instagram size={16} />
-                          <span>
-                            {result.products.some((p) => p.isCustomPick)
-                              ? 'Gửi yêu cầu pick sang Instagram'
-                              : 'Gửi combo này sang Instagram'}
-                          </span>
+                          <span>Nhắn Instagram {shopHandle} hỏi thêm</span>
                         </button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
-                    {onPrefillOrderForm && (
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '10px 14px' }}
-                        onClick={() => onPrefillOrderForm(description.trim())}
-                      >
-                        <ClipboardList size={15} />
-                        <span>Soạn đơn gửi IG</span>
-                      </button>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      className="btn-zalo-card"
-                      style={{ padding: '11px 16px' }}
-                      onClick={() => onSendComboToZalo([], result.zaloDraft)}
-                    >
-                      <Instagram size={16} />
-                      <span>Nhắn Instagram {shopHandle} hỏi thêm</span>
-                    </button>
                   </div>
                 )}
               </>
-            )}
+              );
+            })()}
           </div>
         </div>
       </div>

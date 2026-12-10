@@ -492,6 +492,7 @@ export function App() {
           aiStatus={aiStatus}
           products={shopData.products}
           cartItems={aiVisibleCartItems}
+          isAdmin={isAdmin}
           onSendComboToZalo={handleSendComboToZalo}
           onPrefillOrderForm={handlePrefillQuickOrder}
           onInspectProduct={handleInspectProduct}

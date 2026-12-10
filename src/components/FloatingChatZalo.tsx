@@ -98,6 +98,27 @@ const QUICK_AI_PROMPTS = [
   'Gợi ý đồ ăn vặt hoặc mỹ phẩm Hàn dưới 200k',
 ];
 
+const ADMIN_QUICK_AI_PROMPTS = [
+  'Hế lô, tóm tắt nhanh tình trạng shop hôm nay',
+  'Viết caption Instagram cho combo ăn vặt Hàn 250k',
+  'Soạn mẫu trả lời khách hỏi hàng Hàn về mấy ngày',
+];
+
+function buildWelcomeAiMessage(adminMode: boolean, shopName: string, shopHandle: string): AiMessage {
+  if (adminMode) {
+    return {
+      id: 'welcome',
+      role: 'bot',
+      text: `Chào Chủ shop (${shopName})! Em là Trợ lý AI nội bộ — hiện đang ở chế độ Chủ shop. Anh/chị cần em tóm tắt tình trạng kho & tin nhắn chờ, viết caption Instagram hay soạn mẫu trả lời khách thì nhắn em nha!`,
+    };
+  }
+  return {
+    id: 'welcome',
+    role: 'bot',
+    text: `Chào bạn, mình là trợ lý AI của ${shopName} (${shopHandle || '@ain2026_'})! Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển thẳng sang Instagram bà chủ nha?`,
+  };
+}
+
 export function FloatingChatZalo({
   open,
   activeTab,
@@ -139,18 +160,18 @@ export function FloatingChatZalo({
   const liveEndRef = useRef<HTMLDivElement | null>(null);
   const lastSellerMsgIdRef = useRef('');
 
-  const [aiMessages, setAiMessages] = useState<AiMessage[]>([
-    {
-      id: 'welcome',
-      role: 'bot',
-      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@ain2026_'})! Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển thẳng sang Instagram bà chủ nha?`,
-    },
+  const [aiMessages, setAiMessages] = useState<AiMessage[]>(() => [
+    buildWelcomeAiMessage(isAdmin, shop.name, shop.handle || '@ain2026_'),
   ]);
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [liveModel, setLiveModel] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const qrRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAiMessages([buildWelcomeAiMessage(isAdmin, shop.name, shop.handle || '@ain2026_')]);
+  }, [isAdmin, shop.name, shop.handle]);
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
   const igProfileHref =
@@ -392,16 +413,19 @@ export function FloatingChatZalo({
       const resp = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           message: clean,
           history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
-          cartItems: cartForAi.map((i) => ({
-            id: i.product.id,
-            name: i.product.name,
-            category: i.product.category,
-            price: i.product.price,
-            quantity: i.quantity,
-          })),
+          cartItems: isAdmin
+            ? []
+            : cartForAi.map((i) => ({
+                id: i.product.id,
+                name: i.product.name,
+                category: i.product.category,
+                price: i.product.price,
+                quantity: i.quantity,
+              })),
         }),
       });
       const data = await resp.json();
@@ -411,8 +435,9 @@ export function FloatingChatZalo({
       let finalReply: string = data.reply;
       let finalMatched: Product[] = data.matchedProducts || [];
       let finalModel: string = data.model || '';
+      const isServerAdmin = isAdmin || data.role === 'admin';
 
-      if (data.provider === 'tiemmo_local_rag') {
+      if (!isServerAdmin && data.provider === 'tiemmo_local_rag') {
         const browserAi = await tryBrowserKeylessAiChat({
           message: clean,
           history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
@@ -962,7 +987,20 @@ export function FloatingChatZalo({
       ) : (
         <>
           <div className="chatbox-body">
-            {(aiCartItems || inquiryItems).length > 0 && (
+            <div className="admin-role-banner" style={{ marginBottom: '8px' }}>
+              <span>
+                {isAdmin ? (
+                  <>
+                    🛡️ Trợ lý AI · Chế độ <strong>Chủ shop (Admin)</strong>
+                  </>
+                ) : (
+                  <>
+                    🛍️ Trợ lý AI · Chế độ <strong>Khách hàng</strong>
+                  </>
+                )}
+              </span>
+            </div>
+            {!isAdmin && (aiCartItems || inquiryItems).length > 0 && (
               <div
                 style={{
                   marginBottom: '8px',
@@ -980,7 +1018,7 @@ export function FloatingChatZalo({
               </div>
             )}
             <div className="quick-msg-chips">
-              {QUICK_AI_PROMPTS.map((q) => (
+              {(isAdmin ? ADMIN_QUICK_AI_PROMPTS : QUICK_AI_PROMPTS).map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -1029,32 +1067,66 @@ export function FloatingChatZalo({
                   )}
 
                   {msg.role === 'bot' && msg.id !== 'welcome' && (
-                    <button
-                      type="button"
-                      onClick={() => handleTransferAiReplyToZalo(msg)}
-                      style={{
-                        marginTop: '8px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(143, 21, 38, 0.25)',
-                        background: '#ffffff',
-                        color: 'var(--ain-burgundy)',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <ArrowRightLeft size={12} />
-                      <span>Chuyển sang Instagram</span>
-                    </button>
+                    isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextSafely(msg.text);
+                          onToast(
+                            ok
+                              ? 'Đã sao chép nội dung từ Trợ lý AI!'
+                              : 'Không sao chép tự động được, bạn copy thủ công giúp mình nhé.',
+                          );
+                        }}
+                        style={{
+                          marginTop: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '5px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(143, 21, 38, 0.25)',
+                          background: '#ffffff',
+                          color: 'var(--ain-burgundy)',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        <Copy size={12} />
+                        <span>Sao chép nội dung</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleTransferAiReplyToZalo(msg)}
+                        style={{
+                          marginTop: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '5px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(143, 21, 38, 0.25)',
+                          background: '#ffffff',
+                          color: 'var(--ain-burgundy)',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                        }}
+                      >
+                        <ArrowRightLeft size={12} />
+                        <span>Chuyển sang Instagram</span>
+                      </button>
+                    )
                   )}
                 </div>
               ))}
 
               {aiLoading && (
-                <div className="ai-bubble bot">Trợ lý AI nhà {shop.name} đang tìm món xinh cho bạn nha...</div>
+                <div className="ai-bubble bot">
+                  {isAdmin
+                    ? `Trợ lý AI đang xử lý yêu cầu cho Chủ shop ${shop.name}...`
+                    : `Trợ lý AI nhà ${shop.name} đang tìm món xinh cho bạn nha...`}
+                </div>
               )}
               <div ref={messagesEndRef} />
             </div>
@@ -1070,7 +1142,11 @@ export function FloatingChatZalo({
             <input
               type="text"
               className="chat-input"
-              placeholder="Hỏi AI (vd: quà 300k cho bạn gái, pick đồ Hàn)..."
+              placeholder={
+                isAdmin
+                  ? 'Hỏi AI ở chế độ Chủ shop (tóm tắt kho, viết caption IG, mẫu trả lời khách)...'
+                  : 'Hỏi AI (vd: quà 300k cho bạn gái, pick đồ Hàn)...'
+              }
               value={aiInput}
               onChange={(e) => setAiInput(e.target.value)}
               aria-label="Nhập câu hỏi cho trợ lý AI"
