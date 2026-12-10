@@ -17,6 +17,7 @@ import {
   getAdminShopSecrets,
   getDataHealthSummary,
   getDbStatus,
+  getEmailAlertConfig,
   getShopBundle,
   getUploadedImage,
   initDb,
@@ -27,6 +28,7 @@ import {
   updateProduct,
   updateShopSettings,
 } from './db.mjs';
+import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
 import {
   getCachedShopBundle,
   getShopCacheStats,
@@ -47,6 +49,55 @@ const EPHEMERAL_ALERT_MAX = 30;
 let ephemeralAlertSeq = 1;
 const ephemeralAlerts = [];
 const pingRateMap = new Map();
+const emailRateMap = new Map();
+const EMAIL_ALERT_COOLDOWN_MS = 15_000;
+
+const KEEP_ALIVE_INTERVAL_MS = 8 * 60 * 1000;
+const keepAliveState = {
+  enabled: false,
+  targetUrl: '',
+  intervalMinutes: 8,
+  pingsOk: 0,
+  pingsFail: 0,
+  lastPingAt: '',
+  lastStatus: 0,
+  lastLatencyMs: null,
+};
+
+async function runKeepAlivePing(targetUrl) {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const resp = await fetch(`${targetUrl.replace(/\/+$/, '')}/api/health?src=self-ping`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    keepAliveState.lastPingAt = new Date().toISOString();
+    keepAliveState.lastStatus = resp.status;
+    keepAliveState.lastLatencyMs = Date.now() - startedAt;
+    if (resp.ok) keepAliveState.pingsOk += 1;
+    else keepAliveState.pingsFail += 1;
+  } catch {
+    keepAliveState.lastPingAt = new Date().toISOString();
+    keepAliveState.lastStatus = 0;
+    keepAliveState.lastLatencyMs = Date.now() - startedAt;
+    keepAliveState.pingsFail += 1;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function startKeepAliveHeartbeat() {
+  const rawUrl = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  if (!/^https?:\/\//i.test(rawUrl)) return;
+  keepAliveState.enabled = true;
+  keepAliveState.targetUrl = rawUrl.replace(/\/+$/, '');
+  const timer = setInterval(() => {
+    void runKeepAlivePing(keepAliveState.targetUrl);
+  }, KEEP_ALIVE_INTERVAL_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+}
 
 function pruneEphemeralAlerts() {
   const cutoff = Date.now() - EPHEMERAL_ALERT_TTL_MS;
@@ -823,7 +874,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cors());
-app.use(express.json({ limit: '3mb' }));
+app.use(express.json({ limit: '4mb' }));
 
 const ADMIN_COOKIE_NAME = 'ain_admin_session';
 const imageMemoryCache = new Map();
@@ -912,6 +963,15 @@ async function healthPayload() {
     db_engine: dbInfo.engine,
     db_connected: dbInfo.connected,
     products_count: dbInfo.counts?.products || 0,
+    keepAlive: {
+      enabled: keepAliveState.enabled,
+      intervalMinutes: keepAliveState.intervalMinutes,
+      pingsOk: keepAliveState.pingsOk,
+      pingsFail: keepAliveState.pingsFail,
+      lastPingAt: keepAliveState.lastPingAt,
+      lastStatus: keepAliveState.lastStatus,
+      lastLatencyMs: keepAliveState.lastLatencyMs,
+    },
   };
 }
 
@@ -967,6 +1027,7 @@ app.get('/api/images/:id', async (req, res) => {
     if (imageMemoryCache.has(id)) {
       const cached = imageMemoryCache.get(id);
       res.setHeader('Content-Type', cached.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       return res.send(cached.buffer);
     }
@@ -980,6 +1041,7 @@ app.get('/api/images/:id', async (req, res) => {
     }
     imageMemoryCache.set(id, img);
     res.setHeader('Content-Type', img.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.send(img.buffer);
   } catch {
@@ -1056,16 +1118,53 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   }
 });
 
+function verifyImageMagicBytes(mimeType, buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
+  if (mimeType === 'image/jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 app.post('/api/admin/upload-image', requireAdmin, async (req, res) => {
   try {
     const dataUrl = String(req.body?.dataUrl || '').trim();
     const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
     if (!match) {
-      return res.status(400).json({ ok: false, error: 'Định dạng ảnh không hợp lệ (chỉ hỗ trợ JPG, PNG, WebP).' });
+      return res.status(400).json({ ok: false, error: 'Định dạng ảnh không hợp lệ (chỉ hỗ trợ JPG, JPEG, PNG, WebP).' });
+    }
+    const mimeType = match[1].toLowerCase();
+    const rawBuf = Buffer.from(match[2], 'base64');
+    if (rawBuf.length === 0 || rawBuf.length > 2_500_000) {
+      return res.status(400).json({ ok: false, error: 'Dung lượng ảnh sau tối ưu vượt quá 2.5 MB.' });
+    }
+    if (!verifyImageMagicBytes(mimeType, rawBuf)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Nội dung tệp không khớp chữ ký ảnh JPG/PNG/WebP hợp lệ (bị từ chối vì lý do bảo mật).',
+      });
     }
     const saved = await saveUploadedImage({
-      mimeType: match[1].toLowerCase(),
-      dataBase64: match[2],
+      mimeType,
+      dataBase64: rawBuf.toString('base64'),
     });
     res.status(201).json({ ok: true, ...saved });
   } catch (err) {
@@ -1188,8 +1287,64 @@ app.post('/api/ping-alert', async (req, res) => {
 
     pushEphemeralAlert({ source, itemSummary, itemCount });
     res.json({ ok: true, ephemeral: true });
+
+    // Async instant Zero-PII email alert (15s per-IP cooldown, never blocks HTTP response)
+    const prevEmailTs = emailRateMap.get(ip) || 0;
+    if (now - prevEmailTs >= EMAIL_ALERT_COOLDOWN_MS) {
+      emailRateMap.set(ip, now);
+      if (emailRateMap.size > 500) {
+        for (const [k, ts] of emailRateMap.entries()) {
+          if (now - ts > 120_000) emailRateMap.delete(k);
+        }
+      }
+      void (async () => {
+        try {
+          const emailCfg = await getEmailAlertConfig();
+          if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
+            if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
+          }
+          await sendZeroPiiAlertEmail({
+            config: emailCfg,
+            shop: bundle?.shop,
+            source,
+            itemSummary,
+            itemCount,
+            isTest: false,
+          });
+        } catch {
+          // Non-fatal: web alert already delivered
+        }
+      })();
+    }
   } catch {
     res.json({ ok: true, ephemeral: true });
+  }
+});
+
+app.post('/api/admin/email/test', requireAdmin, async (_req, res) => {
+  try {
+    const [emailCfg, { bundle }] = await Promise.all([
+      getEmailAlertConfig(),
+      getCachedShopBundle(getShopBundle),
+    ]);
+    const result = await sendZeroPiiAlertEmail({
+      config: emailCfg,
+      shop: bundle?.shop,
+      source: 'test',
+      itemSummary: 'Kiểm tra kết nối gửi Email tức thì (0% dữ liệu cá nhân)',
+      itemCount: 1,
+      isTest: true,
+    });
+    res.status(result.ok ? 200 : 400).json({
+      ...result,
+      activeChannel: emailCfg.activeChannel,
+      stats: getEmailNotifierStats(),
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không kiểm tra được gửi Email.',
+    });
   }
 });
 
@@ -1313,6 +1468,8 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
         providersActiveCount: aiStatus.providers.filter((p) => p.callable && p.circuit_state === 'CLOSED').length,
         providersOpenCircuits: aiStatus.providers.filter((p) => p.circuit_state !== 'CLOSED').map((p) => p.id),
       },
+      keepAlive: { ...keepAliveState },
+      emailNotifier: getEmailNotifierStats(),
       dataHealth,
     });
   } catch (err) {
@@ -1794,6 +1951,7 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
 await initDb();
 const bootStatus = await getDbStatus();
 app.listen(PORT, '0.0.0.0', () => {
+  startKeepAliveHeartbeat();
   console.log(
     `AIN Korea Shop listening on http://0.0.0.0:${PORT} | DB=${bootStatus.engine} (${bootStatus.counts.products} products)`,
   );

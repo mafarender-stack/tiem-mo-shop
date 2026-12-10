@@ -157,6 +157,11 @@ async function ensureSchemaAndSeed() {
       sheets_webhook_url TEXT,
       export_token TEXT,
       notify_email TEXT,
+      smtp_user TEXT,
+      smtp_pass TEXT,
+      resend_api_key TEXT,
+      brevo_api_key TEXT,
+      email_alerts_enabled INTEGER NOT NULL DEFAULT 1,
       updated_at TEXT NOT NULL
     )`,
     `CREATE TABLE IF NOT EXISTS categories (
@@ -269,6 +274,16 @@ async function ensureSchemaAndSeed() {
     // Column already exists on fresh DB or previously migrated DB
   }
   try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN brevo_api_key TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN email_alerts_enabled INTEGER NOT NULL DEFAULT 1');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
     await exec('ALTER TABLE shop_settings ADD COLUMN vapid_public_key TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
@@ -300,6 +315,16 @@ async function ensureSchemaAndSeed() {
   }
   try {
     await exec('ALTER TABLE shop_settings ADD COLUMN contact_note TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN hero_image TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN hero_image_position TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
@@ -476,6 +501,8 @@ function rowToShop(row) {
     instagramQrImage: String(row.instagram_qr_image || '/api/instagram-qr.svg'),
     logoImage: String(row.logo_image || '').trim() || '/images/ain-logo.jpg?v=da4',
     avatarImage: String(row.avatar_image || '').trim() || '/images/ain-avatar.jpg',
+    heroImage: String(row.hero_image || '').trim() || '/images/hero-boutique.jpg',
+    heroImagePosition: sanitizeObjectPosition(row.hero_image_position, '50% 50%'),
     tagline: String(row.tagline || ''),
     zaloPhone: String(row.zalo_phone || '0900000000'),
     zaloDisplay: String(row.zalo_display || `@${igHandle}`),
@@ -556,7 +583,16 @@ function sanitizeBrandImageUrl(val, fallback) {
   const trimmed = String(val || '').trim().slice(0, 500);
   if (!trimmed) return fallback;
   if (/^(\/images\/|\/api\/images\/|https:\/\/)/i.test(trimmed)) return trimmed;
-  throw new Error('Link ảnh Logo / AVT phải bắt đầu bằng /images/, /api/images/ hoặc https://');
+  throw new Error('Link ảnh Logo / AVT / Hero phải bắt đầu bằng /images/, /api/images/ hoặc https://');
+}
+
+function sanitizeObjectPosition(val, fallback = '50% 50%') {
+  const raw = String(val || '').trim();
+  const m = raw.match(/^(\d{1,3})%\s+(\d{1,3})%$/);
+  if (!m) return fallback;
+  const x = Math.max(0, Math.min(100, Number(m[1])));
+  const y = Math.max(0, Math.min(100, Number(m[2])));
+  return `${x}% ${y}%`;
 }
 
 export async function updateShopSettings(payload) {
@@ -611,6 +647,12 @@ export async function updateShopSettings(payload) {
   if (typeof payload.avatarImage === 'string') {
     next.avatarImage = sanitizeBrandImageUrl(payload.avatarImage, '/images/ain-avatar.jpg');
   }
+  if (typeof payload.heroImage === 'string') {
+    next.heroImage = sanitizeBrandImageUrl(payload.heroImage, '/images/hero-boutique.jpg');
+  }
+  if (typeof payload.heroImagePosition === 'string') {
+    next.heroImagePosition = sanitizeObjectPosition(payload.heroImagePosition, '50% 50%');
+  }
   if (typeof payload.hours === 'string' && payload.hours.trim()) {
     next.hours = payload.hours.trim().slice(0, 100);
   }
@@ -631,11 +673,60 @@ export async function updateShopSettings(payload) {
     next.externalOrderUrl = trimmedExt;
   }
 
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  let nextEmailAlertsEnabled =
+    currentRow?.email_alerts_enabled == null ? 1 : Number(currentRow.email_alerts_enabled) ? 1 : 0;
+  if (typeof payload.emailAlertsEnabled === 'boolean') {
+    nextEmailAlertsEnabled = payload.emailAlertsEnabled ? 1 : 0;
+  }
+
+  let nextNotifyEmail = String(currentRow?.notify_email || '').trim();
+  if (typeof payload.notifyEmail === 'string') {
+    const cleanNotify = payload.notifyEmail.trim().slice(0, 120);
+    if (cleanNotify && !emailRe.test(cleanNotify)) {
+      throw new Error('Email nhận thông báo chưa đúng định dạng.');
+    }
+    nextNotifyEmail = cleanNotify;
+  }
+
+  let nextSmtpUser = String(currentRow?.smtp_user || '').trim();
+  if (typeof payload.smtpUser === 'string') {
+    const cleanSmtpUser = payload.smtpUser.trim().slice(0, 120);
+    if (cleanSmtpUser && !emailRe.test(cleanSmtpUser)) {
+      throw new Error('Gmail gửi thông báo (SMTP User) chưa đúng định dạng.');
+    }
+    nextSmtpUser = cleanSmtpUser;
+  }
+
+  let nextSmtpPass = String(currentRow?.smtp_pass || '');
+  if (payload.clearSmtpPass === true) {
+    nextSmtpPass = '';
+  } else if (typeof payload.smtpPass === 'string' && payload.smtpPass.trim()) {
+    nextSmtpPass = payload.smtpPass.replace(/\s+/g, '').slice(0, 120);
+  }
+
+  let nextResendApiKey = String(currentRow?.resend_api_key || '');
+  if (payload.clearResendApiKey === true) {
+    nextResendApiKey = '';
+  } else if (typeof payload.resendApiKey === 'string' && payload.resendApiKey.trim()) {
+    nextResendApiKey = payload.resendApiKey.trim().slice(0, 200);
+  }
+
+  let nextBrevoApiKey = String(currentRow?.brevo_api_key || '');
+  if (payload.clearBrevoApiKey === true) {
+    nextBrevoApiKey = '';
+  } else if (typeof payload.brevoApiKey === 'string' && payload.brevoApiKey.trim()) {
+    nextBrevoApiKey = payload.brevoApiKey.trim().slice(0, 200);
+  }
+
   await exec(
     `UPDATE shop_settings
      SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, instagram_qr_image = ?,
-         logo_image = ?, avatar_image = ?, tagline = ?, zalo_display = ?, hours = ?,
-         location = ?, contact_note = ?, greeting = ?, external_order_url = ?, updated_at = ?
+         logo_image = ?, avatar_image = ?, hero_image = ?, hero_image_position = ?,
+         tagline = ?, zalo_display = ?, hours = ?,
+         location = ?, contact_note = ?, greeting = ?, external_order_url = ?,
+         email_alerts_enabled = ?, notify_email = ?, smtp_user = ?, smtp_pass = ?,
+         resend_api_key = ?, brevo_api_key = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -645,6 +736,8 @@ export async function updateShopSettings(payload) {
       next.instagramQrImage || '/api/instagram-qr.svg',
       next.logoImage || '/images/ain-logo.jpg?v=da4',
       next.avatarImage || '/images/ain-avatar.jpg',
+      next.heroImage || '/images/hero-boutique.jpg',
+      sanitizeObjectPosition(next.heroImagePosition, '50% 50%'),
       next.tagline,
       next.zaloDisplay,
       next.hours,
@@ -652,6 +745,12 @@ export async function updateShopSettings(payload) {
       next.contactNote || '',
       next.greeting || '',
       next.externalOrderUrl || '',
+      nextEmailAlertsEnabled,
+      nextNotifyEmail,
+      nextSmtpUser,
+      nextSmtpPass,
+      nextResendApiKey,
+      nextBrevoApiKey,
       new Date().toISOString(),
     ],
   );
@@ -763,11 +862,55 @@ export async function listAllProductsAdmin() {
   return rows.map(rowToProduct);
 }
 
+export async function getEmailAlertConfig() {
+  await initDb();
+  const row = await queryOne(
+    `SELECT notify_email, smtp_user, smtp_pass, resend_api_key, brevo_api_key, email_alerts_enabled
+     FROM shop_settings WHERE id = 1`,
+  );
+  const enabled =
+    row?.email_alerts_enabled == null ? true : Boolean(Number(row.email_alerts_enabled));
+  const notifyEmail = String(
+    row?.notify_email || process.env.NOTIFY_EMAIL || 'mafarender@gmail.com',
+  ).trim();
+  const smtpUser = String(
+    row?.smtp_user || process.env.SMTP_USER || notifyEmail || '',
+  ).trim();
+  const smtpPass = String(row?.smtp_pass || process.env.SMTP_PASS || '').replace(/\s+/g, '');
+  const resendApiKey = String(row?.resend_api_key || process.env.RESEND_API_KEY || '').trim();
+  const brevoApiKey = String(row?.brevo_api_key || process.env.BREVO_API_KEY || '').trim();
+
+  let activeChannel = 'none';
+  if (brevoApiKey) activeChannel = 'brevo';
+  else if (resendApiKey) activeChannel = 'resend';
+  else if (smtpUser && smtpPass) activeChannel = 'gmail_smtp';
+
+  return {
+    enabled,
+    notifyEmail,
+    smtpUser,
+    smtpPass,
+    resendApiKey,
+    brevoApiKey,
+    activeChannel,
+  };
+}
+
 export async function getAdminShopSecrets() {
   await initDb();
-  const row = await queryOne('SELECT external_order_url FROM shop_settings WHERE id = 1');
+  const [row, emailCfg] = await Promise.all([
+    queryOne('SELECT external_order_url FROM shop_settings WHERE id = 1'),
+    getEmailAlertConfig(),
+  ]);
   return {
     externalOrderUrl: String(row?.external_order_url || '').trim(),
+    emailAlertsEnabled: emailCfg.enabled,
+    notifyEmail: emailCfg.notifyEmail,
+    smtpUser: emailCfg.smtpUser,
+    hasSmtpPass: Boolean(emailCfg.smtpPass),
+    hasResendApiKey: Boolean(emailCfg.resendApiKey),
+    hasBrevoApiKey: Boolean(emailCfg.brevoApiKey),
+    activeEmailChannel: emailCfg.activeChannel,
   };
 }
 
@@ -888,8 +1031,8 @@ export async function saveUploadedImage({ mimeType, dataBase64 }) {
     throw new Error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
   }
   const buf = Buffer.from(String(dataBase64 || ''), 'base64');
-  if (buf.length === 0 || buf.length > 1_500_000) {
-    throw new Error('Ảnh tải lên phải nhỏ hơn 1.5 MB.');
+  if (buf.length === 0 || buf.length > 2_500_000) {
+    throw new Error('Ảnh tải lên phải nhỏ hơn 2.5 MB.');
   }
   const id = `img-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
   await exec(

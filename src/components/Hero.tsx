@@ -68,8 +68,16 @@ export function Hero({
         <div className="hero-media">
           <div className="hero-frame">
             <img
-              src="/images/hero-boutique.jpg"
-              alt="Góc trưng bày đồ ăn vặt, mỹ phẩm, đồ trang trí và lưu niệm Hàn Quốc tại AIN"
+              src={shop.heroImage || '/images/hero-boutique.jpg'}
+              alt={`Góc trưng bày ${shop.name || 'AIN'} — đồ ăn vặt, mỹ phẩm, đồ trang trí và lưu niệm Hàn Quốc`}
+              style={{ objectPosition: shop.heroImagePosition || '50% 50%' }}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (!img.dataset.fallbackApplied) {
+                  img.dataset.fallbackApplied = '1';
+                  img.src = '/images/hero-boutique.jpg';
+                }
+              }}
             />
           </div>
           <div className="hero-status-chip">

@@ -6,6 +6,8 @@ export interface ShopInfo {
   instagramQrImage?: string;
   logoImage?: string;
   avatarImage?: string;
+  heroImage?: string;
+  heroImagePosition?: string;
   tagline: string;
   zaloPhone: string;
   zaloDisplay: string;

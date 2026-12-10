@@ -4,6 +4,8 @@ import {
   Bell,
   BellRing,
   Check,
+  Copy,
+  Crop,
   Database,
   Download,
   Eye,
@@ -14,13 +16,19 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Mail,
+  Monitor,
   Package,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  Send,
   Settings,
   ShieldCheck,
+  Smartphone,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
@@ -203,6 +211,112 @@ interface SystemStatusData {
       categories: number;
     };
   };
+  keepAlive?: {
+    enabled: boolean;
+    targetUrl: string;
+    intervalMinutes: number;
+    pingsOk: number;
+    pingsFail: number;
+    lastPingAt: string;
+    lastStatus: number;
+    lastLatencyMs: number | null;
+  };
+  emailNotifier?: {
+    sentCount: number;
+    failCount: number;
+    lastChannel: string;
+    lastSuccessAt: string;
+    lastLatencyMs: number | null;
+    lastError: string;
+  };
+}
+
+const DEFAULT_HERO_IMAGE = '/images/hero-boutique.jpg';
+const DEFAULT_HERO_POSITION = '50% 50%';
+
+function parseObjectPosition(pos?: string): { x: number; y: number } {
+  const m = String(pos || '').trim().match(/^(\d{1,3})%\s+(\d{1,3})%$/);
+  if (!m) return { x: 50, y: 50 };
+  return {
+    x: Math.max(0, Math.min(100, Number(m[1]))),
+    y: Math.max(0, Math.min(100, Number(m[2]))),
+  };
+}
+
+async function validateImageMagicBytesClient(file: File): Promise<'image/jpeg' | 'image/png' | 'image/webp'> {
+  if (file.size === 0) throw new Error('Tệp ảnh trống.');
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Ảnh gốc vượt quá 10 MB, vui lòng chọn ảnh nhẹ hơn.');
+  }
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (head.length < 12) {
+    throw new Error('Định dạng ảnh không hợp lệ (chỉ hỗ trợ JPG, JPEG, PNG, WebP).');
+  }
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
+  if (
+    head[0] === 0x89 &&
+    head[1] === 0x50 &&
+    head[2] === 0x4e &&
+    head[3] === 0x47 &&
+    head[4] === 0x0d &&
+    head[5] === 0x0a &&
+    head[6] === 0x1a &&
+    head[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  const riff = String.fromCharCode(head[0], head[1], head[2], head[3]);
+  const webp = String.fromCharCode(head[8], head[9], head[10], head[11]);
+  if (riff === 'RIFF' && webp === 'WEBP') return 'image/webp';
+  throw new Error('Tệp không đúng định dạng ảnh thật JPG, PNG hoặc WebP.');
+}
+
+async function renderCroppedHeroDataUrl(
+  srcUrl: string,
+  focusX: number,
+  focusY: number,
+  zoom: number,
+  targetMime: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/webp',
+): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Không xử lý được tệp ảnh để cắt khung hình.'));
+    el.src = srcUrl;
+  });
+  const outW = 1280;
+  const outH = 960; // chuẩn khung 4:3 Hero desktop & mobile
+  const srcRatio = img.width / Math.max(1, img.height);
+  const dstRatio = outW / outH;
+
+  let baseCropW = img.width;
+  let baseCropH = img.height;
+  if (srcRatio > dstRatio) {
+    baseCropW = img.height * dstRatio;
+  } else {
+    baseCropH = img.width / dstRatio;
+  }
+  const safeZoom = Math.max(1, Math.min(2.4, zoom));
+  const cropW = baseCropW / safeZoom;
+  const cropH = baseCropH / safeZoom;
+  const sx = Math.max(0, Math.min(img.width - cropW, (focusX / 100) * (img.width - cropW)));
+  const sy = Math.max(0, Math.min(img.height - cropH, (focusY / 100) * (img.height - cropH)));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh canvas.');
+  ctx.fillStyle = '#faf1f2';
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, outW, outH);
+
+  const outFormat = targetMime === 'image/png' ? 'image/webp' : targetMime;
+  const encoded = canvas.toDataURL(outFormat, 0.88);
+  return encoded.startsWith('data:image/') ? encoded : canvas.toDataURL('image/jpeg', 0.86);
 }
 
 async function compressImageToDataUrl(file: File): Promise<string> {
@@ -266,6 +380,21 @@ export function OwnerSettingsModal({
   );
   const [logoImage, setLogoImage] = useState(shop.logoImage || '/images/ain-logo.jpg?v=da4');
   const [avatarImage, setAvatarImage] = useState(shop.avatarImage || '/images/ain-avatar.jpg');
+  const [heroImage, setHeroImage] = useState(shop.heroImage || DEFAULT_HERO_IMAGE);
+  const [heroImagePosition, setHeroImagePosition] = useState(
+    shop.heroImagePosition || DEFAULT_HERO_POSITION,
+  );
+  const [heroFocusX, setHeroFocusX] = useState(() => parseObjectPosition(shop.heroImagePosition).x);
+  const [heroFocusY, setHeroFocusY] = useState(() => parseObjectPosition(shop.heroImagePosition).y);
+  const [heroDraftPreviewUrl, setHeroDraftPreviewUrl] = useState<string | null>(null);
+  const [heroDraftMime, setHeroDraftMime] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/webp');
+  const [heroCropZoom, setHeroCropZoom] = useState(1);
+  const [heroApplyCrop, setHeroApplyCrop] = useState(false);
+  const [heroPreviewDevice, setHeroPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [heroDragActive, setHeroDragActive] = useState(false);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroNotice, setHeroNotice] = useState('');
+  const [heroError, setHeroError] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [hours, setHours] = useState(shop.hours);
@@ -273,6 +402,19 @@ export function OwnerSettingsModal({
   const [contactNote, setContactNote] = useState(shop.contactNote || '');
   const [greeting, setGreeting] = useState(shop.greeting || '');
   const [externalOrderUrl, setExternalOrderUrl] = useState(shop.externalOrderUrl || '');
+  const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(true);
+  const [notifyEmail, setNotifyEmail] = useState('mafarender@gmail.com');
+  const [smtpUser, setSmtpUser] = useState('');
+  const [smtpPassInput, setSmtpPassInput] = useState('');
+  const [resendApiKeyInput, setResendApiKeyInput] = useState('');
+  const [brevoApiKeyInput, setBrevoApiKeyInput] = useState('');
+  const [hasSmtpPass, setHasSmtpPass] = useState(false);
+  const [hasResendApiKey, setHasResendApiKey] = useState(false);
+  const [hasBrevoApiKey, setHasBrevoApiKey] = useState(false);
+  const [activeEmailChannel, setActiveEmailChannel] = useState<'brevo' | 'resend' | 'gmail_smtp' | 'none'>('none');
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [emailTestFeedback, setEmailTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [newUsernameInput, setNewUsernameInput] = useState('');
@@ -402,6 +544,24 @@ export function OwnerSettingsModal({
     }
   }
 
+  function applyAdminSecrets(secrets?: Record<string, unknown> | null) {
+    if (!secrets) return;
+    setExternalOrderUrl(String(secrets.externalOrderUrl || ''));
+    setEmailAlertsEnabled(secrets.emailAlertsEnabled !== false);
+    setNotifyEmail(String(secrets.notifyEmail || 'mafarender@gmail.com'));
+    setSmtpUser(String(secrets.smtpUser || ''));
+    setHasSmtpPass(Boolean(secrets.hasSmtpPass));
+    setHasResendApiKey(Boolean(secrets.hasResendApiKey));
+    setHasBrevoApiKey(Boolean(secrets.hasBrevoApiKey));
+    const ch = String(secrets.activeEmailChannel || 'none');
+    setActiveEmailChannel(
+      ch === 'brevo' || ch === 'resend' || ch === 'gmail_smtp' ? ch : 'none',
+    );
+    setSmtpPassInput('');
+    setResendApiKeyInput('');
+    setBrevoApiKeyInput('');
+  }
+
   async function checkAdminSession() {
     setAuthChecked(false);
     setError('');
@@ -411,9 +571,7 @@ export function OwnerSettingsModal({
         setAdminUser(res.user);
         onAdminAuthChange?.(true);
         setNewUsernameInput(res.user.username);
-        if (res.secrets) {
-          setExternalOrderUrl(res.secrets.externalOrderUrl || '');
-        }
+        applyAdminSecrets(res.secrets);
         await loadProtectedAdminData();
       } else {
         setAdminUser(null);
@@ -449,17 +607,35 @@ export function OwnerSettingsModal({
     );
     setLogoImage(shop.logoImage || '/images/ain-logo.jpg?v=da4');
     setAvatarImage(shop.avatarImage || '/images/ain-avatar.jpg');
+    const savedHeroUrl = shop.heroImage || DEFAULT_HERO_IMAGE;
+    const savedHeroPos = shop.heroImagePosition || DEFAULT_HERO_POSITION;
+    const parsedPos = parseObjectPosition(savedHeroPos);
+    setHeroImage(savedHeroUrl);
+    setHeroImagePosition(savedHeroPos);
+    setHeroFocusX(parsedPos.x);
+    setHeroFocusY(parsedPos.y);
     setHours(shop.hours);
     setLocation(shop.location || '');
     setContactNote(shop.contactNote || '');
     setGreeting(shop.greeting || '');
     setExternalOrderUrl(shop.externalOrderUrl || '');
     setError('');
+  }, [shop]);
+
+  useEffect(() => {
     if (open) {
+      setHeroCropZoom(1);
+      setHeroApplyCrop(false);
+      setHeroNotice('');
+      setHeroError('');
+      setHeroDraftPreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return null;
+      });
       if (initialTab) setTab(initialTab);
       checkAdminSession();
     }
-  }, [shop, open, initialTab]);
+  }, [open, initialTab]);
 
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
@@ -489,9 +665,7 @@ export function OwnerSettingsModal({
       setAdminUser(data.user);
       onAdminAuthChange?.(true);
       setNewUsernameInput(data.user.username);
-      if (data.secrets) {
-        setExternalOrderUrl(data.secrets.externalOrderUrl || '');
-      }
+      applyAdminSecrets(data.secrets);
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
       await loadProtectedAdminData();
@@ -1101,6 +1275,157 @@ export function OwnerSettingsModal({
     }
   }
 
+  async function handleSelectHeroFile(file: File | null | undefined) {
+    if (!file) return;
+    setHeroError('');
+    setHeroNotice('');
+    try {
+      const detectedMime = await validateImageMagicBytesClient(file);
+      const blobUrl = URL.createObjectURL(file);
+      setHeroDraftPreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return blobUrl;
+      });
+      setHeroDraftMime(detectedMime);
+      setHeroFocusX(50);
+      setHeroFocusY(50);
+      setHeroCropZoom(1);
+      setHeroApplyCrop(true);
+      setHeroNotice(
+        `Đã chọn "${file.name}" (${Math.round(file.size / 1024)} KB) — căn vị trí / cắt ảnh rồi bấm "Lưu thay đổi".`,
+      );
+    } catch (err) {
+      setHeroError(err instanceof Error ? err.message : 'Tệp ảnh không hợp lệ.');
+    }
+  }
+
+  function handleHeroFocusStageClick(e: React.MouseEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+    const y = Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    setHeroFocusX(x);
+    setHeroFocusY(y);
+    setHeroImagePosition(`${x}% ${y}%`);
+  }
+
+  function handleCancelHeroDraft() {
+    const savedPos = parseObjectPosition(shop.heroImagePosition || DEFAULT_HERO_POSITION);
+    setHeroDraftPreviewUrl((prev) => {
+      if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setHeroImage(shop.heroImage || DEFAULT_HERO_IMAGE);
+    setHeroImagePosition(shop.heroImagePosition || DEFAULT_HERO_POSITION);
+    setHeroFocusX(savedPos.x);
+    setHeroFocusY(savedPos.y);
+    setHeroCropZoom(1);
+    setHeroApplyCrop(false);
+    setHeroError('');
+    setHeroNotice('Đã hủy thay đổi chưa lưu và giữ nguyên ảnh giới thiệu hiện tại.');
+  }
+
+  async function handleSaveHeroSection() {
+    setHeroUploading(true);
+    setHeroError('');
+    setHeroNotice('');
+    try {
+      let nextHeroUrl = heroImage || DEFAULT_HERO_IMAGE;
+      let nextPosition = `${heroFocusX}% ${heroFocusY}%`;
+      const sourceForCrop = heroDraftPreviewUrl || (heroApplyCrop && heroCropZoom > 1 ? heroImage : '');
+
+      if (sourceForCrop) {
+        const encodedDataUrl = await renderCroppedHeroDataUrl(
+          sourceForCrop,
+          heroFocusX,
+          heroFocusY,
+          heroCropZoom,
+          heroDraftMime,
+        );
+        const upResp = await fetch('/api/admin/upload-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl: encodedDataUrl }),
+        });
+        const upData = await upResp.json();
+        if (!upResp.ok || !upData.ok || !upData.url) {
+          throw new Error(upData.error || 'Không tải ảnh giới thiệu lên được.');
+        }
+        nextHeroUrl = String(upData.url);
+        nextPosition = '50% 50%';
+      }
+
+      const saveResp = await fetch('/api/shop/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          heroImage: nextHeroUrl,
+          heroImagePosition: nextPosition,
+        }),
+      });
+      const saveData = await saveResp.json();
+      if (!saveResp.ok || !saveData.ok) {
+        throw new Error(saveData.error || 'Không lưu được ảnh giới thiệu cửa hàng.');
+      }
+
+      setHeroDraftPreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setHeroImage(saveData.shop.heroImage || nextHeroUrl);
+      const finalPos = parseObjectPosition(saveData.shop.heroImagePosition || nextPosition);
+      setHeroFocusX(finalPos.x);
+      setHeroFocusY(finalPos.y);
+      setHeroImagePosition(saveData.shop.heroImagePosition || nextPosition);
+      setHeroCropZoom(1);
+      setHeroApplyCrop(false);
+      onSaved(saveData.shop);
+      setHeroNotice('Đã lưu ảnh giới thiệu cửa hàng bền vững trên cơ sở dữ liệu!');
+      onToast('Đã cập nhật hình ảnh giới thiệu cửa hàng!');
+    } catch (err) {
+      setHeroError(err instanceof Error ? err.message : 'Có lỗi khi lưu ảnh giới thiệu.');
+    } finally {
+      setHeroUploading(false);
+    }
+  }
+
+  async function handleResetDefaultHero() {
+    setHeroUploading(true);
+    setHeroError('');
+    setHeroNotice('');
+    try {
+      const saveResp = await fetch('/api/shop/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          heroImage: DEFAULT_HERO_IMAGE,
+          heroImagePosition: DEFAULT_HERO_POSITION,
+        }),
+      });
+      const saveData = await saveResp.json();
+      if (!saveResp.ok || !saveData.ok) {
+        throw new Error(saveData.error || 'Không khôi phục được ảnh mặc định.');
+      }
+      setHeroDraftPreviewUrl((prev) => {
+        if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setHeroImage(DEFAULT_HERO_IMAGE);
+      setHeroImagePosition(DEFAULT_HERO_POSITION);
+      setHeroFocusX(50);
+      setHeroFocusY(50);
+      setHeroCropZoom(1);
+      setHeroApplyCrop(false);
+      onSaved(saveData.shop);
+      setHeroNotice('Đã khôi phục về ảnh giới thiệu mặc định ban đầu.');
+      onToast('Đã khôi phục ảnh giới thiệu mặc định!');
+    } catch (err) {
+      setHeroError(err instanceof Error ? err.message : 'Lỗi khi khôi phục ảnh mặc định.');
+    } finally {
+      setHeroUploading(false);
+    }
+  }
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -1116,22 +1441,68 @@ export function OwnerSettingsModal({
           instagramUrl,
           logoImage,
           avatarImage,
+          heroImage,
+          heroImagePosition: `${heroFocusX}% ${heroFocusY}%`,
           hours,
           location,
           contactNote,
           greeting,
           externalOrderUrl,
+          emailAlertsEnabled,
+          notifyEmail,
+          smtpUser,
+          ...(smtpPassInput.trim() ? { smtpPass: smtpPassInput.trim() } : {}),
+          ...(resendApiKeyInput.trim() ? { resendApiKey: resendApiKeyInput.trim() } : {}),
+          ...(brevoApiKeyInput.trim() ? { brevoApiKey: brevoApiKeyInput.trim() } : {}),
         }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Không lưu được cài đặt.');
       }
+      if (data.secrets) applyAdminSecrets(data.secrets);
       onSaved(data.shop);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleClearEmailCredential(field: 'clearSmtpPass' | 'clearResendApiKey' | 'clearBrevoApiKey') {
+    setError('');
+    try {
+      const resp = await fetch('/api/shop/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: true }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được khóa.');
+      applyAdminSecrets(data.secrets);
+      onToast('Đã gỡ khóa gửi email đã lưu.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không xóa được khóa.');
+    }
+  }
+
+  async function handleTestEmail() {
+    setTestingEmail(true);
+    setEmailTestFeedback(null);
+    try {
+      const resp = await fetch('/api/admin/email/test', { method: 'POST' });
+      const data = await resp.json();
+      if (resp.ok && data.ok) {
+        const msg = `Đã gửi mail thử thành công tới ${data.to} qua ${data.channel} (${data.latencyMs}ms)!`;
+        setEmailTestFeedback({ ok: true, msg });
+        onToast(msg);
+      } else {
+        setEmailTestFeedback({ ok: false, msg: data.error || 'Chưa gửi được mail thử.' });
+      }
+    } catch {
+      setEmailTestFeedback({ ok: false, msg: 'Lỗi kết nối máy chủ khi gửi mail thử.' });
+    } finally {
+      setTestingEmail(false);
     }
   }
 
@@ -2332,6 +2703,53 @@ export function OwnerSettingsModal({
                     </button>
                   </div>
                 </div>
+
+                <div className="sys-section-card">
+                  <div className="sys-section-head">
+                    <strong>3. Giữ web thức 24/24 (Chống ngủ Render Free) &amp; Mail Alert</strong>
+                    <span style={{ fontSize: '12px', color: systemStatus?.keepAlive?.enabled ? '#13613c' : 'var(--ink-muted)', fontWeight: 600 }}>
+                      {systemStatus?.keepAlive?.enabled ? 'Self-Ping 8 phút: ĐANG BẬT' : 'Chờ URL public (Render tự bật)'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: 'var(--ink-cocoa)', lineHeight: 1.55, marginBottom: '10px' }}>
+                    <div>
+                      • Lớp 1 (Nội bộ): Self-Ping <code>/api/health</code> mỗi 8 phút{' '}
+                      {systemStatus?.keepAlive ? `(${systemStatus.keepAlive.pingsOk} OK / ${systemStatus.keepAlive.pingsFail} lỗi)` : ''}
+                    </div>
+                    <div>
+                      • Lớp 2 (GitHub Actions): Workflow tự gọi <code>/api/health</code> mỗi 10 phút
+                    </div>
+                    <div>
+                      • Lớp 3 (Bên ngoài — khuyên dùng để không bao giờ ngủ): Dán link dưới vào <strong>cron-job.org</strong> (miễn phí, chọn mỗi 5 phút):
+                    </div>
+                    {systemStatus?.emailNotifier && (
+                      <div style={{ marginTop: '4px', color: 'var(--ink-muted)' }}>
+                        Email tức thì: đã gửi <strong>{systemStatus.emailNotifier.sentCount}</strong> · lỗi {systemStatus.emailNotifier.failCount}
+                        {systemStatus.emailNotifier.lastChannel !== 'none' ? ` · kênh gần nhất: ${systemStatus.emailNotifier.lastChannel} (${systemStatus.emailNotifier.lastLatencyMs ?? 0}ms)` : ''}
+                      </div>
+                    )}
+                  </div>
+                  <div className="sys-actions-row">
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
+                      onClick={() => {
+                        const origin = typeof window !== 'undefined' && !window.location.hostname.includes('localhost')
+                          ? window.location.origin
+                          : 'https://ain-korea.onrender.com';
+                        const healthUrl = `${origin}/api/health`;
+                        navigator.clipboard?.writeText(healthUrl).catch(() => {});
+                        setCopiedHealthUrl(true);
+                        onToast(`Đã chép link giữ web thức: ${healthUrl}`);
+                        setTimeout(() => setCopiedHealthUrl(false), 2500);
+                      }}
+                    >
+                      <Copy size={13} />
+                      <span>{copiedHealthUrl ? 'Đã chép link /api/health' : 'Chép link /api/health cho cron-job.org'}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -2345,6 +2763,195 @@ export function OwnerSettingsModal({
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'ain2026_'})</strong>
                     <span style={{ color: '#13613c', fontWeight: 600 }}>Tự cập nhật link DM &amp; mã QR động</span>
+                  </div>
+                </div>
+
+                <div className="sys-section-card hero-admin-manager">
+                  <div className="hero-admin-head">
+                    <div>
+                      <strong style={{ fontSize: '14.5px', color: 'var(--ain-burgundy)' }}>
+                        Hình ảnh giới thiệu cửa hàng
+                      </strong>
+                      <p className="hero-admin-sub">
+                        Ảnh đầu trang (tỷ lệ 4:3). Thanh Instagram <strong>@{instagramHandle || 'ain2026_'}</strong> &amp; giờ mở cửa nằm tách rời bên dưới nên không bị che hay mất chữ khi đổi ảnh mới.
+                      </p>
+                    </div>
+                    <div className="hero-device-toggle" role="group" aria-label="Chế độ xem trước thiết bị">
+                      <button
+                        type="button"
+                        className={`hero-device-btn ${heroPreviewDevice === 'desktop' ? 'active' : ''}`}
+                        onClick={() => setHeroPreviewDevice('desktop')}
+                      >
+                        <Monitor size={13} />
+                        <span>Desktop</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`hero-device-btn ${heroPreviewDevice === 'mobile' ? 'active' : ''}`}
+                        onClick={() => setHeroPreviewDevice('mobile')}
+                      >
+                        <Smartphone size={13} />
+                        <span>Mobile</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="hero-admin-grid">
+                    <div className="hero-preview-col">
+                      <div className="hero-preview-label">
+                        {heroDraftPreviewUrl ? 'Xem trước ảnh mới (chạm vào ảnh để chọn điểm lấy nét)' : 'Xem trước ảnh đang hiển thị'}
+                      </div>
+                      <div
+                        className={`hero-preview-stage ${heroPreviewDevice === 'mobile' ? 'is-mobile' : 'is-desktop'}`}
+                        onClick={handleHeroFocusStageClick}
+                        title="Bấm chọn điểm lấy nét hiển thị trên trang chủ"
+                      >
+                        <img
+                          src={heroDraftPreviewUrl || heroImage || DEFAULT_HERO_IMAGE}
+                          alt="Xem trước hình ảnh giới thiệu cửa hàng"
+                          style={{
+                            objectPosition: `${heroFocusX}% ${heroFocusY}%`,
+                            transform: heroDraftPreviewUrl || (heroApplyCrop && heroCropZoom > 1)
+                              ? `scale(${heroCropZoom})`
+                              : undefined,
+                            transformOrigin: `${heroFocusX}% ${heroFocusY}%`,
+                          }}
+                        />
+                        <span
+                          className="hero-focus-crosshair"
+                          style={{ left: `${heroFocusX}%`, top: `${heroFocusY}%` }}
+                          aria-hidden="true"
+                        />
+                        <div className="hero-preview-chip">
+                          <span className="status-dot" aria-hidden="true" />
+                          <span>
+                            Instagram @{instagramHandle || 'ain2026_'} · {hours}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="hero-current-mini">
+                        <span>Ảnh hiện đang dùng ({heroImagePosition}):</span>
+                        <code>{shop.heroImage || DEFAULT_HERO_IMAGE}</code>
+                      </div>
+                    </div>
+
+                    <div className="hero-controls-col">
+                      <div
+                        className={`hero-dropzone ${heroDragActive ? 'drag-active' : ''}`}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setHeroDragActive(true);
+                        }}
+                        onDragLeave={() => setHeroDragActive(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setHeroDragActive(false);
+                          void handleSelectHeroFile(e.dataTransfer.files?.[0]);
+                        }}
+                      >
+                        <UploadCloud size={22} style={{ color: 'var(--ain-burgundy)' }} />
+                        <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--ink-cocoa)' }}>
+                          Kéo thả ảnh vào đây hoặc chọn từ máy / điện thoại
+                        </div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                          Hỗ trợ JPG, JPEG, PNG, WebP · Kiểm tra chữ ký file thật &amp; tự tối ưu sắc nét
+                        </div>
+                        <label className="btn-pick-card admin-upload-btn" style={{ marginTop: '4px' }}>
+                          <ImagePlus size={14} />
+                          <span>Chọn ảnh từ thiết bị</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                            hidden
+                            disabled={heroUploading}
+                            onChange={(e) => {
+                              void handleSelectHeroFile(e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="hero-sliders-box">
+                        <label className="hero-slider-row">
+                          <span>
+                            <Crop size={13} /> Cắt / Phóng to khung 4:3 ({heroCropZoom.toFixed(2)}x)
+                          </span>
+                          <input
+                            type="range"
+                            min="1"
+                            max="2.2"
+                            step="0.05"
+                            value={heroCropZoom}
+                            onChange={(e) => {
+                              setHeroCropZoom(Number(e.target.value));
+                              setHeroApplyCrop(true);
+                            }}
+                          />
+                        </label>
+                        <label className="hero-slider-row">
+                          <span>Vị trí ngang ({heroFocusX}%)</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={heroFocusX}
+                            onChange={(e) => {
+                              const x = Number(e.target.value);
+                              setHeroFocusX(x);
+                              setHeroImagePosition(`${x}% ${heroFocusY}%`);
+                            }}
+                          />
+                        </label>
+                        <label className="hero-slider-row">
+                          <span>Vị trí dọc ({heroFocusY}%)</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="100"
+                            value={heroFocusY}
+                            onChange={(e) => {
+                              const y = Number(e.target.value);
+                              setHeroFocusY(y);
+                              setHeroImagePosition(`${heroFocusX}% ${y}%`);
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {heroError && <div className="admin-error">{heroError}</div>}
+                      {heroNotice && <div className="sys-notice-ok">{heroNotice}</div>}
+
+                      <div className="hero-action-bar">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={heroUploading}
+                          onClick={handleSaveHeroSection}
+                        >
+                          <Check size={14} />
+                          <span>{heroUploading ? 'Đang lưu ảnh...' : 'Lưu thay đổi'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          disabled={heroUploading}
+                          onClick={handleCancelHeroDraft}
+                        >
+                          <X size={14} />
+                          <span>Hủy</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          disabled={heroUploading}
+                          onClick={handleResetDefaultHero}
+                        >
+                          <RotateCcw size={13} />
+                          <span>Khôi phục ảnh mặc định</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -2568,6 +3175,156 @@ export function OwnerSettingsModal({
                       Nếu điền link Google Form riêng, khách có thể mở thẳng form ngoài (dữ liệu nằm bên Google Form của bạn, không lưu trên web).
                     </span>
                   </label>
+
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Mail size={15} />
+                          <span>Thông báo Email tức thì (1–3 giây thẳng Gmail, không cần mở web)</span>
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Tự gửi tín hiệu ẩn danh (0% tên/SĐT khách) khi có khách bấm đặt hoặc hỏi tư vấn. Admin đang đăng nhập bấm thử sẽ không gửi mail.
+                        </p>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          background: activeEmailChannel === 'none' ? '#fff3cd' : '#e6f7ee',
+                          color: activeEmailChannel === 'none' ? '#856404' : '#13613c',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {activeEmailChannel === 'brevo'
+                          ? 'Đang bật: Brevo API'
+                          : activeEmailChannel === 'resend'
+                            ? 'Đang bật: Resend API'
+                            : activeEmailChannel === 'gmail_smtp'
+                              ? 'Đang bật: Gmail SMTP'
+                              : 'Chưa gắn khóa gửi mail'}
+                      </span>
+                    </div>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={emailAlertsEnabled}
+                        onChange={(e) => setEmailAlertsEnabled(e.target.checked)}
+                      />
+                      <span>Bật gửi email ngay khi có khách bấm nút hỏi / chốt đơn IG</span>
+                    </label>
+
+                    <div className="admin-form-grid">
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Email nhận thông báo
+                        <input
+                          type="email"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={notifyEmail}
+                          onChange={(e) => setNotifyEmail(e.target.value)}
+                          placeholder="mafarender@gmail.com"
+                        />
+                      </label>
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Gmail gửi đi (SMTP User — mặc định dùng mail nhận)
+                        <input
+                          type="email"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={smtpUser}
+                          onChange={(e) => setSmtpUser(e.target.value)}
+                          placeholder="mafarender@gmail.com"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="admin-form-grid">
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Gmail App Password 16 ký tự{' '}
+                        {hasSmtpPass && (
+                          <button
+                            type="button"
+                            onClick={() => handleClearEmailCredential('clearSmtpPass')}
+                            style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                          >
+                            (Đã lưu ••••• · Xóa)
+                          </button>
+                        )}
+                        <input
+                          type="password"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={smtpPassInput}
+                          onChange={(e) => setSmtpPassInput(e.target.value)}
+                          placeholder={hasSmtpPass ? 'Để trống nếu giữ App Password cũ' : 'Nhập 16 ký tự từ myaccount.google.com/apppasswords'}
+                        />
+                      </label>
+
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Brevo API Key (Khuyên dùng Render Free · 300 mail/ngày){' '}
+                        {hasBrevoApiKey && (
+                          <button
+                            type="button"
+                            onClick={() => handleClearEmailCredential('clearBrevoApiKey')}
+                            style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                          >
+                            (Đã lưu ••••• · Xóa)
+                          </button>
+                        )}
+                        <input
+                          type="password"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={brevoApiKeyInput}
+                          onChange={(e) => setBrevoApiKeyInput(e.target.value)}
+                          placeholder={hasBrevoApiKey ? 'Để trống nếu giữ khóa Brevo cũ' : 'xkeysib-... (tùy chọn, chạy qua HTTPS 443)'}
+                        />
+                      </label>
+                    </div>
+
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Resend API Key (Dự phòng · 100 mail/ngày){' '}
+                      {hasResendApiKey && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearEmailCredential('clearResendApiKey')}
+                          style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                        >
+                          (Đã lưu ••••• · Xóa)
+                        </button>
+                      )}
+                      <input
+                        type="password"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={resendApiKeyInput}
+                        onChange={(e) => setResendApiKeyInput(e.target.value)}
+                        placeholder={hasResendApiKey ? 'Để trống nếu giữ khóa Resend cũ' : 're_... (tùy chọn)'}
+                      />
+                    </label>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ fontSize: '12.5px', padding: '7px 14px' }}
+                        disabled={testingEmail}
+                        onClick={handleTestEmail}
+                      >
+                        <Send size={13} />
+                        <span>{testingEmail ? 'Đang gửi mail thử...' : 'Gửi email thử ngay (lưu cài đặt trước)'}</span>
+                      </button>
+                      {emailTestFeedback && (
+                        <span style={{ fontSize: '12px', fontWeight: 600, color: emailTestFeedback.ok ? '#13613c' : '#9c1c2f' }}>
+                          {emailTestFeedback.msg}
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
                   <button type="submit" className="btn-primary" disabled={saving || uploadingLogo || uploadingAvatar} style={{ alignSelf: 'flex-start' }}>
                     {saving ? 'Đang lưu vào DB...' : 'Lưu toàn bộ cài đặt shop'}
