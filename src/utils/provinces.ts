@@ -35,9 +35,22 @@ export const VIETNAM_PROVINCES: string[] = [
   'Vĩnh Long (gồm Bến Tre, Trà Vinh)',
 ];
 
+export const CUSTOM_DELIVERY_OPTION = 'Khác (tự nhập hình thức giao hàng)';
+
 export const DELIVERY_METHODS: string[] = [
-  'Giao nhanh (GHN / GHTK / ViettelPost)',
-  'Giao nội thành trong ngày',
+  'Giao Hàng Nhanh (GHN)',
+  'Giao Hàng Tiết Kiệm (GHTK)',
+  'Viettel Post',
+  'J&T Express',
+  'SPX Express (Shopee Express)',
+  'Bưu điện Việt Nam (VNPost / EMS)',
+  'BEST Express / Ninja Van',
+  'Hỏa tốc nội thành (GrabExpress / Ahamove / Be / Xanh SM)',
+  'Shipper riêng của shop (giao trong ngày)',
+  'Gửi nhà xe / Chành xe liên tỉnh',
   'Pick Hàn về đợt Thứ 2 (7–14 ngày)',
-  'Khách tự ghé nhận',
+  'Bay air gấp / Ký gửi Hàn – Việt (3–5 ngày)',
+  'Gửi thẳng quốc tế (Hàn → địa chỉ khách)',
+  'Khách tự ghé nhận trực tiếp',
+  CUSTOM_DELIVERY_OPTION,
 ];

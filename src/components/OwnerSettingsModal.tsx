@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
 import { formatVnd } from '../utils/instagram';
-import { DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
+import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
 
@@ -332,6 +332,7 @@ export function OwnerSettingsModal({
   const [saleAmountInput, setSaleAmountInput] = useState('');
   const [saleProvince, setSaleProvince] = useState(VIETNAM_PROVINCES[0]);
   const [saleDeliveryMethod, setSaleDeliveryMethod] = useState(DELIVERY_METHODS[0]);
+  const [saleCustomDelivery, setSaleCustomDelivery] = useState('');
   const [saleDeliveryArea, setSaleDeliveryArea] = useState('');
   const [saleStaffNote, setSaleStaffNote] = useState('');
   const [saleLocalAddress, setSaleLocalAddress] = useState('');
@@ -573,6 +574,10 @@ export function OwnerSettingsModal({
 
     setSavingSale(true);
     try {
+      const finalDeliveryMethod =
+        saleDeliveryMethod === CUSTOM_DELIVERY_OPTION
+          ? saleCustomDelivery.trim() || 'Hình thức giao khác'
+          : saleDeliveryMethod;
       const resp = await fetch('/api/admin/sales', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -582,7 +587,7 @@ export function OwnerSettingsModal({
           totalQuantity,
           totalAmount,
           province: saleProvince,
-          deliveryMethod: saleDeliveryMethod,
+          deliveryMethod: finalDeliveryMethod,
           deliveryArea: saleDeliveryArea.trim(),
           staffNote: saleStaffNote.trim(),
         }),
@@ -600,6 +605,7 @@ export function OwnerSettingsModal({
       setSalePickedItems([]);
       setSaleCustomText('');
       setSaleAmountInput('');
+      setSaleCustomDelivery('');
       setSaleDeliveryArea('');
       setSaleStaffNote('');
       setSaleLocalAddress('');
@@ -2014,6 +2020,16 @@ export function OwnerSettingsModal({
                           </option>
                         ))}
                       </select>
+                      {saleDeliveryMethod === CUSTOM_DELIVERY_OPTION && (
+                        <input
+                          type="text"
+                          className="chat-input"
+                          style={{ marginTop: '6px' }}
+                          placeholder="Tự nhập đơn vị / hình thức giao hàng..."
+                          value={saleCustomDelivery}
+                          onChange={(e) => setSaleCustomDelivery(e.target.value)}
+                        />
+                      )}
                     </label>
                   </div>
 
