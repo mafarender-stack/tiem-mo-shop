@@ -282,3 +282,40 @@ export async function disableAdminWebPush(): Promise<{
     return { ok: false, subscribedCount: 0 };
   }
 }
+
+/**
+ * Automatically ensures Admin push/local notifications stay synced whenever
+ * permission is already granted, without prompting or throwing errors.
+ */
+export async function autoSyncAdminPushSilent(): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  try {
+    localStorage.setItem(LOCAL_NOTIF_KEY, '1');
+  } catch {
+    // ignore storage restriction
+  }
+  if (!isWebPushSupported()) return;
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const vapidRes = await fetch('/api/admin/push/vapid').then((r) => r.json());
+    if (!vapidRes?.ok || !vapidRes.publicKey) return;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const appServerKey = urlBase64ToUint8Array(vapidRes.publicKey);
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey.buffer as ArrayBuffer,
+      });
+    }
+    await fetch('/api/admin/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+    });
+  } catch {
+    // Silent fallback — local notifications remain active
+  }
+}
+

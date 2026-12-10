@@ -10,7 +10,7 @@ import {
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
-import { Navbar } from './components/Navbar';
+import { Navbar, type UnreadTickerItem } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { QuickOrderForm } from './components/QuickOrderForm';
@@ -26,7 +26,12 @@ import type {
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
 import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
-import { playShopOrderChime, showLocalOrderNotification } from './utils/webPush';
+import {
+  autoSyncAdminPushSilent,
+  enableAdminWebPush,
+  playShopOrderChime,
+  showLocalOrderNotification,
+} from './utils/webPush';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
@@ -90,6 +95,7 @@ export function App() {
   const [adminInitialTab, setAdminInitialTab] = useState<'notifications' | 'products'>('products');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminUnreadCount, setAdminUnreadCount] = useState(0);
+  const [unreadTickerItems, setUnreadTickerItems] = useState<UnreadTickerItem[]>([]);
   const prevUnreadRef = useRef<number | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
@@ -136,10 +142,42 @@ export function App() {
           const count = Number(res.unreadNotifications || 0);
           prevUnreadRef.current = count;
           setAdminUnreadCount(count);
+          autoSyncAdminPushSilent();
+          fetch('/api/admin/notifications')
+            .then((r) => r.json())
+            .then((nRes) => {
+              if (nRes?.ok && Array.isArray(nRes.items)) {
+                setUnreadTickerItems(
+                  nRes.items.filter((it: UnreadTickerItem & { isRead?: boolean }) => !it.isRead),
+                );
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isAdminLoggedIn || typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'default') return;
+    try {
+      if (sessionStorage.getItem('ain_auto_bell_prompted') === '1') return;
+    } catch {
+      return;
+    }
+    const onFirstPointer = () => {
+      try {
+        sessionStorage.setItem('ain_auto_bell_prompted', '1');
+      } catch {
+        // ignore
+      }
+      enableAdminWebPush().catch(() => {});
+      window.removeEventListener('pointerdown', onFirstPointer);
+    };
+    window.addEventListener('pointerdown', onFirstPointer, { once: true });
+    return () => window.removeEventListener('pointerdown', onFirstPointer);
+  }, [isAdminLoggedIn]);
 
   useEffect(() => {
     const baseTitle = 'AIN (@rookie_club26) — From Korea, with love · Seoul Studio Select Shop';
@@ -166,6 +204,11 @@ export function App() {
           }
           prevUnreadRef.current = next;
           setAdminUnreadCount(next);
+          if (Array.isArray(res.items)) {
+            setUnreadTickerItems(
+              res.items.filter((it: UnreadTickerItem & { isRead?: boolean }) => !it.isRead),
+            );
+          }
         })
         .catch(() => {});
     };
@@ -375,6 +418,7 @@ export function App() {
         selectedCount={inquiryItems.length}
         isAdminLoggedIn={isAdminLoggedIn}
         adminUnreadCount={adminUnreadCount}
+        unreadTickerItems={isAdminLoggedIn ? unreadTickerItems : []}
         onOpenAdmin={() => {
           setAdminInitialTab('products');
           setSettingsOpen(true);
@@ -550,12 +594,14 @@ export function App() {
           if (!loggedIn) {
             prevUnreadRef.current = 0;
             setAdminUnreadCount(0);
+            setUnreadTickerItems([]);
           }
         }}
         onUnreadChange={(count) => {
           prevUnreadRef.current = count;
           setAdminUnreadCount(count);
         }}
+        onUnreadItemsChange={setUnreadTickerItems}
         onToast={showToast}
       />
 

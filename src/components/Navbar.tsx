@@ -1,11 +1,19 @@
 import { Bell, Instagram, Lock } from 'lucide-react';
 
+export interface UnreadTickerItem {
+  id: number;
+  refCode: string;
+  title: string;
+  body: string;
+}
+
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   selectedCount: number;
   isAdminLoggedIn?: boolean;
   adminUnreadCount?: number;
+  unreadTickerItems?: UnreadTickerItem[];
   onOpenAdmin: () => void;
   onOpenAdminNotifications: () => void;
   onOpenZalo: () => void;
@@ -17,13 +25,35 @@ export function Navbar({
   selectedCount,
   isAdminLoggedIn = false,
   adminUnreadCount = 0,
+  unreadTickerItems = [],
   onOpenAdmin,
   onOpenAdminNotifications,
   onOpenZalo,
 }: NavbarProps) {
+  const showTicker = isAdminLoggedIn && unreadTickerItems.length > 0;
+  const tickerText = showTicker
+    ? unreadTickerItems
+        .map((item) => `🔔 ${item.title}${item.body ? ` · ${item.body}` : ''}`)
+        .join('   ✦   ')
+    : '';
+
   return (
     <header className="navbar">
       <div className="season-ribbon-bar" aria-hidden="true" />
+      {showTicker && (
+        <button
+          type="button"
+          className="order-marquee-bar"
+          onClick={onOpenAdminNotifications}
+          title="Bấm để mở danh sách đơn hàng / tin nhắn mới"
+        >
+          <span className="order-marquee-track">
+            <span>{tickerText}</span>
+            <span aria-hidden="true">✦</span>
+            <span aria-hidden="true">{tickerText}</span>
+          </span>
+        </button>
+      )}
       <div className="container navbar-inner">
         <a href="#top" className="brand">
           <span className="brand-mark">
@@ -53,7 +83,7 @@ export function Navbar({
             title={
               isAdminLoggedIn
                 ? 'Hộp thư & Chuông báo đơn mới Admin'
-                : 'Chuông báo đơn mới (Đăng nhập Admin để xem & bật chuông nền)'
+                : 'Chuông báo đơn mới (Đăng nhập Admin để tự động bật chuông)'
             }
             aria-label="Hộp thư thông báo Admin"
           >

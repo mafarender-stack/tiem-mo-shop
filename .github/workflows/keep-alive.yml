@@ -2,15 +2,27 @@ name: Keep AIN Korea Awake
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
+
+concurrency:
+  group: keep-alive-ain
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - name: Ping AIN Korea health endpoint
+      - name: Ping AIN Korea health endpoint 3x across window
         run: |
-          status=$(curl -fsS --max-time 60 --retry 2 -w "%{http_code}" -o /tmp/health.json https://ain-korea.onrender.com/api/health)
-          echo "HTTP $status"
-          cat /tmp/health.json
+          for i in 1 2 3; do
+            echo "=== Ping #$i at $(date -u +%H:%M:%SZ) ==="
+            status=$(curl -fsS --max-time 60 --retry 2 -w "%{http_code}" -o /tmp/health.json https://ain-korea.onrender.com/api/health || echo "000")
+            echo "HTTP $status"
+            cat /tmp/health.json 2>/dev/null || true
+            echo ""
+            if [ "$i" -lt 3 ]; then
+              sleep 660
+            fi
+          done

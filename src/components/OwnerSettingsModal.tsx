@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dispatchClientEmailRelay } from '../utils/emailRelay';
+import type { UnreadTickerItem } from './Navbar';
 import {
+  autoSyncAdminPushSilent,
   disableAdminWebPush,
   enableAdminWebPush,
   getCurrentPushState,
@@ -104,6 +106,7 @@ interface OwnerSettingsModalProps {
   onCatalogRefresh: () => void;
   onAdminAuthChange?: (loggedIn: boolean) => void;
   onUnreadChange?: (count: number) => void;
+  onUnreadItemsChange?: (items: UnreadTickerItem[]) => void;
   onToast: (msg: string) => void;
 }
 
@@ -247,6 +250,7 @@ export function OwnerSettingsModal({
   onCatalogRefresh,
   onAdminAuthChange,
   onUnreadChange,
+  onUnreadItemsChange,
   onToast,
 }: OwnerSettingsModalProps) {
   const [authChecked, setAuthChecked] = useState(false);
@@ -323,6 +327,8 @@ export function OwnerSettingsModal({
   const [formUnit, setFormUnit] = useState('món');
   const [formBadge, setFormBadge] = useState('');
   const [formImage, setFormImage] = useState('/images/prod-gift-box.jpg');
+  const [formImages, setFormImages] = useState<string[]>(['/images/prod-gift-box.jpg']);
+  const [extraPhotoUrl, setExtraPhotoUrl] = useState('');
   const [formStores, setFormStores] = useState<StoreId[]>(['oliveyoung', 'daiso']);
   const [formShortDesc, setFormShortDesc] = useState('');
   const [formDescription, setFormDescription] = useState('');
@@ -384,6 +390,7 @@ export function OwnerSettingsModal({
         const uCount = Number(notifRes.unreadCount || 0);
         setUnreadCount(uCount);
         onUnreadChange?.(uCount);
+        onUnreadItemsChange?.(notifRes.items.filter((it: AdminNotificationItem) => !it.isRead));
       }
       refreshPushStatus();
     } catch {
@@ -404,6 +411,7 @@ export function OwnerSettingsModal({
         setAdminUser(res.user);
         setNewUsernameInput(res.user.username);
         onAdminAuthChange?.(true);
+        autoSyncAdminPushSilent();
         if (res.secrets) {
           setAdminSecrets(res.secrets);
           setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
@@ -484,6 +492,11 @@ export function OwnerSettingsModal({
       }
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'denied') {
+        enableAdminWebPush()
+          .then(() => refreshPushStatus())
+          .catch(() => {});
+      }
       await loadProtectedAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không đăng nhập được.');
@@ -502,6 +515,7 @@ export function OwnerSettingsModal({
     setAdminProducts([]);
     setSystemStatus(null);
     onAdminAuthChange?.(false);
+    onUnreadItemsChange?.([]);
     onToast('Đã đăng xuất tài khoản Quản trị.');
   }
 
@@ -514,7 +528,11 @@ export function OwnerSettingsModal({
       });
       const data = await resp.json();
       if (resp.ok && data.ok) {
-        setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+        setNotifications((prev) => {
+          const next = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
+          onUnreadItemsChange?.(next.filter((it) => !it.isRead));
+          return next;
+        });
         const uCount = Number(data.unreadCount || 0);
         setUnreadCount(uCount);
         onUnreadChange?.(uCount);
@@ -536,6 +554,7 @@ export function OwnerSettingsModal({
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
         setUnreadCount(0);
         onUnreadChange?.(0);
+        onUnreadItemsChange?.([]);
         onToast('Đã đánh dấu toàn bộ thông báo là đã đọc.');
       }
     } catch {
@@ -616,6 +635,8 @@ export function OwnerSettingsModal({
     setFormUnit('món');
     setFormBadge('');
     setFormImage('/images/prod-gift-box.jpg');
+    setFormImages(['/images/prod-gift-box.jpg']);
+    setExtraPhotoUrl('');
     setFormStores(['oliveyoung', 'daiso']);
     setFormShortDesc('');
     setFormDescription('');
@@ -644,7 +665,13 @@ export function OwnerSettingsModal({
     setFormPriceMax(String(p.priceMax || p.price));
     setFormUnit(p.unit || 'món');
     setFormBadge(p.badge || '');
-    setFormImage(p.image || '/images/prod-gift-box.jpg');
+    const existingGallery =
+      p.images && p.images.length > 0
+        ? p.images
+        : [p.image || '/images/prod-gift-box.jpg'];
+    setFormImage(existingGallery[0]);
+    setFormImages(existingGallery);
+    setExtraPhotoUrl('');
     setFormStores((p.stores?.length ? p.stores : ['oliveyoung', 'daiso']) as StoreId[]);
     setFormShortDesc(p.shortDesc || '');
     setFormDescription(p.description || '');
@@ -664,29 +691,72 @@ export function OwnerSettingsModal({
   }
 
   async function handlePhotoFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     setUploadingPhoto(true);
     setError('');
     try {
-      const dataUrl = await compressImageToDataUrl(file);
-      const resp = await fetch('/api/admin/upload-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Không tải ảnh lên được.');
+      const uploadedUrls: string[] = [];
+      for (const file of files.slice(0, 8)) {
+        const dataUrl = await compressImageToDataUrl(file);
+        const resp = await fetch('/api/admin/upload-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || 'Không tải ảnh lên được.');
+        }
+        uploadedUrls.push(String(data.url));
       }
-      setFormImage(data.url);
-      onToast('Đã tải ảnh mẫu lên Turso Cloud thành công!');
+      setFormImages((prev) => {
+        const base =
+          prev.length === 1 && prev[0] === '/images/prod-gift-box.jpg' ? [] : prev;
+        const merged = Array.from(new Set([...base, ...uploadedUrls])).slice(0, 8);
+        const finalGallery = merged.length > 0 ? merged : ['/images/prod-gift-box.jpg'];
+        setFormImage(finalGallery[0]);
+        return finalGallery;
+      });
+      onToast(`Đã tải ${uploadedUrls.length} ảnh góc máy lên Turso Cloud thành công!`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi tải ảnh lên.');
     } finally {
       setUploadingPhoto(false);
       e.target.value = '';
     }
+  }
+
+  function handleAddExtraPhotoUrl() {
+    const clean = extraPhotoUrl.trim();
+    if (!clean) return;
+    setFormImages((prev) => {
+      const base =
+        prev.length === 1 && prev[0] === '/images/prod-gift-box.jpg' ? [] : prev;
+      const merged = Array.from(new Set([...base, clean])).slice(0, 8);
+      setFormImage(merged[0]);
+      return merged;
+    });
+    setExtraPhotoUrl('');
+  }
+
+  function handlePromoteGalleryCover(idx: number) {
+    setFormImages((prev) => {
+      if (idx <= 0 || idx >= prev.length) return prev;
+      const chosen = prev[idx];
+      const next = [chosen, ...prev.filter((_, i) => i !== idx)];
+      setFormImage(chosen);
+      return next;
+    });
+  }
+
+  function handleRemoveGalleryImage(idx: number) {
+    setFormImages((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      const fallback = next.length > 0 ? next : ['/images/prod-gift-box.jpg'];
+      setFormImage(fallback[0]);
+      return fallback;
+    });
   }
 
   async function handleSaveProductForm(e: React.FormEvent) {
@@ -702,6 +772,10 @@ export function OwnerSettingsModal({
         .split(',')
         .map((t) => t.trim())
         .filter(Boolean);
+      const cover = formImage.trim() || '/images/prod-gift-box.jpg';
+      const finalImages = Array.from(
+        new Set([cover, ...formImages.filter(Boolean)]),
+      ).slice(0, 8);
       const payload = {
         name: formName.trim(),
         category: formCategory,
@@ -709,7 +783,8 @@ export function OwnerSettingsModal({
         priceMax: Number(formPriceMax || formPriceMin || 0),
         unit: formUnit.trim() || 'món',
         badge: formBadge.trim(),
-        image: formImage.trim() || '/images/prod-gift-box.jpg',
+        image: finalImages[0],
+        images: finalImages,
         stores: formStores,
         shortDesc: formShortDesc.trim(),
         description: formDescription.trim() || formShortDesc.trim(),
@@ -1267,48 +1342,55 @@ export function OwnerSettingsModal({
                     <div style={{ flex: 1, minWidth: '210px' }}>
                       <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                         <BellRing size={15} />
-                        <span>Chuông báo đơn mới nền (kể cả khi tắt web)</span>
+                        <span>Chuông báo đơn mới &amp; Dòng chữ chạy tự động</span>
                       </strong>
                       <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '3px', lineHeight: 1.45 }}>
                         {pushState.mode === 'webpush' ? (
                           <span style={{ color: '#13613c', fontWeight: 600 }}>
-                            ✓ Đã bật thông báo đẩy nền (kể cả khi tắt web) · {pushDeviceCount} thiết bị đã kết nối.
+                            ✓ Tự động bật: Chuông nền (kể cả khi tắt web) + dòng chữ chạy ngang trên đầu trang ({pushDeviceCount} thiết bị).
                           </span>
                         ) : pushState.mode === 'local' ? (
                           <span style={{ color: '#13613c', fontWeight: 600 }}>
-                            ✓ Đã bật chuông + thông báo nổi (mở bằng Chrome/Edge/Safari nếu muốn nhận cả khi tắt hẳn tab).
+                            ✓ Tự động bật: Chuông reo + thông báo nổi + dòng chữ chạy trên đầu trang.
                           </span>
                         ) : pushState.permission === 'denied' ? (
                           <span style={{ color: '#b43c5c', fontWeight: 600 }}>
-                            Trình duyệt đang chặn thông báo — mở Cài đặt trang web (biểu tượng ổ khóa) → Cho phép Thông báo.
+                            Trình duyệt đang chặn thông báo — mở biểu tượng ổ khóa trên thanh địa chỉ → Cho phép Thông báo.
                           </span>
                         ) : (
                           <span>
-                            Chưa bật trên máy này ({pushDeviceCount} thiết bị đã kết nối). Bấm bật 1 lần để điện thoại/máy tính tự reo khi có đơn mới!
+                            Tự kích hoạt ngay khi bạn bấm bất kỳ đâu hoặc đăng nhập Admin (dòng chữ chạy báo đơn trên đầu trang vẫn hoạt động sẵn!).
                           </span>
                         )}
                       </div>
                       <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '3px' }}>
-                        Mẹo iPhone: mở Safari → bấm Chia sẻ → <strong>Thêm vào MH chính</strong> → mở lại app AIN để bật chuông nền.
+                        Mẹo iPhone: mở Safari → bấm Chia sẻ → <strong>Thêm vào MH chính</strong> → mở lại app AIN để nhận báo kể cả khi tắt app.
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className={pushState.mode !== 'off' ? 'btn-pick-card' : 'btn-primary'}
-                        style={{ padding: '7px 12px', fontSize: '12.5px' }}
-                        disabled={pushBusy}
-                        onClick={handleToggleWebPush}
-                      >
-                        {pushState.mode !== 'off' ? <BellOff size={13} /> : <BellRing size={13} />}
-                        <span>
-                          {pushBusy
-                            ? 'Đang xử lý...'
-                            : pushState.mode !== 'off'
-                              ? 'Tắt chuông máy này'
-                              : 'Bật chuông báo nền'}
-                        </span>
-                      </button>
+                      {pushState.mode === 'off' ? (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: '7px 12px', fontSize: '12.5px' }}
+                          disabled={pushBusy}
+                          onClick={handleToggleWebPush}
+                        >
+                          <BellRing size={13} />
+                          <span>{pushBusy ? 'Đang bật...' : 'Kích hoạt ngay'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '7px 11px', fontSize: '12px' }}
+                          disabled={pushBusy}
+                          onClick={handleToggleWebPush}
+                        >
+                          <BellOff size={13} />
+                          <span>Tắt trên máy này</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-pick-card"
@@ -1480,34 +1562,81 @@ export function OwnerSettingsModal({
                       </button>
                     </div>
 
-                    <div className="admin-photo-uploader">
-                      <img src={formImage} alt="Xem trước ảnh mẫu" className="admin-upload-preview" />
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-                          <label className="btn-pick-card admin-upload-btn">
-                            <ImagePlus size={14} />
-                            <span>{uploadingPhoto ? 'Đang tải ảnh lên Turso...' : 'Chọn ảnh từ máy / điện thoại'}</span>
+                    <div className="admin-photo-uploader" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                        <img src={formImage} alt="Ảnh bìa sản phẩm" className="admin-upload-preview" />
+                        <div style={{ flex: 1, minWidth: '210px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                            <label className="btn-pick-card admin-upload-btn">
+                              <ImagePlus size={14} />
+                              <span>
+                                {uploadingPhoto
+                                  ? 'Đang tải nhiều ảnh...'
+                                  : `Chọn 1 hoặc nhiều ảnh góc máy (${formImages.length}/8)`}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                hidden
+                                disabled={uploadingPhoto}
+                                onChange={handlePhotoFileSelected}
+                              />
+                            </label>
+                            <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                              Bên ngoài vẫn chỉ hiện 1 ảnh bìa, bấm vào sản phẩm sẽ xem đủ {formImages.length} góc ảnh
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             <input
-                              type="file"
-                              accept="image/*"
-                              hidden
-                              disabled={uploadingPhoto}
-                              onChange={handlePhotoFileSelected}
+                              type="text"
+                              className="chat-input"
+                              style={{ flex: 1, minWidth: '180px', fontSize: '12.5px', padding: '7px 10px' }}
+                              placeholder="Dán thêm link ảnh góc máy khác (https://...)"
+                              value={extraPhotoUrl}
+                              onChange={(e) => setExtraPhotoUrl(e.target.value)}
                             />
-                          </label>
-                          <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                            Tự nén gọn &amp; lưu vĩnh viễn trên Turso Cloud
-                          </span>
+                            <button
+                              type="button"
+                              className="btn-pick-card"
+                              style={{ padding: '7px 10px', fontSize: '12px' }}
+                              onClick={handleAddExtraPhotoUrl}
+                            >
+                              <Plus size={13} />
+                              <span>Thêm góc ảnh</span>
+                            </button>
+                          </div>
                         </div>
-                        <input
-                          type="text"
-                          className="chat-input"
-                          style={{ fontSize: '12.5px', padding: '7px 10px' }}
-                          placeholder="Hoặc dán link ảnh (https://... hoặc /images/...)"
-                          value={formImage}
-                          onChange={(e) => setFormImage(e.target.value)}
-                        />
                       </div>
+
+                      {formImages.length > 0 && (
+                        <div className="admin-gallery-strip">
+                          {formImages.map((imgUrl, idx) => (
+                            <div
+                              key={`${imgUrl}-${idx}`}
+                              className={`admin-gallery-thumb ${idx === 0 ? 'is-cover' : ''}`}
+                              title={idx === 0 ? 'Ảnh bìa hiển thị ngoài web' : 'Bấm để chọn làm ảnh bìa'}
+                            >
+                              <img
+                                src={imgUrl}
+                                alt={`Góc ${idx + 1}`}
+                                onClick={() => handlePromoteGalleryCover(idx)}
+                              />
+                              {idx === 0 && <span className="admin-gallery-cover-tag">Ảnh bìa</span>}
+                              {formImages.length > 1 && (
+                                <button
+                                  type="button"
+                                  className="admin-gallery-remove"
+                                  onClick={() => handleRemoveGalleryImage(idx)}
+                                  aria-label={`Xoá góc ảnh ${idx + 1}`}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="admin-form-grid">

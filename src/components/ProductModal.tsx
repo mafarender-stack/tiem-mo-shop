@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Heart,
   Instagram,
@@ -40,11 +42,22 @@ export function ProductModal({
   onToast,
 }: ProductModalProps) {
   const [qty, setQty] = useState(1);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
 
+  const gallery =
+    product && product.images && product.images.length > 0
+      ? product.images
+      : product
+        ? [product.image]
+        : [];
+  const safeIdx = gallery.length > 0 ? Math.min(activeImageIdx, gallery.length - 1) : 0;
+  const currentImage = gallery[safeIdx] || product?.image || '/images/prod-gift-box.jpg';
+
   useEffect(() => {
     setQty(1);
+    setActiveImageIdx(0);
     setZoomed(false);
     setCopiedShare(false);
   }, [product?.id]);
@@ -55,11 +68,15 @@ export function ProductModal({
       if (e.key === 'Escape') {
         if (zoomed) setZoomed(false);
         else onClose();
+      } else if (gallery.length > 1 && e.key === 'ArrowLeft') {
+        setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length);
+      } else if (gallery.length > 1 && e.key === 'ArrowRight') {
+        setActiveImageIdx((i) => (i + 1) % gallery.length);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [product, zoomed, onClose]);
+  }, [product, zoomed, onClose, gallery.length]);
 
   if (!product) return null;
 
@@ -100,36 +117,79 @@ export function ProductModal({
         </button>
 
         <div className="modal-grid">
-          <div className="modal-photo">
-            {product.isCustomPick ? (
-              <div className="custom-pick-modal-art">
-                <div className="custom-pick-modal-badge">
-                  <Sparkles size={14} />
-                  <span>AIN PICK HÀN QUỐC</span>
+          <div className="modal-photo-column">
+            <div className="modal-photo">
+              {product.isCustomPick ? (
+                <div className="custom-pick-modal-art">
+                  <div className="custom-pick-modal-badge">
+                    <Sparkles size={14} />
+                    <span>AIN PICK HÀN QUỐC</span>
+                  </div>
+                  <Store size={38} />
+                  <strong>{product.customStoreName || 'Store Chính Hãng Hàn Quốc'}</strong>
+                  <span>Pick trực tiếp theo yêu cầu · Kèm bill gốc</span>
                 </div>
-                <Store size={38} />
-                <strong>{product.customStoreName || 'Store Chính Hãng Hàn Quốc'}</strong>
-                <span>Pick trực tiếp theo yêu cầu · Kèm bill gốc</span>
+              ) : (
+                <>
+                  <img
+                    src={currentImage}
+                    alt={`${product.name} - góc ${safeIdx + 1}`}
+                    style={{ cursor: 'zoom-in' }}
+                    onClick={() => setZoomed(true)}
+                  />
+                  {gallery.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        className="modal-gallery-nav prev"
+                        onClick={() =>
+                          setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length)
+                        }
+                        aria-label="Ảnh trước"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="modal-gallery-nav next"
+                        onClick={() => setActiveImageIdx((i) => (i + 1) % gallery.length)}
+                        aria-label="Ảnh tiếp theo"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                      <span className="modal-gallery-count">
+                        {safeIdx + 1}/{gallery.length}
+                      </span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="modal-zoom-btn"
+                    onClick={() => setZoomed(true)}
+                    aria-label="Phóng to ảnh sản phẩm"
+                  >
+                    <ZoomIn size={14} />
+                    <span>Phóng to</span>
+                  </button>
+                  <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
+                </>
+              )}
+            </div>
+
+            {!product.isCustomPick && gallery.length > 1 && (
+              <div className="modal-gallery-thumbs" role="list" aria-label="Các góc ảnh sản phẩm">
+                {gallery.map((imgUrl, idx) => (
+                  <button
+                    key={`${imgUrl}-${idx}`}
+                    type="button"
+                    className={`modal-gallery-thumb ${idx === safeIdx ? 'active' : ''}`}
+                    onClick={() => setActiveImageIdx(idx)}
+                    aria-label={`Xem góc ảnh ${idx + 1}`}
+                  >
+                    <img src={imgUrl} alt={`${product.name} góc ${idx + 1}`} />
+                  </button>
+                ))}
               </div>
-            ) : (
-              <>
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  style={{ cursor: 'zoom-in' }}
-                  onClick={() => setZoomed(true)}
-                />
-                <button
-                  type="button"
-                  className="modal-zoom-btn"
-                  onClick={() => setZoomed(true)}
-                  aria-label="Phóng to ảnh sản phẩm"
-                >
-                  <ZoomIn size={14} />
-                  <span>Phóng to</span>
-                </button>
-                <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
-              </>
             )}
           </div>
 
@@ -311,12 +371,41 @@ export function ProductModal({
           >
             <X size={20} />
           </button>
+          {gallery.length > 1 && (
+            <button
+              type="button"
+              className="modal-gallery-nav lightbox-prev"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length);
+              }}
+              aria-label="Ảnh trước"
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
           <img
-            src={product.image}
+            src={currentImage}
             alt={product.name}
             onClick={(e) => e.stopPropagation()}
           />
-          <div className="lightbox-caption">{product.name} · ✨ Ảnh minh họa</div>
+          {gallery.length > 1 && (
+            <button
+              type="button"
+              className="modal-gallery-nav lightbox-next"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveImageIdx((i) => (i + 1) % gallery.length);
+              }}
+              aria-label="Ảnh tiếp theo"
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
+          <div className="lightbox-caption">
+            {product.name}
+            {gallery.length > 1 ? ` · Ảnh ${safeIdx + 1}/${gallery.length}` : ''} · ✨ Ảnh minh họa
+          </div>
         </div>
       )}
     </div>

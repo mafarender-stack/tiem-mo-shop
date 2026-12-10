@@ -65,6 +65,7 @@ export interface Product {
   details: string[];
   tags: string[];
   image: string;
+  images?: string[];
   isActive?: boolean;
   isCustomPick?: boolean;
   customStoreName?: string;

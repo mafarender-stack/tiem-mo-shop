@@ -302,6 +302,11 @@ async function ensureSchemaAndSeed() {
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
+  try {
+    await exec('ALTER TABLE products ADD COLUMN images_json TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
 
   const seed = readSeedJson();
   const now = new Date().toISOString();
@@ -464,7 +469,33 @@ function rowToShop(row) {
   return shop;
 }
 
+function normalizeProductImages(primaryImage, rawImages) {
+  const seen = new Set();
+  const out = [];
+  const addUrl = (val) => {
+    const clean = String(val || '').trim().slice(0, 500);
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  if (typeof primaryImage === 'string' && primaryImage.trim()) {
+    addUrl(primaryImage);
+  }
+  if (Array.isArray(rawImages)) {
+    for (const item of rawImages) {
+      if (out.length >= 8) break;
+      addUrl(item);
+    }
+  }
+  if (out.length === 0) {
+    out.push('/images/prod-gift-box.jpg');
+  }
+  return out.slice(0, 8);
+}
+
 function rowToProduct(row) {
+  const parsedImages = safeJsonParse(row.images_json, []);
+  const images = normalizeProductImages(row.image, parsedImages);
   return {
     id: String(row.id),
     name: String(row.name),
@@ -479,7 +510,8 @@ function rowToProduct(row) {
     description: String(row.description || ''),
     details: safeJsonParse(row.details_json, []),
     tags: safeJsonParse(row.tags_json, []),
-    image: String(row.image || '/images/prod-gift-box.jpg'),
+    image: images[0],
+    images,
     isActive: Number(row.is_active ?? 1) === 1,
   };
 }
@@ -629,7 +661,8 @@ export async function createProduct(input) {
   const now = new Date().toISOString();
 
   const unit = String(input.unit || 'món').trim().slice(0, 30) || 'món';
-  const image = String(input.image || '/images/prod-gift-box.jpg').trim() || '/images/prod-gift-box.jpg';
+  const images = normalizeProductImages(input.image, input.images);
+  const image = images[0];
   const badge = String(input.badge || '').trim().slice(0, 40);
   const shortDesc =
     String(input.shortDesc || '').trim() || `Hàng chính hãng Hàn Quốc do AIN tuyển chọn (${name}).`;
@@ -652,8 +685,8 @@ export async function createProduct(input) {
     `INSERT INTO products (
       id, name, category, price, price_min, price_max, stores_json,
       unit, badge, short_desc, description, details_json, tags_json,
-      image, sort_order, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      image, images_json, sort_order, is_active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     [
       id,
       name,
@@ -669,6 +702,7 @@ export async function createProduct(input) {
       JSON.stringify(details),
       JSON.stringify(tags),
       image,
+      JSON.stringify(images),
       sortOrder,
       now,
       now,
@@ -902,8 +936,11 @@ export async function updateProduct(id, input) {
       : Math.round((priceMin + priceMax) / 2);
 
   const unit = typeof input.unit === 'string' && input.unit.trim() ? input.unit.trim() : existing.unit;
-  const image =
-    typeof input.image === 'string' && input.image.trim() ? input.image.trim() : existing.image;
+  const images = normalizeProductImages(
+    typeof input.image === 'string' && input.image.trim() ? input.image.trim() : existing.image,
+    Array.isArray(input.images) ? input.images : existing.images,
+  );
+  const image = images[0];
   const badge = typeof input.badge === 'string' ? input.badge.trim() : existing.badge || '';
   const shortDesc =
     typeof input.shortDesc === 'string' && input.shortDesc.trim()
@@ -930,7 +967,7 @@ export async function updateProduct(id, input) {
     `UPDATE products
      SET name = ?, category = ?, price = ?, price_min = ?, price_max = ?,
          stores_json = ?, unit = ?, badge = ?, short_desc = ?, description = ?,
-         details_json = ?, tags_json = ?, image = ?, is_active = ?, updated_at = ?
+         details_json = ?, tags_json = ?, image = ?, images_json = ?, is_active = ?, updated_at = ?
      WHERE id = ?`,
     [
       name,
@@ -946,6 +983,7 @@ export async function updateProduct(id, input) {
       JSON.stringify(details),
       JSON.stringify(tags),
       image,
+      JSON.stringify(images),
       isActive,
       new Date().toISOString(),
       id,
