@@ -34,19 +34,19 @@ import { playShopOrderChime, showLocalOrderNotification } from './utils/webPush'
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
-  handle: '@rookie_club26',
-  instagramHandle: 'rookie_club26',
-  instagramUrl: 'https://www.instagram.com/rookie_club26/',
-  instagramQrImage: '/images/ain-instagram-qr.jpg',
+  handle: '@ain2026_',
+  instagramHandle: 'ain2026_',
+  instagramUrl: 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+  instagramQrImage: '/api/instagram-qr.svg',
   tagline:
     'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo chính hãng 100%',
   zaloPhone: '0900000000',
-  zaloDisplay: '@rookie_club26',
+  zaloDisplay: '@ain2026_',
   hours: 'Ngày thường 9h–2h · Cuối tuần 9h–3h',
   hoursWeekday: '9h – 2h',
   hoursWeekend: '9h – 3h',
   location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
-  greeting: 'Chào AIN (@rookie_club26), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
+  greeting: 'Chào AIN (@ain2026_), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
 
 export function App() {
@@ -346,7 +346,7 @@ export function App() {
 
   async function handleQuickZalo(product: Product, quantity = 1) {
     sendAnonymousIgPing('product_card', [{ product, quantity }]).then(() => refreshAdminAlerts(false));
-    const igTarget = shopData.shop.instagramHandle || shopData.shop.handle || 'rookie_club26';
+    const igTarget = shopData.shop.instagramHandle || shopData.shop.handle || 'ain2026_';
     const msg = buildInstagramOrderMessage({
       items: [{ product, quantity }],
       shopName: shopData.shop.name,
@@ -370,7 +370,7 @@ export function App() {
 
   function handleOpenCustomPick() {
     setDraftNote(
-      `Chào ${shopData.shop.name} (${shopData.shop.handle || '@rookie_club26'}), mình muốn nhờ pick đồ Hàn Quốc (tên món / link / ảnh): ...\nNhờ shop kiểm tra hàng, gửi ảnh xác nhận và báo giá giúp mình nha!`,
+      `Chào ${shopData.shop.name} (${shopData.shop.handle || '@ain2026_'}), mình muốn nhờ pick đồ Hàn Quốc (tên món / link / ảnh): ...\nNhờ shop kiểm tra hàng, gửi ảnh xác nhận và báo giá giúp mình nha!`,
     );
     setChatTab('zalo');
     setChatOpen(true);
@@ -485,8 +485,8 @@ export function App() {
               className="footer-logo-img"
             />
             <span>
-              <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
-              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
+              <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@ain2026_'}) ·{' '}
+              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@ain2026_'} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
             </span>
           </div>
 
@@ -568,7 +568,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setShopData((prev) => ({ ...prev, shop: updated }));
-          showToast(`Đã cập nhật cài đặt shop: ${updated.handle || '@rookie_club26'}`);
+          showToast(`Đã cập nhật cài đặt shop: ${updated.handle || '@ain2026_'}`);
         }}
         onCatalogRefresh={reloadCatalog}
         onAdminAuthChange={(auth) => {

@@ -20,7 +20,7 @@ interface NavbarProps {
 
 export function Navbar({
   shopName,
-  shopHandle = '@rookie_club26',
+  shopHandle = '@ain2026_',
   selectedCount,
   isAdmin = false,
   unreadAlertsCount = 0,

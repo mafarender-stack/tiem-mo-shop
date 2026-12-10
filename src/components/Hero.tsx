@@ -32,7 +32,7 @@ export function Hero({
           <p className="hero-sub">
             {shop.tagline}. Mọi món trưng bày đều ghi rõ khoảng giá tham khảo VND, không cần thanh
             toán trên web — nhắn gửi sản phẩm hoặc nhờ AI gợi ý rồi chốt thẳng qua Instagram{' '}
-            <strong>{shop.handle || '@rookie_club26'}</strong> nha.
+            <strong>{shop.handle || '@ain2026_'}</strong> nha.
           </p>
 
           <div className="hero-actions">
@@ -75,7 +75,7 @@ export function Hero({
           <div className="hero-status-chip">
             <span className="status-dot" aria-hidden="true" />
             <span>
-              Instagram {shop.handle || '@rookie_club26'} · {shop.hours}
+              Instagram {shop.handle || '@ain2026_'} · {shop.hours}
             </span>
           </div>
         </div>

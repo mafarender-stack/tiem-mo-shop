@@ -120,7 +120,7 @@ export function CatalogSection({
             <h2 className="section-title">Kệ đồ xinh hôm nay</h2>
             <p className="section-desc">
               Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Instagram
-              @rookie_club26 để chốt đơn nhanh.
+              @ain2026_ để chốt đơn nhanh.
             </p>
           </div>
         </div>

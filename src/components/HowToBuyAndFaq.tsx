@@ -10,7 +10,7 @@ const BUY_STEPS = [
   {
     num: '1',
     title: 'Nhắn gửi món bạn muốn mua',
-    desc: 'Chọn đồ trưng bày trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô nhắn tin để chuyển thẳng tới Instagram @rookie_club26.',
+    desc: 'Chọn đồ trưng bày trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô nhắn tin để chuyển thẳng tới Instagram @ain2026_.',
   },
   {
     num: '2',
@@ -36,7 +36,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
-    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Instagram @rookie_club26 theo địa chỉ của bạn.',
+    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Instagram @ain2026_ theo địa chỉ của bạn.',
   },
   {
     q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
@@ -60,7 +60,7 @@ export function HowToBuyAndFaq({ shopName, onOpenCustomPick }: HowToBuyAndFaqPro
               <h2 className="section-title">How to buy · Cách mua hàng tại {shopName}</h2>
               <p className="section-desc">
                 Web chỉ trưng bày sản phẩm và khoảng giá tham khảo — toàn bộ bước tìm đồ, xác nhận bill và
-                chốt đơn đều thực hiện trực tiếp qua Instagram (@rookie_club26).
+                chốt đơn đều thực hiện trực tiếp qua Instagram (@ain2026_).
               </p>
             </div>
 

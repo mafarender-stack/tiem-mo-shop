@@ -1,5 +1,9 @@
 import type { InquiryItem } from '../types';
 
+export const DEFAULT_INSTAGRAM_HANDLE = 'ain2026_';
+export const DEFAULT_INSTAGRAM_PROFILE_URL =
+  'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D';
+
 export function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('vi-VN')}₫`;
 }
@@ -9,7 +13,7 @@ export function cleanHandle(handle?: string): string {
     .trim()
     .replace(/^@+/, '')
     .replace(/[^a-zA-Z0-9._]/g, '');
-  return cleaned || 'rookie_club26';
+  return cleaned || DEFAULT_INSTAGRAM_HANDLE;
 }
 
 export function formatHandleDisplay(handle?: string): string {
@@ -17,11 +21,15 @@ export function formatHandleDisplay(handle?: string): string {
 }
 
 export function buildInstagramDmUrl(handle?: string): string {
-  return `https://www.instagram.com/${cleanHandle(handle)}/`;
+  return buildInstagramProfileUrl(handle);
 }
 
 export function buildInstagramProfileUrl(handle?: string): string {
-  return `https://www.instagram.com/${cleanHandle(handle)}/`;
+  const cleaned = cleanHandle(handle);
+  if (cleaned === DEFAULT_INSTAGRAM_HANDLE) {
+    return DEFAULT_INSTAGRAM_PROFILE_URL;
+  }
+  return `https://www.instagram.com/${cleaned}/`;
 }
 
 export function buildInstagramOrderMessage(params: {

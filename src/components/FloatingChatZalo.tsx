@@ -92,7 +92,7 @@ export function FloatingChatZalo({
     {
       id: 'welcome',
       role: 'bot',
-      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@rookie_club26'})! Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển thẳng sang Instagram bà chủ nha?`,
+      text: `Chào bạn, mình là trợ lý AI của ${shop.name} (${shop.handle || '@ain2026_'})! Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick đồ chính hãng từ Hàn Quốc để mình tư vấn rồi chuyển thẳng sang Instagram bà chủ nha?`,
     },
   ]);
   const [aiInput, setAiInput] = useState('');
@@ -102,7 +102,7 @@ export function FloatingChatZalo({
   const qrRef = useRef<HTMLDivElement | null>(null);
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
-  const igQrSrc = shop.instagramQrImage || '/images/ain-instagram-qr.jpg';
+  const igQrSrc = shop.instagramQrImage || '/api/instagram-qr.svg';
 
   useEffect(() => {
     if (aiStatus?.active_model && !liveModel) {

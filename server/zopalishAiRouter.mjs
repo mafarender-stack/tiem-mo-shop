@@ -283,7 +283,7 @@ export function localShopRagReply(userMessage, products = []) {
     const lines = picks.map((p) => `• ${p.name} (${formatVnd(p.price)} / ${p.unit}): ${p.shortDesc}`);
     return {
       reply: [
-        'Dạ chào bạn! Trợ lý nhà AIN (@rookie_club26) đang trực hỗ trợ nè, hôm nay shop có nhiều món xinh lắm:',
+        'Dạ chào bạn! Trợ lý nhà AIN (@ain2026_) đang trực hỗ trợ nè, hôm nay shop có nhiều món xinh lắm:',
         ...lines,
         'Ngoài đồ trưng bày sẵn giá, AIN còn nhận pick đồ Hàn chính hãng 100% có bill store nha. Bạn muốn tìm quà tầm giá nào để mình chọn giúp nhé?',
       ].join('\n'),
@@ -299,7 +299,7 @@ export function localShopRagReply(userMessage, products = []) {
     ].filter(Boolean);
     return {
       reply: [
-        'Dạ AIN (@rookie_club26) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @rookie_club26 (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc bạn kéo xuống mục "Soạn đơn gửi IG" ở dưới nhé!',
+        'Dạ AIN (@ain2026_) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @ain2026_ (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc bạn kéo xuống mục "Soạn đơn gửi IG" ở dưới nhé!',
         'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Hỏi qua IG" hoặc kéo xuống "Soạn đơn gửi IG" nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
@@ -372,9 +372,9 @@ export function localShopRagReply(userMessage, products = []) {
   );
   const budgetNote = budget ? ` với tầm giá khoảng ${formatVnd(budget)}` : '';
   const reply = [
-    `Dạ nhà AIN (@rookie_club26) gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
+    `Dạ nhà AIN (@ain2026_) gợi ý cho bạn vài món xinh${budgetNote} nhé:`,
     ...lines,
-    `Tổng tham khảo tạm tính ${picks.length} món: ~${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Sao chép & Mở DM" để gửi thẳng tới @rookie_club26 nha!`,
+    `Tổng tham khảo tạm tính ${picks.length} món: ~${formatVnd(total)}. Bạn ưng món nào hoặc muốn nhờ pick thêm đồ Hàn chính hãng thì bấm "Sao chép & Mở DM" để gửi thẳng tới @ain2026_ nha!`,
   ].join('\n');
 
   return {

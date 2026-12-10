@@ -86,7 +86,7 @@ export async function tryBrowserKeylessAiChat(params: {
       : 'Giỏ đang trống (0 món).';
 
   const systemPrompt = [
-    `Bạn là trợ lý AI hóm hỉnh, dễ thương của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
+    `Bạn là trợ lý AI hóm hỉnh, dễ thương của shop "${shopName}" (@ain2026_) — From Korea, with love.`,
     'Shop trưng bày đồ ăn vặt Hàn, mỹ phẩm, đồ trang trí, lưu niệm, quần áo và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2).',
     'Quy tắc: 1) Nếu khách đùa hoặc hỏi món không bán (ví dụ nem, phở, xe máy...), hãy trả lời chéo hóm hỉnh, thật thà shop chỉ chuyên đồ Hàn và ghi [PRODUCTS: NONE]. 2) Biết nhìn GIỎ HÀNG để báo đúng món khách đang chọn & gợi ý phối thêm món chưa có. 3) Gợi ý đúng khoảng giá VND; trả lời 2-4 câu tiếng Việt tự nhiên; cuối câu thêm 1 dòng [PRODUCTS: id1, id2] hoặc [PRODUCTS: NONE].',
     '',
@@ -167,7 +167,7 @@ export async function tryBrowserKeylessAiRecommend(params: {
     .join(' + ');
 
   const systemPrompt = [
-    `Bạn là chuyên viên AI của shop "${shopName}" (@rookie_club26) — From Korea, with love.`,
+    `Bạn là chuyên viên AI của shop "${shopName}" (@ain2026_) — From Korea, with love.`,
     'Hãy phân tích ngắn gọn nhu cầu từ mô tả của khách và giải thích combo đã chọn bằng tiếng Việt dễ thương theo đúng 3 dòng:',
     'PHAN_TICH: <1-2 câu phân tích gu & ngân sách khách mô tả>',
     'GOI_Y: <2 câu giải thích vì sao các món hợp lý>',

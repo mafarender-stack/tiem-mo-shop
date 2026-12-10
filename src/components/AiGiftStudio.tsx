@@ -415,7 +415,7 @@ export function AiGiftStudio({
                       onClick={() => onSendComboToZalo([], result.zaloDraft)}
                     >
                       <Instagram size={16} />
-                      <span>Nhắn Instagram @rookie_club26 hỏi thêm</span>
+                      <span>Nhắn Instagram @ain2026_ hỏi thêm</span>
                     </button>
                   </div>
                 )}

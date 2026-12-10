@@ -48,7 +48,7 @@ export function QuickOrderForm({
 
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
-  const igQrSrc = shop.instagramQrImage || '/images/ain-instagram-qr.jpg';
+  const igQrSrc = shop.instagramQrImage || '/api/instagram-qr.svg';
 
   useEffect(() => {
     if (products.length > 0 && !dropdownProdId) {

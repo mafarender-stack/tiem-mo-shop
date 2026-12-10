@@ -178,7 +178,7 @@ export function OwnerSettingsModal({
   // Shop settings + external order URL + account credentials change
   const [name, setName] = useState(shop.name);
   const [instagramHandle, setInstagramHandle] = useState(
-    shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
+    shop.instagramHandle || (shop.handle || 'ain2026_').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
   const [externalOrderUrl, setExternalOrderUrl] = useState(shop.externalOrderUrl || '');
@@ -304,7 +304,7 @@ export function OwnerSettingsModal({
   useEffect(() => {
     setName(shop.name);
     setInstagramHandle(
-      shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
+      shop.instagramHandle || (shop.handle || 'ain2026_').replace(/^@+/, ''),
     );
     setHours(shop.hours);
     setExternalOrderUrl(shop.externalOrderUrl || '');
@@ -1087,7 +1087,7 @@ export function OwnerSettingsModal({
                             style={{ padding: '4px 9px', fontSize: '11.5px', textDecoration: 'none' }}
                           >
                             <Instagram size={12} />
-                            <span>Mở hộp thư DM @rookie_club26</span>
+                            <span>Mở hộp thư DM @ain2026_</span>
                           </a>
                           {!al.isRead && (
                             <button
@@ -1544,7 +1544,7 @@ export function OwnerSettingsModal({
                     <span style={{ color: '#13613c', fontWeight: 600 }}>Trưng bày 0% dữ liệu người dùng</span>
                   </div>
                   <div className="channel-status-pill">
-                    <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'rookie_club26'})</strong>
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'ain2026_'})</strong>
                     <span style={{ color: '#13613c', fontWeight: 600 }}>Khách tự soạn tin &amp; nhắn DM trực tiếp</span>
                   </div>
                 </div>
@@ -1572,7 +1572,7 @@ export function OwnerSettingsModal({
                       style={{ marginTop: '5px' }}
                       value={instagramHandle}
                       onChange={(e) => setInstagramHandle(e.target.value)}
-                      placeholder="rookie_club26"
+                      placeholder="ain2026_"
                       required
                     />
                   </label>

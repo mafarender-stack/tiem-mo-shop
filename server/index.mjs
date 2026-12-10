@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import 'dotenv/config';
 import cors from 'cors';
@@ -924,6 +925,26 @@ app.get('/api/shop', async (_req, res) => {
   }
 });
 
+app.get('/api/instagram-qr.svg', async (_req, res) => {
+  try {
+    const { bundle } = await getCachedShopBundle(getShopBundle);
+    const targetUrl =
+      bundle?.shop?.instagramUrl ||
+      'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D';
+    const svg = await QRCode.toString(targetUrl, {
+      type: 'svg',
+      margin: 2,
+      width: 260,
+      color: { dark: '#620d19', light: '#ffffff' },
+    });
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(svg);
+  } catch {
+    res.status(500).send('QR error');
+  }
+});
+
 app.get('/api/images/:id', async (req, res) => {
   try {
     const id = String(req.params.id || '').trim();
@@ -1291,7 +1312,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
     const { bundle: data, cacheStatus } = await getCachedShopBundle(getShopBundle);
     res.setHeader('X-AIN-Cache', cacheStatus);
-    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
+    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'ain2026_'}`;
     const catalogBlock = buildCompactCatalogBlock(data.products);
     const cartInfo = formatCartBlock(cartItems, data.products);
     const normMsg = normalizeAscii(userMsg);
@@ -1344,7 +1365,7 @@ app.post('/api/ai/chat', async (req, res) => {
         return `Mình thấy trong giỏ của bạn đang có ${cartInfo.totalQty} món (${summary}) với tổng tham khảo ~${formatVnd(cartInfo.totalVnd)}. ${
           extra.length > 0
             ? `Nếu muốn phối thêm cho tròn set quà, bạn cân nhắc thêm ${extra.map((p) => `${p.name} (~${formatVnd(p.price)})`).join(' hoặc ')} nha!`
-            : 'Combo này đã khá đầy đủ rồi, bạn bấm "Nhắn qua IG" để gửi sang @rookie_club26 nha!'
+            : `Combo này đã khá đầy đủ rồi, bạn bấm "Nhắn qua IG" để gửi sang ${igHandle} nha!`
         }`;
       }
       const local = localShopRagReply(userMsg, data.products);
@@ -1426,7 +1447,7 @@ app.post('/api/ai/recommend', async (req, res) => {
       }
     }
 
-    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'rookie_club26'}`;
+    const igHandle = data.shop.handle || `@${data.shop.instagramHandle || 'ain2026_'}`;
     const catNames = {
       snack: 'Đồ ăn vặt',
       cosmetic: 'Mỹ phẩm',
@@ -1522,7 +1543,7 @@ app.post('/api/ai/recommend', async (req, res) => {
           analysis: `Trong giỏ của bạn hiện đã có ${cartInfo.totalQty} món (${cartSummary}) tạm tính ~${formatVnd(cartInfo.totalVnd)} trên hạn mức ${budget}.`,
           reply: addOns.length > 0
             ? `Nhìn vào giỏ hiện có (${cartSummary} · ~${formatVnd(cartInfo.totalVnd)}), để set quà thêm hài hoà mà không bị trùng, AIN gợi ý ghép thêm ${addOns.map((p) => `${p.name} (~${formatVnd(p.price)})`).join(' hoặc ')} nhé!`
-            : `Giỏ của bạn đang có ${cartSummary} (~${formatVnd(cartInfo.totalVnd)}), khá vừa vặn với tầm ${budget} rồi — bạn có thể bấm "Nhắn thẳng IG" để chốt ngay với @rookie_club26 nha!`,
+            : `Giỏ của bạn đang có ${cartSummary} (~${formatVnd(cartInfo.totalVnd)}), khá vừa vặn với tầm ${budget} rồi — bạn có thể bấm "Nhắn thẳng IG" để chốt ngay với ${igHandle} nha!`,
           giftNote: `Chúc ${friendlyTarget} thật vui với set quà tự tay bạn chọn lọc từ AIN nha!`,
           catalogIds: addOns.map((p) => p.id),
           customPicks: [],

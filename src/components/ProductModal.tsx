@@ -288,7 +288,7 @@ export function ProductModal({
             </div>
 
             <div className="zalo-disclaimer">
-              Đặt hàng trực tiếp qua Instagram @rookie_club26, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
+              Đặt hàng trực tiếp qua Instagram @ain2026_, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>

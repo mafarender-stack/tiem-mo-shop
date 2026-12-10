@@ -279,7 +279,9 @@ async function ensureSchemaAndSeed() {
   const seed = readSeedJson();
   const now = new Date().toISOString();
 
-  const existingShop = await queryOne('SELECT id FROM shop_settings WHERE id = 1');
+  const existingShop = await queryOne(
+    'SELECT id, instagram_handle, instagram_qr_image FROM shop_settings WHERE id = 1',
+  );
   if (!existingShop) {
     const s = seed.shop;
     await exec(
@@ -290,18 +292,37 @@ async function ensureSchemaAndSeed() {
       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         s.name || 'AIN',
-        s.handle || '@rookie_club26',
-        s.instagramHandle || 'rookie_club26',
-        s.instagramUrl || 'https://www.instagram.com/rookie_club26/',
-        s.instagramQrImage || '/images/ain-instagram-qr.jpg',
+        s.handle || '@ain2026_',
+        s.instagramHandle || 'ain2026_',
+        s.instagramUrl || 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+        s.instagramQrImage || '/api/instagram-qr.svg',
         s.tagline || '',
         s.zaloPhone || '0900000000',
-        s.zaloDisplay || '@rookie_club26',
+        s.zaloDisplay || '@ain2026_',
         s.hours || 'Ngày thường 9h–2h · Cuối tuần 9h–3h',
         s.hoursWeekday || '9h – 2h',
         s.hoursWeekend || '9h – 3h',
         s.location || '',
         s.greeting || '',
+        now,
+      ],
+    );
+  } else if (
+    String(existingShop.instagram_handle || '') === 'rookie_club26' ||
+    String(existingShop.instagram_qr_image || '') === '/images/ain-instagram-qr.jpg'
+  ) {
+    await exec(
+      `UPDATE shop_settings
+       SET handle = ?, instagram_handle = ?, instagram_url = ?, instagram_qr_image = ?,
+           zalo_display = ?, greeting = ?, updated_at = ?
+       WHERE id = 1`,
+      [
+        '@ain2026_',
+        'ain2026_',
+        'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+        '/api/instagram-qr.svg',
+        '@ain2026_',
+        'Chào AIN (@ain2026_), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
         now,
       ],
     );
@@ -406,13 +427,15 @@ export async function initDb() {
 function rowToShop(row) {
   const shop = {
     name: String(row.name || 'AIN'),
-    handle: String(row.handle || '@rookie_club26'),
-    instagramHandle: String(row.instagram_handle || 'rookie_club26'),
-    instagramUrl: String(row.instagram_url || 'https://www.instagram.com/rookie_club26/'),
-    instagramQrImage: String(row.instagram_qr_image || '/images/ain-instagram-qr.jpg'),
+    handle: String(row.handle || '@ain2026_'),
+    instagramHandle: String(row.instagram_handle || 'ain2026_'),
+    instagramUrl: String(
+      row.instagram_url || 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+    ),
+    instagramQrImage: String(row.instagram_qr_image || '/api/instagram-qr.svg'),
     tagline: String(row.tagline || ''),
     zaloPhone: String(row.zalo_phone || '0900000000'),
-    zaloDisplay: String(row.zalo_display || '@rookie_club26'),
+    zaloDisplay: String(row.zalo_display || '@ain2026_'),
     hours: String(row.hours || 'Ngày thường 9h–2h · Cuối tuần 9h–3h'),
     hoursWeekday: row.hours_weekday ? String(row.hours_weekday) : '9h – 2h',
     hoursWeekend: row.hours_weekend ? String(row.hours_weekend) : '9h – 3h',
@@ -432,7 +455,10 @@ function rowToShop(row) {
     if (cleanIg.length >= 2) {
       shop.instagramHandle = cleanIg;
       shop.handle = `@${cleanIg}`;
-      shop.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
+      shop.instagramUrl =
+        cleanIg === 'ain2026_'
+          ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
+          : `https://www.instagram.com/${cleanIg}/`;
     }
   }
   return shop;
@@ -522,7 +548,11 @@ export async function updateShopSettings(payload) {
     }
     next.instagramHandle = cleanIg;
     next.handle = `@${cleanIg}`;
-    next.instagramUrl = `https://www.instagram.com/${cleanIg}/`;
+    next.instagramUrl =
+      cleanIg === 'ain2026_'
+        ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
+        : `https://www.instagram.com/${cleanIg}/`;
+    next.instagramQrImage = '/api/instagram-qr.svg';
     next.zaloDisplay = `@${cleanIg}`;
   }
   if (typeof payload.hours === 'string' && payload.hours.trim()) {
@@ -618,7 +648,7 @@ export async function createProduct(input) {
       ? input.details
       : [
           'Hàng chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc',
-          'Nhắn Instagram @rookie_club26 để kiểm tra mẫu thực tế & báo phí ship',
+          'Nhắn Instagram @ain2026_ để kiểm tra mẫu thực tế & báo phí ship',
         ];
   const tags =
     Array.isArray(input.tags) && input.tags.length > 0
