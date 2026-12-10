@@ -1,4 +1,4 @@
-name: Keep AIN Shop Awake 24/7
+name: Keep AIN Korea Awake
 
 on:
   schedule:
@@ -6,13 +6,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  ping-render:
+  ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Render health endpoint
+      - name: Ping AIN Korea health endpoint
         run: |
-          TARGET_URL="${{ vars.RENDER_APP_URL }}"
-          if [ -z "$TARGET_URL" ]; then
-            TARGET_URL="https://ain-korea.onrender.com"
-          fi
-          curl -fsS --max-time 30 "${TARGET_URL}/api/health"
+          status=$(curl -fsS --max-time 60 --retry 2 -w "%{http_code}" -o /tmp/health.json https://ain-korea.onrender.com/api/health)
+          echo "HTTP $status"
+          cat /tmp/health.json
