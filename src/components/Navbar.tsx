@@ -9,6 +9,7 @@ interface UnreadTickerItem {
 interface NavbarProps {
   shopName: string;
   shopHandle?: string;
+  shopLogo?: string;
   selectedCount: number;
   isAdmin?: boolean;
   unreadAlertsCount?: number;
@@ -21,6 +22,7 @@ interface NavbarProps {
 export function Navbar({
   shopName,
   shopHandle = '@ain2026_',
+  shopLogo = '/images/ain-logo.jpg?v=da4',
   selectedCount,
   isAdmin = false,
   unreadAlertsCount = 0,
@@ -52,7 +54,7 @@ export function Navbar({
         <a href="#top" className="brand">
           <span className="brand-mark">
             <img
-              src="/images/ain-logo.jpg?v=da4"
+              src={shopLogo || '/images/ain-logo.jpg?v=da4'}
               alt={`${shopName} Seoul Studio Select Shop`}
               className="brand-logo-img"
             />

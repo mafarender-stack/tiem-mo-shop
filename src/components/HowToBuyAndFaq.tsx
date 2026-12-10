@@ -3,53 +3,58 @@ import { ChevronDown, ChevronUp, Instagram } from 'lucide-react';
 
 interface HowToBuyAndFaqProps {
   shopName: string;
+  shopHandle?: string;
   onOpenCustomPick: () => void;
 }
 
-const BUY_STEPS = [
-  {
-    num: '1',
-    title: 'Nhắn gửi món bạn muốn mua',
-    desc: 'Chọn đồ trưng bày trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô nhắn tin để chuyển thẳng tới Instagram @ain2026_.',
-  },
-  {
-    num: '2',
-    title: 'Shop tìm hàng, gửi ảnh & báo giá',
-    desc: 'AIN kiểm tra trực tiếp tại store Hàn Quốc, gửi ảnh xác nhận mẫu và báo giá trọn gói rõ ràng.',
-  },
-  {
-    num: '3',
-    title: 'Chốt đơn & lên đơn ngay',
-    desc: 'Sau khi ưng ý, bạn chuyển khoản cọc hoặc full qua hướng dẫn trên Instagram DM để shop tiến hành lên đơn.',
-  },
-  {
-    num: '4',
-    title: 'Nhận hàng & kiểm tra (7–14 ngày)',
-    desc: 'Hàng về Việt Nam sau 7–14 ngày kể từ Thứ 2 tiếp theo, kèm ảnh bill store gốc để bạn kiểm tra an tâm.',
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    q: '1. Giá của sản phẩm có được công khai không?',
-    a: 'Có ạ! Toàn bộ sản phẩm trưng bày trên web đều ghi rõ khoảng giá VND tham khảo. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, đồ ăn vặt, quần áo, phụ kiện...), AIN luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.',
-  },
-  {
-    q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
-    a: 'Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Instagram @ain2026_ theo địa chỉ của bạn.',
-  },
-  {
-    q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
-    a: 'AIN hỗ trợ khách hàng liên tục: Ngày thường từ 9h – 2h sáng, Cuối tuần từ 9h – 3h sáng. Shop luôn kiểm tra hàng, chụp ảnh thực tế trước khi gói quà hoặc giao đi để bạn yên tâm tuyệt đối.',
-  },
-  {
-    q: '4. Có thể lấy bill của store được không?',
-    a: 'Hoàn toàn được ạ! AIN cam kết hàng chính hãng 100%, hỗ trợ gửi ảnh bill store từ Hàn Quốc cho khách kiểm tra khi nhận hàng.',
-  },
-];
-
-export function HowToBuyAndFaq({ shopName, onOpenCustomPick }: HowToBuyAndFaqProps) {
+export function HowToBuyAndFaq({
+  shopName,
+  shopHandle = '@ain2026_',
+  onOpenCustomPick,
+}: HowToBuyAndFaqProps) {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+
+  const BUY_STEPS = [
+    {
+      num: '1',
+      title: 'Nhắn gửi món bạn muốn mua',
+      desc: `Chọn đồ trưng bày trên web hoặc gửi tên/ảnh món Hàn muốn pick sang ô nhắn tin để chuyển thẳng tới Instagram ${shopHandle}.`,
+    },
+    {
+      num: '2',
+      title: 'Shop tìm hàng, gửi ảnh & báo giá',
+      desc: `${shopName} kiểm tra trực tiếp tại store Hàn Quốc, gửi ảnh xác nhận mẫu và báo giá trọn gói rõ ràng.`,
+    },
+    {
+      num: '3',
+      title: 'Chốt đơn & lên đơn ngay',
+      desc: 'Sau khi ưng ý, bạn chuyển khoản cọc hoặc full qua hướng dẫn trên Instagram DM để shop tiến hành lên đơn.',
+    },
+    {
+      num: '4',
+      title: 'Nhận hàng & kiểm tra (7–14 ngày)',
+      desc: 'Hàng về Việt Nam sau 7–14 ngày kể từ Thứ 2 tiếp theo, kèm ảnh bill store gốc để bạn kiểm tra an tâm.',
+    },
+  ];
+
+  const FAQ_ITEMS = [
+    {
+      q: '1. Giá của sản phẩm có được công khai không?',
+      a: `Có ạ! Toàn bộ sản phẩm trưng bày trên web đều ghi rõ khoảng giá VND tham khảo. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, đồ ăn vặt, quần áo, phụ kiện...), ${shopName} luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.`,
+    },
+    {
+      q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
+      a: `Đơn pick từ Hàn Quốc về Việt Nam dự kiến trong 7–14 ngày kể từ Thứ 2 tiếp theo. Các món có sẵn được gửi nhanh nội thành. Phí ship nội địa được báo chính xác qua Instagram ${shopHandle} theo địa chỉ của bạn.`,
+    },
+    {
+      q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
+      a: `${shopName} hỗ trợ khách hàng liên tục: Ngày thường từ 9h – 2h sáng, Cuối tuần từ 9h – 3h sáng. Shop luôn kiểm tra hàng, chụp ảnh thực tế trước khi gói quà hoặc giao đi để bạn yên tâm tuyệt đối.`,
+    },
+    {
+      q: '4. Có thể lấy bill của store được không?',
+      a: `Hoàn toàn được ạ! ${shopName} cam kết hàng chính hãng 100%, hỗ trợ gửi ảnh bill store từ Hàn Quốc cho khách kiểm tra khi nhận hàng.`,
+    },
+  ];
 
   return (
     <>
@@ -60,7 +65,7 @@ export function HowToBuyAndFaq({ shopName, onOpenCustomPick }: HowToBuyAndFaqPro
               <h2 className="section-title">How to buy · Cách mua hàng tại {shopName}</h2>
               <p className="section-desc">
                 Web chỉ trưng bày sản phẩm và khoảng giá tham khảo — toàn bộ bước tìm đồ, xác nhận bill và
-                chốt đơn đều thực hiện trực tiếp qua Instagram (@ain2026_).
+                chốt đơn đều thực hiện trực tiếp qua Instagram ({shopHandle}).
               </p>
             </div>
 

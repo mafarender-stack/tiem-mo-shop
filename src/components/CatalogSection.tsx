@@ -20,6 +20,7 @@ export type SortOption = 'featured' | 'price_asc' | 'price_desc' | 'name_asc';
 export type StoreFilter = 'all' | StoreId;
 
 interface CatalogSectionProps {
+  shopHandle?: string;
   categories: CategoryItem[];
   products: Product[];
   allProducts?: Product[];
@@ -72,6 +73,7 @@ function formatPriceRange(product: Product): string {
 }
 
 export function CatalogSection({
+  shopHandle = '@ain2026_',
   categories,
   products,
   allProducts,
@@ -119,8 +121,8 @@ export function CatalogSection({
           <div>
             <h2 className="section-title">Kệ đồ xinh hôm nay</h2>
             <p className="section-desc">
-              Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Instagram
-              @ain2026_ để chốt đơn nhanh.
+              Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Instagram{' '}
+              {shopHandle} để chốt đơn nhanh.
             </p>
           </div>
         </div>

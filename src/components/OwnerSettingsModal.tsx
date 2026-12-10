@@ -255,12 +255,23 @@ export function OwnerSettingsModal({
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
 
-  // Shop settings + external order URL + account credentials change
+  // Shop settings + branding + logo/AVT + Instagram + contact + external order URL
   const [name, setName] = useState(shop.name);
+  const [tagline, setTagline] = useState(shop.tagline || '');
   const [instagramHandle, setInstagramHandle] = useState(
     shop.instagramHandle || (shop.handle || 'ain2026_').replace(/^@+/, ''),
   );
+  const [instagramUrl, setInstagramUrl] = useState(
+    shop.instagramUrl || 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+  );
+  const [logoImage, setLogoImage] = useState(shop.logoImage || '/images/ain-logo.jpg?v=da4');
+  const [avatarImage, setAvatarImage] = useState(shop.avatarImage || '/images/ain-avatar.jpg');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [hours, setHours] = useState(shop.hours);
+  const [location, setLocation] = useState(shop.location || '');
+  const [contactNote, setContactNote] = useState(shop.contactNote || '');
+  const [greeting, setGreeting] = useState(shop.greeting || '');
   const [externalOrderUrl, setExternalOrderUrl] = useState(shop.externalOrderUrl || '');
   const [saving, setSaving] = useState(false);
 
@@ -428,10 +439,19 @@ export function OwnerSettingsModal({
 
   useEffect(() => {
     setName(shop.name);
+    setTagline(shop.tagline || '');
     setInstagramHandle(
       shop.instagramHandle || (shop.handle || 'ain2026_').replace(/^@+/, ''),
     );
+    setInstagramUrl(
+      shop.instagramUrl || 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+    );
+    setLogoImage(shop.logoImage || '/images/ain-logo.jpg?v=da4');
+    setAvatarImage(shop.avatarImage || '/images/ain-avatar.jpg');
     setHours(shop.hours);
+    setLocation(shop.location || '');
+    setContactNote(shop.contactNote || '');
+    setGreeting(shop.greeting || '');
     setExternalOrderUrl(shop.externalOrderUrl || '');
     setError('');
     if (open) {
@@ -693,7 +713,7 @@ export function OwnerSettingsModal({
 <html><head><meta charset="utf-8" /></head><body>
 <table border="1" cellspacing="0" cellpadding="6">
   <thead>
-    <tr><th colspan="11" style="background:#8f1526;color:#ffffff;font-size:14px;">THỐNG KÊ ĐƠN ĐÃ XÁC NHẬN MUA HÀNG — AIN (@ain2026_) · ẨN DANH KHÔNG LƯU SĐT/TÊN KHÁCH</th></tr>
+    <tr><th colspan="11" style="background:#8f1526;color:#ffffff;font-size:14px;">THỐNG KÊ ĐƠN ĐÃ XÁC NHẬN MUA HÀNG — ${escapeHtmlCell(shop.name)} (${escapeHtmlCell(shop.handle || `@${instagramHandle}`)}) · ẨN DANH KHÔNG LƯU SĐT/TÊN KHÁCH</th></tr>
     <tr style="background:#fff2f4;font-weight:bold;">${headers.map((h) => `<th>${escapeHtmlCell(h)}</th>`).join('')}</tr>
   </thead>
   <tbody>
@@ -1039,6 +1059,42 @@ export function OwnerSettingsModal({
     }
   }
 
+  async function handleUploadBrandImage(
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: 'logo' | 'avatar',
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (kind === 'logo') setUploadingLogo(true);
+    else setUploadingAvatar(true);
+    setError('');
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      const resp = await fetch('/api/admin/upload-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok || !data.url) {
+        throw new Error(data.error || 'Không tải được ảnh lên.');
+      }
+      if (kind === 'logo') {
+        setLogoImage(data.url);
+        onToast('Đã tải ảnh Logo mới — bấm "Lưu cài đặt shop" để áp dụng toàn web!');
+      } else {
+        setAvatarImage(data.url);
+        onToast('Đã tải ảnh AVT mới — bấm "Lưu cài đặt shop" để áp dụng ngay!');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi tải ảnh thương hiệu.');
+    } finally {
+      if (kind === 'logo') setUploadingLogo(false);
+      else setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  }
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -1049,8 +1105,15 @@ export function OwnerSettingsModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
+          tagline,
           instagramHandle,
+          instagramUrl,
+          logoImage,
+          avatarImage,
           hours,
+          location,
+          contactNote,
+          greeting,
           externalOrderUrl,
         }),
       });
@@ -1154,7 +1217,7 @@ export function OwnerSettingsModal({
           </div>
         ) : !adminUser ? (
           <div className="admin-login-card">
-            <img src="/images/ain-logo.jpg?v=da4" alt="AIN Seoul Studio" className="admin-login-logo" />
+            <img src={shop.logoImage || '/images/ain-logo.jpg?v=da4'} alt={`${shop.name} Logo`} className="admin-login-logo" />
             <h3
               id="owner-settings-title"
               style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
@@ -1450,7 +1513,7 @@ export function OwnerSettingsModal({
                             style={{ padding: '4px 9px', fontSize: '11.5px', textDecoration: 'none' }}
                           >
                             <Instagram size={12} />
-                            <span>Mở hộp thư DM @ain2026_</span>
+                            <span>Mở hộp thư DM @{instagramHandle || 'ain2026_'}</span>
                           </a>
                           {!al.isRead && (
                             <button
@@ -2257,7 +2320,7 @@ export function OwnerSettingsModal({
             )}
 
             {tab === 'settings' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '420px', overflowY: 'auto', paddingRight: '4px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '450px', overflowY: 'auto', paddingRight: '4px' }}>
                 <div className="channel-status-strip">
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>1. Chế độ pháp lý</strong>
@@ -2265,53 +2328,222 @@ export function OwnerSettingsModal({
                   </div>
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'ain2026_'})</strong>
-                    <span style={{ color: '#13613c', fontWeight: 600 }}>Khách tự soạn tin &amp; nhắn DM trực tiếp</span>
+                    <span style={{ color: '#13613c', fontWeight: 600 }}>Tự cập nhật link DM &amp; mã QR động</span>
                   </div>
                 </div>
 
-                <form onSubmit={handleSaveSettings} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <form onSubmit={handleSaveSettings} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)' }}>
-                    Thông tin cửa hàng &amp; Kênh liên hệ Instagram
+                    Logo, AVT, Tên web, Instagram &amp; Thông tin liên hệ (Lưu vĩnh viễn trên Turso Cloud)
                   </strong>
-                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
-                    Tên cửa hàng
+
+                  <div className="admin-form-grid">
+                    <div
+                      style={{
+                        padding: '10px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-soft)',
+                        background: '#fffafa',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '7px',
+                      }}
+                    >
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ain-burgundy)' }}>
+                        Logo Website &amp; Biểu tượng tab trình duyệt
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <img
+                          src={logoImage || '/images/ain-logo.jpg?v=da4'}
+                          alt="Logo hiện tại"
+                          style={{ width: '48px', height: '48px', borderRadius: '999px', objectFit: 'cover', border: '1px solid var(--border-soft)' }}
+                        />
+                        <label className="btn-pick-card admin-upload-btn" style={{ padding: '6px 10px', fontSize: '12px' }}>
+                          <ImagePlus size={13} />
+                          <span>{uploadingLogo ? 'Đang tải...' : 'Đổi ảnh Logo'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={uploadingLogo}
+                            onChange={(e) => handleUploadBrandImage(e, 'logo')}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '5px 8px', fontSize: '11.5px' }}
+                          onClick={() => setLogoImage('/images/ain-logo.jpg?v=da4')}
+                        >
+                          Mặc định
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ fontSize: '12px', padding: '6px 9px' }}
+                        value={logoImage}
+                        onChange={(e) => setLogoImage(e.target.value)}
+                        placeholder="/images/ain-logo.jpg?v=da4 hoặc https://..."
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '10px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-soft)',
+                        background: '#fffafa',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '7px',
+                      }}
+                    >
+                      <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ain-burgundy)' }}>
+                        Ảnh đại diện (AVT) hộp Chat &amp; Trợ lý AI
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <img
+                          src={avatarImage || '/images/ain-avatar.jpg'}
+                          alt="AVT hiện tại"
+                          style={{ width: '48px', height: '48px', borderRadius: '999px', objectFit: 'cover', border: '1px solid var(--border-soft)' }}
+                        />
+                        <label className="btn-pick-card admin-upload-btn" style={{ padding: '6px 10px', fontSize: '12px' }}>
+                          <ImagePlus size={13} />
+                          <span>{uploadingAvatar ? 'Đang tải...' : 'Đổi ảnh AVT'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={uploadingAvatar}
+                            onChange={(e) => handleUploadBrandImage(e, 'avatar')}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '5px 8px', fontSize: '11.5px' }}
+                          onClick={() => setAvatarImage('/images/ain-avatar.jpg')}
+                        >
+                          Mặc định
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ fontSize: '12px', padding: '6px 9px' }}
+                        value={avatarImage}
+                        onChange={(e) => setAvatarImage(e.target.value)}
+                        placeholder="/images/ain-avatar.jpg hoặc https://..."
+                      />
+                    </div>
+                  </div>
+
+                  <div className="admin-form-grid">
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Tên Web / Thương hiệu
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Tài khoản Instagram (không cần @)
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={instagramHandle}
+                        onChange={(e) => {
+                          const nextHandle = e.target.value;
+                          const clean = nextHandle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+                          const oldClean = instagramHandle.trim().replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+                          setInstagramHandle(nextHandle);
+                          if (
+                            clean &&
+                            (!instagramUrl.trim() ||
+                              instagramUrl.includes(`instagram.com/${oldClean}`))
+                          ) {
+                            setInstagramUrl(`https://www.instagram.com/${clean}/`);
+                          }
+                        }}
+                        placeholder="ain2026_"
+                        required
+                      />
+                    </label>
+                  </div>
+
+                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                    Đường dẫn trang cá nhân Instagram đầy đủ (tự cập nhật nút DM &amp; Mã QR)
                     <input
-                      type="text"
+                      type="url"
                       className="chat-input"
-                      style={{ marginTop: '5px' }}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      style={{ marginTop: '4px' }}
+                      value={instagramUrl}
+                      onChange={(e) => setInstagramUrl(e.target.value)}
+                      placeholder="https://www.instagram.com/ain2026_?avpt=..."
                       required
                     />
                   </label>
-                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
-                    Tài khoản Instagram nhận đơn (không cần @)
+
+                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                    Mô tả ngắn dưới tiêu đề (Tagline)
                     <input
                       type="text"
                       className="chat-input"
-                      style={{ marginTop: '5px' }}
-                      value={instagramHandle}
-                      onChange={(e) => setInstagramHandle(e.target.value)}
-                      placeholder="ain2026_"
-                      required
+                      style={{ marginTop: '4px' }}
+                      value={tagline}
+                      onChange={(e) => setTagline(e.target.value)}
+                      placeholder="From Korea, with love · Pick đồ theo yêu cầu chính hãng 100%"
                     />
                   </label>
-                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
-                    Giờ hỗ trợ khách hàng
+
+                  <div className="admin-form-grid">
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Giờ hỗ trợ khách hàng
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={hours}
+                        onChange={(e) => setHours(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                      Cam kết / Địa điểm hoạt động
+                      <input
+                        type="text"
+                        className="chat-input"
+                        style={{ marginTop: '4px' }}
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        placeholder="Chính hãng 100% · Có bill store"
+                      />
+                    </label>
+                  </div>
+
+                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                    Thông tin liên hệ thêm (Zalo / Hotline / TikTok / Kênh dự phòng — hiển thị ở Hero &amp; Chân trang)
                     <input
                       type="text"
                       className="chat-input"
-                      style={{ marginTop: '5px' }}
-                      value={hours}
-                      onChange={(e) => setHours(e.target.value)}
+                      style={{ marginTop: '4px' }}
+                      value={contactNote}
+                      onChange={(e) => setContactNote(e.target.value)}
+                      placeholder="Ví dụ: Threads @ain2026_ · Giao hàng toàn quốc (để trống nếu giữ mặc định)"
                     />
                   </label>
-                  <label style={{ fontSize: '13px', fontWeight: 600 }}>
+
+                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
                     Link Google Form / Biểu mẫu ngoài (tuỳ chọn)
                     <input
                       type="url"
                       className="chat-input"
-                      style={{ marginTop: '5px' }}
+                      style={{ marginTop: '4px' }}
                       value={externalOrderUrl}
                       onChange={(e) => setExternalOrderUrl(e.target.value)}
                       placeholder="https://docs.google.com/forms/... (để trống nếu chỉ nhận qua Instagram)"
@@ -2321,8 +2553,8 @@ export function OwnerSettingsModal({
                     </span>
                   </label>
 
-                  <button type="submit" className="btn-primary" disabled={saving} style={{ alignSelf: 'flex-start' }}>
-                    {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt shop'}
+                  <button type="submit" className="btn-primary" disabled={saving || uploadingLogo || uploadingAvatar} style={{ alignSelf: 'flex-start' }}>
+                    {saving ? 'Đang lưu vào DB...' : 'Lưu toàn bộ cài đặt shop'}
                   </button>
                 </form>
 

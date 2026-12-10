@@ -288,6 +288,21 @@ async function ensureSchemaAndSeed() {
   } catch {
     // Column already exists on fresh DB or previously migrated DB
   }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN logo_image TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN avatar_image TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
+  try {
+    await exec('ALTER TABLE shop_settings ADD COLUMN contact_note TEXT');
+  } catch {
+    // Column already exists on fresh DB or previously migrated DB
+  }
 
   const seed = readSeedJson();
   const now = new Date().toISOString();
@@ -438,42 +453,40 @@ export async function initDb() {
 }
 
 function rowToShop(row) {
+  const envName = String(process.env.SHOP_NAME || '').trim();
+  const envIg = String(process.env.SHOP_INSTAGRAM_HANDLE || '')
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/[^a-zA-Z0-9._]/g, '');
+
+  const igHandle =
+    String(row.instagram_handle || '').trim() ||
+    (envIg.length >= 2 && envIg !== 'rookie_club26' ? envIg : 'ain2026_');
+
   const shop = {
-    name: String(row.name || 'AIN'),
-    handle: String(row.handle || '@ain2026_'),
-    instagramHandle: String(row.instagram_handle || 'ain2026_'),
+    name: String(row.name || '').trim() || envName || 'AIN',
+    handle: String(row.handle || `@${igHandle}`),
+    instagramHandle: igHandle,
     instagramUrl: String(
-      row.instagram_url || 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
+      row.instagram_url ||
+        (igHandle === 'ain2026_'
+          ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
+          : `https://www.instagram.com/${igHandle}/`),
     ),
     instagramQrImage: String(row.instagram_qr_image || '/api/instagram-qr.svg'),
+    logoImage: String(row.logo_image || '').trim() || '/images/ain-logo.jpg?v=da4',
+    avatarImage: String(row.avatar_image || '').trim() || '/images/ain-avatar.jpg',
     tagline: String(row.tagline || ''),
     zaloPhone: String(row.zalo_phone || '0900000000'),
-    zaloDisplay: String(row.zalo_display || '@ain2026_'),
+    zaloDisplay: String(row.zalo_display || `@${igHandle}`),
     hours: String(row.hours || 'Ngày thường 9h–2h · Cuối tuần 9h–3h'),
     hoursWeekday: row.hours_weekday ? String(row.hours_weekday) : '9h – 2h',
     hoursWeekend: row.hours_weekend ? String(row.hours_weekend) : '9h – 3h',
     location: String(row.location || ''),
+    contactNote: String(row.contact_note || '').trim(),
     greeting: String(row.greeting || ''),
     externalOrderUrl: String(row.external_order_url || '').trim(),
   };
-
-  if (process.env.SHOP_NAME && String(process.env.SHOP_NAME).trim()) {
-    shop.name = String(process.env.SHOP_NAME).trim().slice(0, 60);
-  }
-  if (process.env.SHOP_INSTAGRAM_HANDLE && String(process.env.SHOP_INSTAGRAM_HANDLE).trim()) {
-    const cleanIg = String(process.env.SHOP_INSTAGRAM_HANDLE)
-      .trim()
-      .replace(/^@+/, '')
-      .replace(/[^a-zA-Z0-9._]/g, '');
-    if (cleanIg.length >= 2 && cleanIg !== 'rookie_club26') {
-      shop.instagramHandle = cleanIg;
-      shop.handle = `@${cleanIg}`;
-      shop.instagramUrl =
-        cleanIg === 'ain2026_'
-          ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
-          : `https://www.instagram.com/${cleanIg}/`;
-    }
-  }
   return shop;
 }
 
@@ -539,16 +552,24 @@ export async function getShopBundle() {
   };
 }
 
+function sanitizeBrandImageUrl(val, fallback) {
+  const trimmed = String(val || '').trim().slice(0, 500);
+  if (!trimmed) return fallback;
+  if (/^(\/images\/|\/api\/images\/|https:\/\/)/i.test(trimmed)) return trimmed;
+  throw new Error('Link ảnh Logo / AVT phải bắt đầu bằng /images/, /api/images/ hoặc https://');
+}
+
 export async function updateShopSettings(payload) {
   await initDb();
   const currentRow = await queryOne('SELECT * FROM shop_settings WHERE id = 1');
   const next = rowToShop(currentRow || {});
+  const prevHandle = next.instagramHandle;
 
   if (typeof payload.name === 'string' && payload.name.trim()) {
     next.name = payload.name.trim().slice(0, 60);
   }
   if (typeof payload.tagline === 'string' && payload.tagline.trim()) {
-    next.tagline = payload.tagline.trim().slice(0, 180);
+    next.tagline = payload.tagline.trim().slice(0, 220);
   }
   if (typeof payload.instagramHandle === 'string' && payload.instagramHandle.trim()) {
     const cleanIg = payload.instagramHandle
@@ -561,18 +582,46 @@ export async function updateShopSettings(payload) {
     }
     next.instagramHandle = cleanIg;
     next.handle = `@${cleanIg}`;
-    next.instagramUrl =
-      cleanIg === 'ain2026_'
-        ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
-        : `https://www.instagram.com/${cleanIg}/`;
     next.instagramQrImage = '/api/instagram-qr.svg';
     next.zaloDisplay = `@${cleanIg}`;
+    if (cleanIg !== prevHandle) {
+      next.instagramUrl =
+        cleanIg === 'ain2026_'
+          ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
+          : `https://www.instagram.com/${cleanIg}/`;
+    }
+  }
+  if (typeof payload.instagramUrl === 'string') {
+    const trimmedUrl = payload.instagramUrl.trim().slice(0, 400);
+    if (trimmedUrl) {
+      if (!/^https:\/\//i.test(trimmedUrl)) {
+        throw new Error('Đường dẫn trang cá nhân Instagram phải bắt đầu bằng https://');
+      }
+      next.instagramUrl = trimmedUrl;
+    } else {
+      next.instagramUrl =
+        next.instagramHandle === 'ain2026_'
+          ? 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D'
+          : `https://www.instagram.com/${next.instagramHandle}/`;
+    }
+  }
+  if (typeof payload.logoImage === 'string') {
+    next.logoImage = sanitizeBrandImageUrl(payload.logoImage, '/images/ain-logo.jpg?v=da4');
+  }
+  if (typeof payload.avatarImage === 'string') {
+    next.avatarImage = sanitizeBrandImageUrl(payload.avatarImage, '/images/ain-avatar.jpg');
   }
   if (typeof payload.hours === 'string' && payload.hours.trim()) {
-    next.hours = payload.hours.trim().slice(0, 80);
+    next.hours = payload.hours.trim().slice(0, 100);
   }
   if (typeof payload.location === 'string' && payload.location.trim()) {
-    next.location = payload.location.trim().slice(0, 140);
+    next.location = payload.location.trim().slice(0, 160);
+  }
+  if (typeof payload.contactNote === 'string') {
+    next.contactNote = payload.contactNote.trim().slice(0, 220);
+  }
+  if (typeof payload.greeting === 'string' && payload.greeting.trim()) {
+    next.greeting = payload.greeting.trim().slice(0, 260);
   }
   if (typeof payload.externalOrderUrl === 'string') {
     const trimmedExt = payload.externalOrderUrl.trim().slice(0, 400);
@@ -584,18 +633,24 @@ export async function updateShopSettings(payload) {
 
   await exec(
     `UPDATE shop_settings
-     SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, tagline = ?,
-         zalo_display = ?, hours = ?, location = ?, external_order_url = ?, updated_at = ?
+     SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, instagram_qr_image = ?,
+         logo_image = ?, avatar_image = ?, tagline = ?, zalo_display = ?, hours = ?,
+         location = ?, contact_note = ?, greeting = ?, external_order_url = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
       next.handle,
       next.instagramHandle,
       next.instagramUrl,
+      next.instagramQrImage || '/api/instagram-qr.svg',
+      next.logoImage || '/images/ain-logo.jpg?v=da4',
+      next.avatarImage || '/images/ain-avatar.jpg',
       next.tagline,
       next.zaloDisplay,
       next.hours,
       next.location,
+      next.contactNote || '',
+      next.greeting || '',
       next.externalOrderUrl || '',
       new Date().toISOString(),
     ],

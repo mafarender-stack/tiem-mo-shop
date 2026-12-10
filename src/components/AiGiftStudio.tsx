@@ -6,6 +6,7 @@ import { formatVnd } from '../utils/instagram';
 
 interface AiGiftStudioProps {
   shopName?: string;
+  shopHandle?: string;
   aiStatus?: AiStatusResponse | null;
   products?: Product[];
   cartItems?: InquiryItem[];
@@ -55,6 +56,7 @@ function formatPriceShort(amount: number): string {
 
 export function AiGiftStudio({
   shopName = 'AIN',
+  shopHandle = '@ain2026_',
   products = [],
   cartItems = [],
   onSendComboToZalo,
@@ -439,7 +441,7 @@ export function AiGiftStudio({
                       onClick={() => onSendComboToZalo([], result.zaloDraft)}
                     >
                       <Instagram size={16} />
-                      <span>Nhắn Instagram @ain2026_ hỏi thêm</span>
+                      <span>Nhắn Instagram {shopHandle} hỏi thêm</span>
                     </button>
                   </div>
                 )}

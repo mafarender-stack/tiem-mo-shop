@@ -18,6 +18,7 @@ import { copyTextSafely, formatVnd } from '../utils/instagram';
 
 interface ProductModalProps {
   product: Product | null;
+  shopHandle?: string;
   allProducts?: Product[];
   isWishlisted?: boolean;
   onClose: () => void;
@@ -31,6 +32,7 @@ interface ProductModalProps {
 
 export function ProductModal({
   product,
+  shopHandle = '@ain2026_',
   allProducts = [],
   isWishlisted = false,
   onClose,
@@ -288,7 +290,7 @@ export function ProductModal({
             </div>
 
             <div className="zalo-disclaimer">
-              Đặt hàng trực tiếp qua Instagram @ain2026_, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
+              Đặt hàng trực tiếp qua Instagram {shopHandle}, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>

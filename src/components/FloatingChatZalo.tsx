@@ -104,7 +104,14 @@ export function FloatingChatZalo({
   const qrRef = useRef<HTMLDivElement | null>(null);
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
-  const igQrSrc = shop.instagramQrImage || '/api/instagram-qr.svg';
+  const igProfileHref =
+    shop.instagramUrl && /^https:\/\//i.test(shop.instagramUrl)
+      ? shop.instagramUrl
+      : buildInstagramProfileUrl(igUsername);
+  const baseQr = shop.instagramQrImage || '/api/instagram-qr.svg';
+  const igQrSrc = baseQr.startsWith('/api/instagram-qr.svg')
+    ? `/api/instagram-qr.svg?u=${encodeURIComponent(igProfileHref)}`
+    : baseQr;
 
   useEffect(() => {
     if (aiStatus?.active_model && !liveModel) {
@@ -150,7 +157,7 @@ export function FloatingChatZalo({
       sendAnonymousIgPing('chat_ig', inquiryItems).then(() => onPingSent?.());
     }
     const fullMessage = getComposedMessage();
-    const { copied } = await openInstagramWithMessage(igUsername, fullMessage);
+    const { copied } = await openInstagramWithMessage(igUsername, fullMessage, igProfileHref);
     onToast(
       copied
         ? `Đã chép tin nhắn & mở Instagram ${igDisplay} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi shop nha!`
@@ -265,7 +272,7 @@ export function FloatingChatZalo({
         onClick={() => onOpenChange(true)}
         aria-label="Mở hộp chat Instagram và trợ lý AI"
       >
-        <img src="/images/ain-avatar.jpg" alt="Trợ lý AIN" />
+        <img src={shop.avatarImage || '/images/ain-avatar.jpg'} alt={`Trợ lý ${shop.name}`} />
         <span className="launcher-label">Chat IG &amp; AI</span>
         {inquiryItems.length > 0 && (
           <span className="nav-count-pill">{inquiryItems.length}</span>
@@ -278,7 +285,7 @@ export function FloatingChatZalo({
     <aside className="chatbox-panel" aria-label="Hộp chat Instagram và trợ lý AI">
       <div className="chatbox-head">
         <div className="chatbox-head-info">
-          <img src="/images/ain-avatar.jpg" alt="AIN Shop" />
+          <img src={shop.avatarImage || '/images/ain-avatar.jpg'} alt={shop.name} />
           <div>
             <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '15px' }}>
               {shop.name} · Instagram &amp; Trợ lý AI
@@ -478,7 +485,7 @@ export function FloatingChatZalo({
                 <strong>{igDisplay}</strong>
               </span>
               <a
-                href={buildInstagramProfileUrl(igUsername)}
+                href={igProfileHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}

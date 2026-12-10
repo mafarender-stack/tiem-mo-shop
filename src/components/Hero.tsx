@@ -52,7 +52,7 @@ export function Hero({
           <div className="hero-trust">
             <span>
               <ShieldCheck size={15} />
-              Chính hãng 100% · Có bill store
+              {shop.location || 'Chính hãng 100% · Có bill store'}
             </span>
             <span>
               <Clock size={15} />
@@ -60,7 +60,7 @@ export function Hero({
             </span>
             <span>
               <Truck size={15} />
-              Về hàng 7–14 ngày từ Thứ 2
+              {shop.contactNote || 'Về hàng 7–14 ngày từ Thứ 2'}
             </span>
           </div>
         </div>

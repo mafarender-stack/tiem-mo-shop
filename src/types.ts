@@ -4,6 +4,8 @@ export interface ShopInfo {
   instagramHandle?: string;
   instagramUrl?: string;
   instagramQrImage?: string;
+  logoImage?: string;
+  avatarImage?: string;
   tagline: string;
   zaloPhone: string;
   zaloDisplay: string;
@@ -11,6 +13,7 @@ export interface ShopInfo {
   hoursWeekday?: string;
   hoursWeekend?: string;
   location: string;
+  contactNote?: string;
   greeting: string;
   externalOrderUrl?: string;
 }

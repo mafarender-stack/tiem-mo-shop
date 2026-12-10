@@ -100,8 +100,12 @@ export async function copyTextSafely(text: string): Promise<boolean> {
 export async function openInstagramWithMessage(
   handle: string | undefined,
   message: string,
+  customProfileUrl?: string,
 ): Promise<{ copied: boolean; url: string; handle: string }> {
-  const url = buildInstagramDmUrl(handle);
+  const url =
+    customProfileUrl && /^https:\/\//i.test(customProfileUrl.trim())
+      ? customProfileUrl.trim()
+      : buildInstagramDmUrl(handle);
   const copied = message.trim() ? await copyTextSafely(message) : false;
   window.open(url, '_blank', 'noopener,noreferrer');
   return { copied, url, handle: formatHandleDisplay(handle) };

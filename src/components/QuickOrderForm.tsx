@@ -50,7 +50,14 @@ export function QuickOrderForm({
 
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
-  const igQrSrc = shop.instagramQrImage || '/api/instagram-qr.svg';
+  const igProfileHref =
+    shop.instagramUrl && /^https:\/\//i.test(shop.instagramUrl)
+      ? shop.instagramUrl
+      : buildInstagramProfileUrl(igUsername);
+  const baseQr = shop.instagramQrImage || '/api/instagram-qr.svg';
+  const igQrSrc = baseQr.startsWith('/api/instagram-qr.svg')
+    ? `/api/instagram-qr.svg?u=${encodeURIComponent(igProfileHref)}`
+    : baseQr;
 
   useEffect(() => {
     if (products.length > 0 && !dropdownProdId) {
@@ -158,7 +165,7 @@ export function QuickOrderForm({
     if (!isAdmin) {
       sendAnonymousIgPing('quick_order', selectedItems).then(() => onPingSent?.());
     }
-    const { copied } = await openInstagramWithMessage(igUsername, composedMessage);
+    const { copied } = await openInstagramWithMessage(igUsername, composedMessage, igProfileHref);
     onToast(
       copied
         ? `Đã chép sẵn đơn hàng & mở Instagram ${igDisplay} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi cho shop nha!`
@@ -362,7 +369,7 @@ export function QuickOrderForm({
                     với <strong>{igDisplay}</strong>
                   </span>
                   <a
-                    href={buildInstagramProfileUrl(igUsername)}
+                    href={igProfileHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}

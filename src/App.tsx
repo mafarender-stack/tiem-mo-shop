@@ -38,6 +38,8 @@ const DEFAULT_SHOP: ShopInfo = {
   instagramHandle: 'ain2026_',
   instagramUrl: 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D',
   instagramQrImage: '/api/instagram-qr.svg',
+  logoImage: '/images/ain-logo.jpg?v=da4',
+  avatarImage: '/images/ain-avatar.jpg',
   tagline:
     'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo chính hãng 100%',
   zaloPhone: '0900000000',
@@ -46,6 +48,7 @@ const DEFAULT_SHOP: ShopInfo = {
   hoursWeekday: '9h – 2h',
   hoursWeekend: '9h – 3h',
   location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
+  contactNote: '',
   greeting: 'Chào AIN (@ain2026_), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
 
@@ -104,6 +107,16 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.season = resolvedSeason;
   }, [resolvedSeason]);
+
+  useEffect(() => {
+    const s = shopData.shop;
+    const h = s.handle || '@ain2026_';
+    document.title = `${s.name} (${h}) — From Korea, with love · Seoul Studio Select Shop`;
+    const logoHref = s.logoImage || '/images/ain-logo.jpg?v=da4';
+    document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+      el.setAttribute('href', logoHref);
+    });
+  }, [shopData.shop]);
 
   function reloadCatalog() {
     fetch('/api/shop')
@@ -354,7 +367,11 @@ export function App() {
       shopName: shopData.shop.name,
       handle: igTarget,
     });
-    const { copied, handle } = await openInstagramWithMessage(igTarget, msg);
+    const { copied, handle } = await openInstagramWithMessage(
+      igTarget,
+      msg,
+      shopData.shop.instagramUrl,
+    );
     showToast(
       copied
         ? `Đã chép thông tin "${product.name}" & mở Instagram ${handle} — bấm nút 'Nhắn tin' rồi dán (Ctrl+V) gửi shop nha!`
@@ -396,6 +413,7 @@ export function App() {
       <Navbar
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
+        shopLogo={shopData.shop.logoImage}
         selectedCount={inquiryItems.length}
         isAdmin={isAdmin}
         unreadAlertsCount={unreadAlertsCount}
@@ -426,6 +444,7 @@ export function App() {
         />
 
         <CatalogSection
+          shopHandle={shopData.shop.handle}
           categories={shopData.categories}
           products={filteredProducts}
           allProducts={shopData.products}
@@ -453,6 +472,7 @@ export function App() {
 
         <AiGiftStudio
           shopName={shopData.shop.name}
+          shopHandle={shopData.shop.handle}
           aiStatus={aiStatus}
           products={shopData.products}
           cartItems={aiVisibleCartItems}
@@ -476,6 +496,7 @@ export function App() {
 
         <HowToBuyAndFaq
           shopName={shopData.shop.name}
+          shopHandle={shopData.shop.handle}
           onOpenCustomPick={handleOpenCustomPick}
         />
       </main>
@@ -484,13 +505,14 @@ export function App() {
         <div className="container footer-inner">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <img
-              src="/images/ain-logo.jpg?v=da4"
-              alt="AIN Seoul Studio"
+              src={shopData.shop.logoImage || '/images/ain-logo.jpg?v=da4'}
+              alt={`${shopData.shop.name} Seoul Studio`}
               className="footer-logo-img"
             />
             <span>
               <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@ain2026_'}) ·{' '}
-              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@ain2026_'} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
+              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@ain2026_'}
+              {shopData.shop.contactNote ? ` · ${shopData.shop.contactNote}` : ''} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
             </span>
           </div>
 
@@ -517,6 +539,7 @@ export function App() {
 
       <ProductModal
         product={inspectProduct}
+        shopHandle={shopData.shop.handle}
         allProducts={shopData.products}
         isWishlisted={inspectProduct ? wishlistIds.has(inspectProduct.id) : false}
         onClose={() => setInspectProduct(null)}
