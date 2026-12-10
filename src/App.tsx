@@ -589,6 +589,11 @@ export function App() {
         onGoToQuickOrder={handlePrefillQuickOrder}
         isAdmin={isAdmin}
         onPingSent={() => refreshAdminAlerts(false)}
+        onOpenAdminChat={() => {
+          setChatOpen(false);
+          setAdminInitialTab('chat');
+          setSettingsOpen(true);
+        }}
         onToast={showToast}
       />
 

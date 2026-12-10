@@ -1290,25 +1290,26 @@ a {
 
 .chatbox-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 8px 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px 10px;
   background: var(--bg-milk);
   border-bottom: 1px solid var(--border-soft);
 }
 
 .chat-tab-btn {
-  padding: 8px 10px;
-  border-radius: 12px;
+  padding: 7px 6px;
+  border-radius: 11px;
   border: 1px solid transparent;
   background: transparent;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
 }
 
 .chat-tab-btn.active {
@@ -3338,6 +3339,67 @@ a {
 }
 
 /* ── Zero-PII Live Web Chat (Buyer & Seller Inbox) ───────────────────────── */
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-chip-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  color: var(--ink-cocoa);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-chip-btn:hover {
+  border-color: var(--ain-burgundy);
+  color: var(--ain-burgundy);
+}
+
+.admin-role-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: #fdf2f4;
+  border: 1px solid rgba(143, 21, 38, 0.22);
+  font-size: 12px;
+  color: var(--ain-burgundy);
+}
+
+.admin-floating-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-floating-room-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  color: var(--ink-cocoa);
+  font-size: 11.8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-floating-room-pill.active {
+  background: var(--ain-burgundy);
+  border-color: var(--ain-burgundy);
+  color: #ffffff;
+}
+
 .live-privacy-note {
   display: flex;
   align-items: flex-start;

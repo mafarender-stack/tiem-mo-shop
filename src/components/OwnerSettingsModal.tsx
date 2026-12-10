@@ -1969,7 +1969,7 @@ export function OwnerSettingsModal({
                                 <div key={m.id} className={`live-msg-row ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
                                   <div className={`live-msg-bubble ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
                                     <div className="live-msg-meta">
-                                      {m.sender === 'seller' ? 'Bạn (Shop)' : activeRoom.label} ·{' '}
+                                      {m.sender === 'seller' ? `Chủ shop (${shop.name})` : `${activeRoom.label} (Khách)`} ·{' '}
                                       {new Date(m.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
                                     </div>
                                     <div>{m.text}</div>

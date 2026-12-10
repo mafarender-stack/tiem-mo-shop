@@ -1285,6 +1285,17 @@ function scheduleAsyncZeroPiiEmail({ ip, source, itemSummary, itemCount, shop, r
 
 app.post('/api/live-chat/message', async (req, res) => {
   try {
+    const adminToken = extractAdminToken(req);
+    const adminSession = adminToken ? await getAdminSession(adminToken).catch(() => null) : null;
+    if (adminSession) {
+      return res.status(403).json({
+        ok: false,
+        isAdmin: true,
+        error:
+          'Bạn đang đăng nhập tài khoản Chủ shop — hãy trả lời khách qua khung Chủ shop (hoặc mở cửa sổ Ẩn danh để thử đóng vai khách).',
+      });
+    }
+
     const ip =
       String(req.headers['x-forwarded-for'] || req.ip || 'anon')
         .split(',')[0]
@@ -1307,26 +1318,22 @@ app.post('/api/live-chat/message', async (req, res) => {
       productNames,
     });
 
-    const adminToken = extractAdminToken(req);
-    const adminSession = adminToken ? await getAdminSession(adminToken).catch(() => null) : null;
-    if (!adminSession) {
-      const preview = result.message.text.slice(0, 72);
-      pushEphemeralAlert({
+    const preview = result.message.text.slice(0, 72);
+    pushEphemeralAlert({
+      source: 'live_chat',
+      itemSummary: `${result.room.label}: ${preview}`,
+      itemCount: productNames.length,
+    });
+    if (result.shouldEmailNotify) {
+      const replyUrl = `${resolvePublicOrigin(req)}/?adminTab=chat`;
+      scheduleAsyncZeroPiiEmail({
+        ip: '',
         source: 'live_chat',
-        itemSummary: `${result.room.label}: ${preview}`,
+        itemSummary: `${result.room.label}: "${result.message.text.slice(0, 140)}"`,
         itemCount: productNames.length,
+        shop: bundle?.shop,
+        replyUrl,
       });
-      if (result.shouldEmailNotify) {
-        const replyUrl = `${resolvePublicOrigin(req)}/?adminTab=chat`;
-        scheduleAsyncZeroPiiEmail({
-          ip: '', // cooldown already governed per-room in liveChatStore (60s & 45s admin active)
-          source: 'live_chat',
-          itemSummary: `${result.room.label}: "${result.message.text.slice(0, 140)}"`,
-          itemCount: productNames.length,
-          shop: bundle?.shop,
-          replyUrl,
-        });
-      }
     }
 
     res.json({

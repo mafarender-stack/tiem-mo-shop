@@ -33,12 +33,26 @@ interface LiveChatMessage {
   createdAt: string;
 }
 
+interface AdminFloatingRoom {
+  roomId: string;
+  label: string;
+  unreadForAdmin: number;
+  lastMessageText: string;
+  messages: LiveChatMessage[];
+}
+
 const LIVE_ROOM_STORAGE_KEY = 'ain_live_chat_room_v1';
 
 const QUICK_LIVE_CHIPS = [
   'Shop ơi, mẫu này còn nhận pick không ạ?',
   'Tư vấn giúp mình chọn quà tặng nhé!',
   'Hàng Hàn về khoảng mấy ngày ạ?',
+];
+
+const OWNER_QUICK_REPLY_CHIPS = [
+  'Còn nhận pick nha bạn! Nhắn IG @ain2026_ để shop gửi ảnh bill & chốt nhé.',
+  'Hàng Hàn về đợt thứ 2 khoảng 7–14 ngày ạ!',
+  'Bạn muốn tầm giá hoặc món gì để shop tư vấn thêm nha?',
 ];
 
 interface FloatingChatZaloProps {
@@ -60,6 +74,7 @@ interface FloatingChatZaloProps {
   onGoToQuickOrder?: (productSummary: string) => void;
   isAdmin?: boolean;
   onPingSent?: () => void;
+  onOpenAdminChat?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -102,6 +117,7 @@ export function FloatingChatZalo({
   onGoToQuickOrder,
   isAdmin = false,
   onPingSent,
+  onOpenAdminChat,
   onToast,
 }: FloatingChatZaloProps) {
   const [showQr, setShowQr] = useState(false);
@@ -117,6 +133,9 @@ export function FloatingChatZalo({
   const [liveInput, setLiveInput] = useState('');
   const [liveSending, setLiveSending] = useState(false);
   const [liveUnread, setLiveUnread] = useState(0);
+  const [adminRooms, setAdminRooms] = useState<AdminFloatingRoom[]>([]);
+  const [adminSelectedRoomId, setAdminSelectedRoomId] = useState('');
+  const [adminUnreadTotal, setAdminUnreadTotal] = useState(0);
   const liveEndRef = useRef<HTMLDivElement | null>(null);
   const lastSellerMsgIdRef = useRef('');
 
@@ -166,6 +185,7 @@ export function FloatingChatZalo({
   }, [aiMessages, liveMessages, activeTab, open]);
 
   useEffect(() => {
+    if (isAdmin) return;
     if (!liveRoomId) return;
     let active = true;
     const isViewingLive = open && activeTab === 'live';
@@ -182,7 +202,7 @@ export function FloatingChatZalo({
         const newestSeller = [...msgs].reverse().find((m) => m.sender === 'seller');
         if (newestSeller && newestSeller.id !== lastSellerMsgIdRef.current) {
           if (lastSellerMsgIdRef.current && !isViewingLive) {
-            onToast(`💬 ${shop.name} vừa trả lời tin nhắn của bạn!`);
+            onToast(`💬 Chủ shop ${shop.name} vừa trả lời tin nhắn của bạn!`);
           }
           lastSellerMsgIdRef.current = newestSeller.id;
         }
@@ -197,7 +217,85 @@ export function FloatingChatZalo({
       active = false;
       clearInterval(timer);
     };
-  }, [liveRoomId, open, activeTab, shop.name, onToast]);
+  }, [isAdmin, liveRoomId, open, activeTab, shop.name, onToast]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminRooms([]);
+      setAdminUnreadTotal(0);
+      return;
+    }
+    let active = true;
+    const isViewingAdminLive = open && activeTab === 'live';
+
+    async function pollAdminRooms() {
+      try {
+        const res = await fetch('/api/admin/live-chat/rooms').then((r) => r.json());
+        if (!active || !res?.ok) return;
+        const list: AdminFloatingRoom[] = Array.isArray(res.rooms) ? res.rooms : [];
+        setAdminRooms(list);
+        setAdminUnreadTotal(Number(res.totalUnreadForAdmin || 0));
+        setAdminSelectedRoomId((prev) => {
+          if (prev && list.some((r) => r.roomId === prev)) return prev;
+          return list[0]?.roomId || '';
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    pollAdminRooms();
+    const timer = setInterval(pollAdminRooms, isViewingAdminLive ? 3000 : 8000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isAdmin, open, activeTab]);
+
+  async function selectAdminRoom(roomId: string) {
+    setAdminSelectedRoomId(roomId);
+    try {
+      const res = await fetch(`/api/admin/live-chat/rooms/${encodeURIComponent(roomId)}/read`, {
+        method: 'POST',
+      }).then((r) => r.json());
+      if (res?.ok && Array.isArray(res.rooms)) {
+        setAdminRooms(res.rooms);
+        setAdminUnreadTotal(Number(res.totalUnreadForAdmin || 0));
+        onPingSent?.();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function sendSellerReplyFromFloating(rawText: string) {
+    const clean = rawText.trim();
+    const targetRoomId = adminSelectedRoomId || adminRooms[0]?.roomId || '';
+    if (!clean || !targetRoomId || liveSending) return;
+    setLiveSending(true);
+    try {
+      const resp = await fetch(`/api/admin/live-chat/rooms/${encodeURIComponent(targetRoomId)}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa gửi được trả lời.');
+      }
+      if (data.room) {
+        setAdminRooms((prev) =>
+          prev.map((r) => (r.roomId === data.room.roomId ? data.room : r)),
+        );
+      }
+      setLiveInput('');
+      onPingSent?.();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Chưa gửi được trả lời.');
+    } finally {
+      setLiveSending(false);
+    }
+  }
 
   async function sendLiveMessage(rawText: string, includeInquiry = false) {
     const clean = rawText.trim();
@@ -383,9 +481,9 @@ export function FloatingChatZalo({
         aria-label="Mở hộp chat Instagram và trợ lý AI"
       >
         <img src={shop.avatarImage || '/images/ain-avatar.jpg'} alt={`Trợ lý ${shop.name}`} />
-        <span className="launcher-label">Chat Shop &amp; AI</span>
-        {(inquiryItems.length + liveUnread) > 0 && (
-          <span className="nav-count-pill">{inquiryItems.length + liveUnread}</span>
+        <span className="launcher-label">{isAdmin ? 'Trả lời khách' : 'Chat Shop & AI'}</span>
+        {(isAdmin ? adminUnreadTotal : inquiryItems.length + liveUnread) > 0 && (
+          <span className="nav-count-pill">{isAdmin ? adminUnreadTotal : inquiryItems.length + liveUnread}</span>
         )}
       </button>
     );
@@ -424,8 +522,12 @@ export function FloatingChatZalo({
           className={`chat-tab-btn ${activeTab === 'live' ? 'active' : ''}`}
           onClick={() => onTabChange('live')}
         >
-          <MessageCircle size={15} />
-          <span>Chat Shop{liveUnread > 0 ? ` (${liveUnread})` : ''}</span>
+          <MessageCircle size={14} />
+          <span>
+            {isAdmin
+              ? `Trả lời${adminUnreadTotal > 0 ? ` (${adminUnreadTotal})` : ''}`
+              : `Chat Shop${liveUnread > 0 ? ` (${liveUnread})` : ''}`}
+          </span>
         </button>
 
         <button
@@ -435,7 +537,7 @@ export function FloatingChatZalo({
           className={`chat-tab-btn ${activeTab === 'zalo' ? 'active' : ''}`}
           onClick={() => onTabChange('zalo')}
         >
-          <Instagram size={15} />
+          <Instagram size={14} />
           <span>Nhắn IG</span>
         </button>
 
@@ -446,101 +548,235 @@ export function FloatingChatZalo({
           className={`chat-tab-btn ${activeTab === 'ai' ? 'active' : ''}`}
           onClick={() => onTabChange('ai')}
         >
-          <Sparkles size={15} />
+          <Sparkles size={14} />
           <span>Trợ lý AI</span>
         </button>
       </div>
 
       {activeTab === 'live' ? (
-        <>
-          <div className="chatbox-body" style={{ flex: 1 }}>
-            <div className="live-privacy-note">
-              <ShieldCheck size={14} style={{ flexShrink: 0, color: '#13613c' }} />
-              <span>
-                Nhắn tin trực tiếp với chủ shop trên web (tự xoá sau 2 giờ). Cần gửi địa chỉ/SĐT chốt đơn hãy bấm sang <strong>Nhắn IG</strong>.
-              </span>
-            </div>
-
-            {inquiryItems.length > 0 && (
-              <button
-                type="button"
-                className="btn-pick-card"
-                style={{ width: '100%', justifyContent: 'center', fontSize: '12px', padding: '7px 10px' }}
-                disabled={liveSending}
-                onClick={() =>
-                  sendLiveMessage(
-                    `Mình đang quan tâm ${inquiryItems.length} món đã chọn, shop kiểm tra hàng giúp mình nhé!`,
-                    true,
-                  )
-                }
-              >
-                <Send size={13} />
-                <span>Gửi danh sách {inquiryItems.length} món vào chat ngay</span>
-              </button>
-            )}
-
-            <div className="quick-chips">
-              {QUICK_LIVE_CHIPS.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  className="quick-chip-btn"
-                  disabled={liveSending}
-                  onClick={() => sendLiveMessage(chip)}
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-
-            <div className="live-chat-box">
-              {liveMessages.length === 0 ? (
-                <div className="live-chat-empty">
-                  Chào bạn! Nhắn câu hỏi bên dưới — chủ shop {shop.name} sẽ nhận thông báo qua Email tức thì và trả lời lại ngay tại khung này nha.
-                </div>
-              ) : (
-                liveMessages.map((m) => (
-                  <div key={m.id} className={`live-msg-row ${m.sender}`}>
-                    <div className={`live-msg-bubble ${m.sender}`}>
-                      <div className="live-msg-meta">
-                        {m.sender === 'buyer' ? 'Bạn' : `${shop.name} Shop`} ·{' '}
-                        {new Date(m.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                      <div>{m.text}</div>
-                    </div>
+        isAdmin ? (
+          (() => {
+            const activeRoom =
+              adminRooms.find((r) => r.roomId === adminSelectedRoomId) || adminRooms[0] || null;
+            return (
+              <>
+                <div className="chatbox-body" style={{ flex: 1 }}>
+                  <div className="admin-role-banner">
+                    <span>
+                      Chế độ <strong>Chủ shop ({shop.name})</strong>
+                    </span>
+                    {onOpenAdminChat && (
+                      <button
+                        type="button"
+                        onClick={onOpenAdminChat}
+                        style={{
+                          border: '1px solid rgba(143, 21, 38, 0.35)',
+                          background: '#ffffff',
+                          color: 'var(--ain-burgundy)',
+                          borderRadius: '999px',
+                          padding: '3px 9px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                        }}
+                      >
+                        Mở bảng lớn
+                      </button>
+                    )}
                   </div>
-                ))
-              )}
-              <div ref={liveEndRef} />
-            </div>
-          </div>
 
-          <form
-            className="ai-chat-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendLiveMessage(liveInput);
-            }}
-          >
-            <input
-              type="text"
-              className="chat-input"
-              placeholder="Nhắn trực tiếp cho chủ shop (không ghi SĐT)..."
-              value={liveInput}
-              onChange={(e) => setLiveInput(e.target.value)}
-              aria-label="Nhập tin nhắn trực tiếp cho shop"
-            />
-            <button
-              type="submit"
-              className="btn-primary"
-              style={{ padding: '10px 14px', borderRadius: '13px' }}
-              disabled={liveSending || !liveInput.trim()}
-              aria-label="Gửi tin nhắn cho shop"
+                  {adminRooms.length > 0 && (
+                    <div className="admin-floating-rooms">
+                      {adminRooms.map((r) => (
+                        <button
+                          key={r.roomId}
+                          type="button"
+                          className={`admin-floating-room-pill ${activeRoom?.roomId === r.roomId ? 'active' : ''}`}
+                          onClick={() => selectAdminRoom(r.roomId)}
+                        >
+                          <span>{r.label}</span>
+                          {r.unreadForAdmin > 0 && (
+                            <span style={{ fontWeight: 800 }}>({r.unreadForAdmin})</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {activeRoom ? (
+                    <>
+                      <div className="quick-msg-chips">
+                        {OWNER_QUICK_REPLY_CHIPS.map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            className="quick-msg-chip"
+                            disabled={liveSending}
+                            onClick={() => sendSellerReplyFromFloating(chip)}
+                          >
+                            {chip.slice(0, 34)}...
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="live-chat-box">
+                        {activeRoom.messages.map((m) => (
+                          <div
+                            key={m.id}
+                            className={`live-msg-row ${m.sender === 'seller' ? 'buyer' : 'seller'}`}
+                          >
+                            <div
+                              className={`live-msg-bubble ${m.sender === 'seller' ? 'buyer' : 'seller'}`}
+                            >
+                              <div className="live-msg-meta">
+                                {m.sender === 'seller'
+                                  ? `Chủ shop (${shop.name})`
+                                  : `${activeRoom.label} (Khách)`}{' '}
+                                ·{' '}
+                                {new Date(m.createdAt).toLocaleTimeString('vi-VN', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </div>
+                              <div>{m.text}</div>
+                            </div>
+                          </div>
+                        ))}
+                        <div ref={liveEndRef} />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="live-chat-box">
+                      <div className="live-chat-empty">
+                        Chưa có khách nào nhắn trên web lúc này. Bạn có thể mở tab <strong>Ẩn danh (Incognito)</strong> để thử đóng vai khách nhắn vào nhé!
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <form
+                  className="ai-chat-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendSellerReplyFromFloating(liveInput);
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="chat-input"
+                    placeholder={
+                      activeRoom
+                        ? `Trả lời ${activeRoom.label} với tư cách Chủ shop...`
+                        : 'Chờ khách nhắn vào để trả lời...'
+                    }
+                    value={liveInput}
+                    disabled={!activeRoom}
+                    onChange={(e) => setLiveInput(e.target.value)}
+                    aria-label="Nhập câu trả lời của chủ shop"
+                  />
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ padding: '10px 14px', borderRadius: '13px' }}
+                    disabled={liveSending || !activeRoom || !liveInput.trim()}
+                    aria-label="Gửi trả lời cho khách"
+                  >
+                    <Send size={15} />
+                  </button>
+                </form>
+              </>
+            );
+          })()
+        ) : (
+          <>
+            <div className="chatbox-body" style={{ flex: 1 }}>
+              <div className="live-privacy-note">
+                <ShieldCheck size={14} style={{ flexShrink: 0, color: '#13613c' }} />
+                <span>
+                  Nhắn tin trực tiếp với chủ shop trên web (tự xoá sau 2 giờ). Cần gửi địa chỉ/SĐT chốt đơn hãy bấm sang <strong>Nhắn IG</strong>.
+                </span>
+              </div>
+
+              {inquiryItems.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ width: '100%', justifyContent: 'center', fontSize: '12px', padding: '7px 10px' }}
+                  disabled={liveSending}
+                  onClick={() =>
+                    sendLiveMessage(
+                      `Mình đang quan tâm ${inquiryItems.length} món đã chọn, shop kiểm tra hàng giúp mình nhé!`,
+                      true,
+                    )
+                  }
+                >
+                  <Send size={13} />
+                  <span>Gửi danh sách {inquiryItems.length} món vào chat ngay</span>
+                </button>
+              )}
+
+              <div className="quick-msg-chips">
+                {QUICK_LIVE_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="quick-msg-chip"
+                    disabled={liveSending}
+                    onClick={() => sendLiveMessage(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <div className="live-chat-box">
+                {liveMessages.length === 0 ? (
+                  <div className="live-chat-empty">
+                    Chào bạn! Nhắn câu hỏi bên dưới — chủ shop {shop.name} sẽ nhận thông báo qua Email tức thì và trả lời lại ngay tại khung này nha.
+                  </div>
+                ) : (
+                  liveMessages.map((m) => (
+                    <div key={m.id} className={`live-msg-row ${m.sender}`}>
+                      <div className={`live-msg-bubble ${m.sender}`}>
+                        <div className="live-msg-meta">
+                          {m.sender === 'buyer' ? 'Bạn (Khách)' : `Chủ shop ${shop.name}`} ·{' '}
+                          {new Date(m.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        <div>{m.text}</div>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div ref={liveEndRef} />
+              </div>
+            </div>
+
+            <form
+              className="ai-chat-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendLiveMessage(liveInput);
+              }}
             >
-              <Send size={15} />
-            </button>
-          </form>
-        </>
+              <input
+                type="text"
+                className="chat-input"
+                placeholder="Nhắn trực tiếp cho chủ shop (không ghi SĐT)..."
+                value={liveInput}
+                onChange={(e) => setLiveInput(e.target.value)}
+                aria-label="Nhập tin nhắn trực tiếp cho shop"
+              />
+              <button
+                type="submit"
+                className="btn-primary"
+                style={{ padding: '10px 14px', borderRadius: '13px' }}
+                disabled={liveSending || !liveInput.trim()}
+                aria-label="Gửi tin nhắn cho shop"
+              >
+                <Send size={15} />
+              </button>
+            </form>
+          </>
+        )
       ) : activeTab === 'zalo' ? (
         <div className="chatbox-body">
           {inquiryItems.length > 0 && (
