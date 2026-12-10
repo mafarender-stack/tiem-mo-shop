@@ -1,42 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
+  Copy,
+  ExternalLink,
   Instagram,
-  MailCheck,
-  PackageSearch,
   Plus,
-  Search,
-  Send,
+  QrCode,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { CustomerOrder, InquiryItem, Product, ShopInfo } from '../types';
-import { dispatchClientEmailRelay } from '../utils/emailRelay';
+import type { InquiryItem, Product, ShopInfo } from '../types';
 import {
+  buildInstagramProfileUrl,
   cleanHandle,
+  copyTextSafely,
   formatHandleDisplay,
   formatVnd,
   openInstagramWithMessage,
 } from '../utils/instagram';
-
-interface TrackedOrderResult {
-  orderCode: string;
-  status: string;
-  productName: string;
-  createdAt: string;
-  customerNameMasked: string;
-  phoneMasked: string;
-  customerIg: string;
-  sheetSynced: boolean;
-}
 
 interface QuickOrderFormProps {
   shop: ShopInfo;
   products: Product[];
   inquiryItems: InquiryItem[];
   prefillProductText: string;
-  onOrderCreated?: (order: CustomerOrder) => void;
   onToast: (msg: string) => void;
 }
 
@@ -45,28 +34,16 @@ export function QuickOrderForm({
   products,
   inquiryItems,
   prefillProductText,
-  onOrderCreated,
   onToast,
 }: QuickOrderFormProps) {
-  const [customerName, setCustomerName] = useState('');
-  const [address, setAddress] = useState('');
-  const [phone, setPhone] = useState('');
-  const [customerIg, setCustomerIg] = useState('');
   const [selectedItems, setSelectedItems] = useState<Array<{ product: Product; quantity: number }>>([]);
   const [dropdownProdId, setDropdownProdId] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [submittedOrder, setSubmittedOrder] = useState<CustomerOrder | null>(null);
-  const [emailSentFlag, setEmailSentFlag] = useState(false);
-
-  const [panelMode, setPanelMode] = useState<'order' | 'track'>('order');
-  const [trackQuery, setTrackQuery] = useState('');
-  const [tracking, setTracking] = useState(false);
-  const [trackError, setTrackError] = useState('');
-  const [trackResults, setTrackResults] = useState<TrackedOrderResult[] | null>(null);
+  const [localNote, setLocalNote] = useState('');
+  const [showQr, setShowQr] = useState(false);
 
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
+  const igQrSrc = shop.instagramQrImage || '/images/ain-instagram-qr.jpg';
 
   useEffect(() => {
     if (products.length > 0 && !dropdownProdId) {
@@ -77,6 +54,7 @@ export function QuickOrderForm({
   useEffect(() => {
     if (!prefillProductText.trim() || products.length === 0) return;
     const matched: Array<{ product: Product; quantity: number }> = [];
+    const leftover: string[] = [];
     for (const part of prefillProductText.split(/[+,]/).map((s) => s.trim()).filter(Boolean)) {
       const m = part.match(/^(\d+)\s*x\s+(.+)$/i);
       const qty = m ? Math.max(1, Math.min(20, Number(m[1]) || 1)) : 1;
@@ -86,12 +64,15 @@ export function QuickOrderForm({
         const existing = matched.find((x) => x.product.id === found.id);
         if (existing) existing.quantity += qty;
         else matched.push({ product: found, quantity: qty });
+      } else {
+        leftover.push(part);
       }
     }
     if (matched.length > 0) {
       setSelectedItems(matched);
-      setSubmittedOrder(null);
-      setPanelMode('order');
+    }
+    if (leftover.length > 0) {
+      setLocalNote(leftover.join(', '));
     }
   }, [prefillProductText, products]);
 
@@ -133,111 +114,52 @@ export function QuickOrderForm({
 
     if (matched.length > 0) {
       setSelectedItems(matched);
-      setSubmittedOrder(null);
-      onToast('Đã điền sẵn các món bạn đang chọn từ danh sách hàng!');
+      onToast('Đã ghép sẵn các món bạn đang chọn từ danh sách hàng!');
     } else {
-      onToast('Món pick riêng hãy chọn món tương ứng hoặc nhắn thẳng IG nha!');
+      setLocalNote(inquiryItems.map((it) => `${it.quantity}x ${it.product.name}`).join(', '));
+      onToast('Đã đưa yêu cầu pick riêng vào nội dung tin nhắn gửi IG!');
     }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError('');
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 9 || digits.length > 12) {
-      setError('Số điện thoại chưa hợp lệ (vui lòng nhập 9–11 chữ số).');
-      return;
-    }
-    if (selectedItems.length === 0) {
-      setError('Vui lòng chọn ít nhất 1 sản phẩm có trong danh sách hàng của shop.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const productName = selectedItems
-        .map((it) => `${it.quantity}x ${it.product.name}`)
-        .join(', ');
-      const resp = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerName: customerName.trim(),
-          address: address.trim(),
-          phone: phone.trim(),
-          customerIg: customerIg.trim(),
-          productIds: selectedItems.map((it) => ({
-            id: it.product.id,
-            quantity: it.quantity,
-          })),
-          productName,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Chưa gửi được đơn lúc này, bạn thử lại nha.');
-      }
-      setSubmittedOrder(data.order);
-      setEmailSentFlag(Boolean(data.emailNotified));
-      if (!data.emailNotified && data.clientRelay) {
-        dispatchClientEmailRelay(data.clientRelay)
-          .then((r) => {
-            if (r.ok) setEmailSentFlag(true);
-          })
-          .catch(() => {});
-      }
-      onOrderCreated?.(data.order);
-      onToast(`Đã ghi nhận đơn ${data.order.orderCode} thành công!`);
-      setSelectedItems([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Có lỗi nhỏ khi gửi đơn.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleTrackOrder(e: React.FormEvent) {
-    e.preventDefault();
-    const q = trackQuery.trim();
-    if (!q) return;
-    setTracking(true);
-    setTrackError('');
-    try {
-      const resp = await fetch(`/api/orders/track?q=${encodeURIComponent(q)}`);
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Chưa tra cứu được đơn hàng lúc này.');
-      }
-      setTrackResults(data.results || []);
-    } catch (err) {
-      setTrackError(err instanceof Error ? err.message : 'Có lỗi khi tra cứu đơn.');
-      setTrackResults(null);
-    } finally {
-      setTracking(false);
-    }
-  }
-
-  async function handleSendOrderToIg(order: CustomerOrder) {
-    const msg = [
-      `Chào ${shop.name} (${igDisplay}), mình vừa đặt đơn ${order.orderCode} trên web:`,
-      `- Khách: ${order.customerName} · SĐT: ${order.phone}`,
-      `- IG của mình: ${order.customerIg}`,
-      `- Địa chỉ: ${order.address}`,
-      `- Sản phẩm: ${order.productName}`,
-      `Nhờ shop kiểm tra và báo tổng giúp mình nha!`,
-    ].join('\n');
-    const { copied } = await openInstagramWithMessage(igUsername, msg);
-    onToast(
-      copied
-        ? `Đã chép mã đơn ${order.orderCode} & mở Instagram ${igDisplay} (Ctrl+V gửi ngay)!`
-        : `Đang mở Instagram ${igDisplay}!`,
-    );
   }
 
   const totalEstimate = selectedItems.reduce(
     (sum, it) => sum + it.product.price * it.quantity,
     0,
   );
+
+  const composedMessage = useMemo(() => {
+    const lines = [`Chào ${shop.name} (${igDisplay}), mình muốn hỏi đặt / pick:`];
+    if (selectedItems.length > 0) {
+      for (const it of selectedItems) {
+        lines.push(`- ${it.quantity}x ${it.product.name} (~${formatVnd(it.product.price * it.quantity)})`);
+      }
+      lines.push(`Tổng tham khảo: ~${formatVnd(totalEstimate)} (*Giá mang tính chất tham khảo)`);
+    }
+    if (localNote.trim()) {
+      lines.push(`Ghi chú / yêu cầu thêm: ${localNote.trim()}`);
+    } else if (selectedItems.length === 0) {
+      lines.push('- (Mình muốn nhờ shop tư vấn & báo giá chi tiết)');
+    }
+    lines.push('Nhờ shop kiểm tra hàng, gửi ảnh bill & báo giá giúp mình nha!');
+    return lines.join('\n');
+  }, [shop.name, igDisplay, selectedItems, totalEstimate, localNote]);
+
+  async function handleOpenIgOrder() {
+    const { copied } = await openInstagramWithMessage(igUsername, composedMessage);
+    onToast(
+      copied
+        ? `Đã chép sẵn đơn hàng & mở Instagram ${igDisplay} — chỉ cần dán (Ctrl+V) gửi cho shop!`
+        : `Đang mở Instagram ${igDisplay} để bạn chốt đơn trực tiếp với ${shop.name}!`,
+    );
+  }
+
+  async function handleCopyOnly() {
+    const ok = await copyTextSafely(composedMessage);
+    onToast(
+      ok
+        ? `Đã sao chép tin nhắn đặt hàng — mở IG ${igDisplay} và dán gửi shop nha!`
+        : 'Không sao chép tự động được, bạn chép giúp mình ở khung xem trước nhé.',
+    );
+  }
 
   return (
     <section id="dat-hang-nhanh" className="section">
@@ -246,19 +168,19 @@ export function QuickOrderForm({
           <div className="quick-order-intro">
             <div className="quick-order-kicker">
               <ClipboardList size={15} />
-              <span>Đặt hàng nhanh · Dự phòng khi không vào được Instagram</span>
+              <span>Đặt hàng trực tiếp qua Instagram · Nhanh 1 chạm</span>
             </div>
             <h2 className="section-title" style={{ marginBottom: '10px' }}>
-              Điền thông tin đặt hàng trực tiếp tại {shop.name}
+              Soạn nhanh đơn hàng gửi thẳng {igDisplay}
             </h2>
             <p className="section-desc" style={{ maxWidth: '520px', marginBottom: '16px' }}>
-              Nếu bạn chưa nhắn được qua Instagram {igDisplay}, hãy chọn món ngay trong danh sách
-              hàng bên cạnh — đơn sẽ tự động lưu mã đơn, xuất sang Excel và gửi thông báo về email
-              nhận đơn của shop.
+              Chọn món ngay trong danh sách bên cạnh — hệ thống tự ghép sẵn tin nhắn đặt hàng trên
+              máy bạn để bấm một chạm là gửi thẳng tới Instagram <strong>{igDisplay}</strong> của{' '}
+              {shop.name}.
             </p>
             <ul className="quick-order-notes">
               <li>Không cần thanh toán trước trên website.</li>
-              <li>Chỉ nhận đặt các mẫu có trong danh sách hàng &amp; số điện thoại hợp lệ.</li>
+              <li>Tin nhắn tạo ngay trên trình duyệt — web không lưu thông tin cá nhân của bạn.</li>
               <li>
                 Hàng pick Hàn về sau <strong>7–14 ngày kể từ Thứ 2 tiếp theo</strong>, đủ bill chính hãng.
               </li>
@@ -266,302 +188,194 @@ export function QuickOrderForm({
           </div>
 
           <div className="quick-order-form-wrap">
-            <div className="order-mode-tabs" role="tablist" aria-label="Chọn thao tác đơn hàng">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={panelMode === 'order'}
-                className={`order-mode-btn ${panelMode === 'order' ? 'active' : ''}`}
-                onClick={() => setPanelMode('order')}
-              >
-                <ClipboardList size={14} />
-                <span>Điền đơn mới</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={panelMode === 'track'}
-                className={`order-mode-btn ${panelMode === 'track' ? 'active' : ''}`}
-                onClick={() => setPanelMode('track')}
-              >
-                <PackageSearch size={14} />
-                <span>Tra cứu đơn đã gửi</span>
-              </button>
+            <div className="chat-sent-banner" style={{ marginBottom: '12px' }}>
+              <ShieldCheck size={15} />
+              <span>Website trưng bày thuần túy · Không thu thập hay lưu thông tin cá nhân của bạn trên máy chủ.</span>
             </div>
 
-            {panelMode === 'track' ? (
-              <div className="track-order-pane">
-                <form className="track-order-form" onSubmit={handleTrackOrder}>
-                  <input
-                    type="text"
-                    className="chat-input"
-                    placeholder="Nhập Mã đơn (vd: AIN-261209-1234) hoặc Số điện thoại..."
-                    value={trackQuery}
-                    onChange={(e) => setTrackQuery(e.target.value)}
-                    aria-label="Mã đơn hoặc số điện thoại"
-                    required
-                  />
-                  <button type="submit" className="btn-primary" disabled={tracking}>
-                    <Search size={14} />
-                    <span>{tracking ? 'Đang tìm...' : 'Tra cứu'}</span>
-                  </button>
-                </form>
-
-                {trackError && (
-                  <div style={{ color: '#a1253a', fontSize: '13px', fontWeight: 500 }}>
-                    {trackError}
-                  </div>
-                )}
-
-                {trackResults !== null && trackResults.length === 0 && !trackError && (
-                  <div className="track-empty-box">
-                    Chưa tìm thấy đơn nào khớp mã đơn hoặc số điện thoại này. Bạn kiểm tra lại hoặc nhắn trực tiếp Instagram {igDisplay} nha!
-                  </div>
-                )}
-
-                {trackResults && trackResults.length > 0 && (
-                  <div className="track-results-list">
-                    {trackResults.map((item) => (
-                      <div key={item.orderCode} className="track-result-card">
-                        <div className="track-result-head">
-                          <strong>{item.orderCode}</strong>
-                          <span className="track-status-badge">{item.status}</span>
-                        </div>
-                        <div className="track-result-body">
-                          <div>
-                            <strong>Sản phẩm:</strong> {item.productName}
-                          </div>
-                          <div>
-                            <strong>Khách:</strong> {item.customerNameMasked} ({item.phoneMasked}) · IG:{' '}
-                            {item.customerIg}
-                          </div>
-                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                            Gửi lúc: {new Date(item.createdAt).toLocaleString('vi-VN')}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : submittedOrder ? (
-              <div className="order-success-box" role="status">
-                <div className="order-success-head">
-                  <CheckCircle2 size={24} />
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '16px' }}>
-                      Đã gửi đơn thành công · Mã {submittedOrder.orderCode}
-                    </div>
-                    <div style={{ fontSize: '13px', opacity: 0.88 }}>
-                      Đơn đã lưu tự động vào bảng Excel của {shop.name}
-                      {emailSentFlag ? ' & báo ngay về email chủ shop' : ''}.
-                    </div>
-                  </div>
-                </div>
-
-                {emailSentFlag && (
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', color: '#13613c', fontWeight: 600 }}>
-                    <MailCheck size={14} />
-                    <span>Đã gửi thông báo tức thì tới email quản trị shop!</span>
-                  </div>
-                )}
-
-                <div className="order-success-summary">
-                  <div>
-                    <strong>Khách hàng:</strong> {submittedOrder.customerName} · {submittedOrder.phone}
-                  </div>
-                  <div>
-                    <strong>Instagram:</strong> {submittedOrder.customerIg}
-                  </div>
-                  <div>
-                    <strong>Địa chỉ:</strong> {submittedOrder.address}
-                  </div>
-                  <div>
-                    <strong>Sản phẩm:</strong> {submittedOrder.productName}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '6px' }}>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => setSubmittedOrder(null)}
-                  >
-                    Đặt thêm đơn khác
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-pick-card"
-                    onClick={() => handleSendOrderToIg(submittedOrder)}
-                  >
-                    <Instagram size={15} />
-                    <span>Gửi chi tiết đơn sang IG {igDisplay}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form className="quick-order-form" onSubmit={handleSubmit}>
-                <div className="quick-order-grid">
-                  <label className="quick-field">
-                    <span>Tên của bạn *</span>
-                    <input
-                      type="text"
-                      className="chat-input"
-                      placeholder="Ví dụ: Nguyễn Minh Anh"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      required
-                    />
-                  </label>
-
-                  <label className="quick-field">
-                    <span>Số điện thoại (9–11 số) *</span>
-                    <input
-                      type="tel"
-                      className="chat-input"
-                      placeholder="Ví dụ: 0912345678"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      required
-                    />
-                  </label>
-
-                  <label className="quick-field">
-                    <span>Instagram của bạn *</span>
-                    <input
-                      type="text"
-                      className="chat-input"
-                      placeholder="Ví dụ: @minhanh.kr"
-                      value={customerIg}
-                      onChange={(e) => setCustomerIg(e.target.value)}
-                      required
-                    />
-                  </label>
-
-                  <label className="quick-field">
-                    <span>Địa chỉ nhận hàng *</span>
-                    <input
-                      type="text"
-                      className="chat-input"
-                      placeholder="Số nhà, đường, quận, tỉnh/TP"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="quick-field">
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <label htmlFor="quick-order-select">Chọn sản phẩm trong danh sách hàng *</label>
-                    {inquiryItems.length > 0 && (
-                      <button
-                        type="button"
-                        className="quick-msg-chip"
-                        onClick={handleFillFromSelected}
-                      >
-                        <Sparkles size={12} />
-                        <span>Lấy từ danh sách đang chọn ({inquiryItems.length} món)</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="order-catalog-picker">
-                    <select
-                      id="quick-order-select"
-                      className="chat-input"
-                      value={dropdownProdId}
-                      onChange={(e) => setDropdownProdId(e.target.value)}
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)})
-                        </option>
-                      ))}
-                    </select>
+            <div className="quick-order-form">
+              <div className="quick-field">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span>Chọn món trong danh sách hàng</span>
+                  {inquiryItems.length > 0 && (
                     <button
                       type="button"
                       className="btn-pick-card"
-                      onClick={() => handleAddDropdownProduct()}
-                      disabled={products.length === 0}
+                      style={{ padding: '4px 10px', fontSize: '12px' }}
+                      onClick={handleFillFromSelected}
                     >
-                      <Plus size={14} />
-                      <span>Thêm vào đơn</span>
+                      <Sparkles size={12} />
+                      <span>Lấy {inquiryItems.length} món vừa chọn hỏi</span>
                     </button>
-                  </div>
-
-                  {selectedItems.length > 0 ? (
-                    <div className="order-selected-list">
-                      {selectedItems.map((entry) => (
-                        <div key={entry.product.id} className="order-selected-item">
-                          <img src={entry.product.image} alt={entry.product.name} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: '13px' }}>{entry.product.name}</div>
-                            <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                              ~{formatVnd(entry.product.price)} / {entry.product.unit}
-                            </div>
-                          </div>
-                          <div className="qty-stepper" style={{ transform: 'scale(0.88)' }}>
-                            <button
-                              type="button"
-                              onClick={() => updateItemQty(entry.product.id, -1)}
-                              aria-label="Giảm"
-                            >
-                              −
-                            </button>
-                            <span>{entry.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => updateItemQty(entry.product.id, 1)}
-                              aria-label="Tăng"
-                            >
-                              +
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => updateItemQty(entry.product.id, -entry.quantity)}
-                            aria-label={`Bỏ ${entry.product.name}`}
-                            style={{ border: 'none', background: 'none', color: '#a1253a' }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
-                      <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ain-burgundy)', textAlign: 'right' }}>
-                        Tổng tham khảo: ~{formatVnd(totalEstimate)}
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', padding: '6px 2px' }}>
-                      Chọn sản phẩm ở ô trên rồi bấm <strong>“+ Thêm vào đơn”</strong> (bắt buộc chọn món trong danh sách của shop).
-                    </div>
                   )}
                 </div>
 
-                {error && (
-                  <div style={{ color: '#a1253a', fontSize: '13.5px', fontWeight: 500 }}>{error}</div>
-                )}
+                <div className="order-catalog-picker">
+                  <select
+                    className="chat-input"
+                    value={dropdownProdId}
+                    onChange={(e) => setDropdownProdId(e.target.value)}
+                    aria-label="Chọn sản phẩm từ danh sách hàng"
+                  >
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                    onClick={() => handleAddDropdownProduct()}
+                  >
+                    <Plus size={14} />
+                    <span>Thêm món</span>
+                  </button>
+                </div>
 
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={submitting}
-                  style={{ alignSelf: 'flex-start' }}
+                {selectedItems.length > 0 && (
+                  <div className="order-selected-list">
+                    {selectedItems.map(({ product, quantity }) => (
+                      <div key={product.id} className="order-selected-item">
+                        <img src={product.image} alt={product.name} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {product.name}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                            ~{formatVnd(product.price * quantity)}
+                          </div>
+                        </div>
+                        <div className="chat-qty-mini">
+                          <button type="button" onClick={() => updateItemQty(product.id, -1)} aria-label="Giảm">
+                            -
+                          </button>
+                          <span>{quantity}</span>
+                          <button type="button" onClick={() => updateItemQty(product.id, 1)} aria-label="Tăng">
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateItemQty(product.id, -99)}
+                          style={{ border: 'none', background: 'none', color: '#b43c5c', cursor: 'pointer', padding: '4px' }}
+                          aria-label={`Bỏ ${product.name}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                    <div style={{ fontSize: '12px', color: 'var(--ink-muted)', textAlign: 'right' }}>
+                      Ước tính tham khảo: <strong style={{ color: 'var(--ain-burgundy)' }}>~{formatVnd(totalEstimate)}</strong>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <label className="quick-field">
+                <span>Ghi chú thêm cho shop (màu sắc, size, lời chúc, món cần pick riêng...)</span>
+                <textarea
+                  className="chat-textarea"
+                  style={{ minHeight: '64px' }}
+                  placeholder="Ví dụ: Chọn màu hồng đào, gói quà giúp mình..."
+                  value={localNote}
+                  onChange={(e) => setLocalNote(e.target.value)}
+                />
+              </label>
+
+              <div className="quick-field">
+                <span>Tin nhắn đặt hàng đã soạn sẵn (chỉ nằm trên máy bạn):</span>
+                <pre
+                  style={{
+                    margin: 0,
+                    padding: '10px 12px',
+                    borderRadius: '11px',
+                    background: 'var(--bg-milk)',
+                    border: '1px solid var(--border-soft)',
+                    fontSize: '12.5px',
+                    lineHeight: 1.5,
+                    whiteSpace: 'pre-wrap',
+                    fontFamily: 'inherit',
+                    color: 'var(--ink-cocoa)',
+                  }}
                 >
-                  <Send size={15} />
-                  <span>{submitting ? 'Đang lưu & báo shop...' : 'Gửi đơn đặt hàng'}</span>
+                  {composedMessage}
+                </pre>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ flex: 1, minWidth: '210px', justifyContent: 'center', minHeight: '44px' }}
+                  onClick={handleOpenIgOrder}
+                >
+                  <Instagram size={16} />
+                  <span>Sao chép &amp; Mở DM {igDisplay}</span>
                 </button>
-              </form>
-            )}
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ minHeight: '44px' }}
+                  onClick={handleCopyOnly}
+                  title="Sao chép nội dung tin nhắn"
+                >
+                  <Copy size={15} />
+                  <span>Sao chép</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ minHeight: '44px' }}
+                  onClick={() => setShowQr((v) => !v)}
+                  aria-expanded={showQr}
+                >
+                  <QrCode size={15} />
+                  <span>Mã QR IG</span>
+                </button>
+              </div>
+
+              {showQr && (
+                <div className="qr-card" style={{ marginTop: '4px' }}>
+                  <img
+                    src={igQrSrc}
+                    alt={`Mã QR Instagram ${igDisplay}`}
+                    className="ig-qr-photo"
+                  />
+                  <span>
+                    Quét mã QR bằng camera hoặc Instagram trên điện thoại để nhắn chốt đơn trực tiếp
+                    với <strong>{igDisplay}</strong>
+                  </span>
+                  <a
+                    href={buildInstagramProfileUrl(igUsername)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}
+                  >
+                    Mở trang Instagram {igDisplay} →
+                  </a>
+                </div>
+              )}
+
+              {shop.externalOrderUrl && (
+                <a
+                  href={shop.externalOrderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-pick-card"
+                  style={{ justifyContent: 'center', textDecoration: 'none', minHeight: '40px' }}
+                >
+                  <ExternalLink size={14} />
+                  <span>Mở biểu mẫu ngoài của shop</span>
+                </a>
+              )}
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--ink-muted)' }}>
+                <CheckCircle2 size={13} color="#13613c" />
+                <span>Không tạo tài khoản, không lưu thông tin khách trên server của AIN.</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -340,7 +340,7 @@ export function AiGiftStudio({
                             }
                           >
                             <ClipboardList size={15} />
-                            <span>Điền form đặt nhanh</span>
+                            <span>Soạn đơn gửi IG</span>
                           </button>
                         )}
                         <button
@@ -369,7 +369,7 @@ export function AiGiftStudio({
                         onClick={() => onPrefillOrderForm(description.trim())}
                       >
                         <ClipboardList size={15} />
-                        <span>Điền form đặt nhanh</span>
+                        <span>Soạn đơn gửi IG</span>
                       </button>
                     )}
                     <button

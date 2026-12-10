@@ -3,44 +3,23 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import fs from 'node:fs';
-import nodemailer from 'nodemailer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as webpush from 'web-push';
 import {
   authenticateAdmin,
   changeAdminPassword,
-  createAdminNotification,
-  createOrder,
   createProduct,
-  deleteOrder,
   deleteProduct,
-  deletePushSubscription,
-  exportFullBackupSnapshot,
   getAdminSession,
   getAdminShopSecrets,
   getDataHealthSummary,
   getDbStatus,
-  getOrInitVapidKeys,
   getShopBundle,
   getUploadedImage,
   initDb,
-  listAdminNotifications,
   listAllProductsAdmin,
-  listInquiries,
-  listOrders,
-  listPushSubscriptions,
-  logAiRecommendation,
-  logInquiry,
-  markNotificationsRead,
-  markOrderSheetSync,
-  normalizeCustomerRecords,
-  pruneOldAiLogs,
   revokeAdminSession,
-  savePushSubscription,
   saveUploadedImage,
-  trackOrdersPublic,
-  updateOrderStatus,
   updateProduct,
   updateShopSettings,
 } from './db.mjs';
@@ -60,381 +39,6 @@ const PORT = Number(process.env.PORT || 3001);
 
 function formatVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')}₫`;
-}
-
-function formatOrderTimeVn(isoStr) {
-  try {
-    return new Date(isoStr || Date.now()).toLocaleString('vi-VN', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-      hour12: false,
-    });
-  } catch {
-    return String(isoStr || '');
-  }
-}
-
-function csvCell(val) {
-  const s = String(val ?? '').replace(/\r?\n/g, ' ');
-  return `"${s.replace(/"/g, '""')}"`;
-}
-
-function xmlEscape(val) {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function buildOrdersSpreadsheetXml(orders) {
-  const headers = [
-    'Mã đơn',
-    'Thời gian',
-    'Tên khách hàng',
-    'Địa chỉ',
-    'Số điện thoại',
-    'Instagram khách',
-    'Tên sản phẩm muốn mua',
-    'Ghi chú',
-    'Trạng thái',
-  ];
-  const widths = [110, 125, 145, 220, 110, 125, 260, 160, 95];
-  const colsXml = widths.map((w) => `<Column ss:Width="${w}"/>`).join('');
-  const headerCells = headers
-    .map((h) => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`)
-    .join('');
-
-  const dataRows = orders
-    .map((o) => {
-      const cells = [
-        o.orderCode,
-        formatOrderTimeVn(o.createdAt),
-        o.customerName,
-        o.address,
-        o.phone,
-        o.customerIg,
-        o.productName,
-        o.note || '',
-        o.status || 'Mới',
-      ]
-        .map((v) => `<Cell ss:StyleID="body"><Data ss:Type="String">${xmlEscape(v)}</Data></Cell>`)
-        .join('');
-      return `<Row>${cells}</Row>`;
-    })
-    .join('');
-
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<?mso-application progid="Excel.Sheet"?>',
-    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"',
-    ' xmlns:o="urn:schemas-microsoft-com:office:office"',
-    ' xmlns:x="urn:schemas-microsoft-com:office:excel"',
-    ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">',
-    '<Styles>',
-    '<Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="11"/><Interior ss:Color="#8F1526" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:WrapText="1"/></Style>',
-    '<Style ss:ID="body"><Alignment ss:Vertical="Center" ss:WrapText="1"/></Style>',
-    '</Styles>',
-    '<Worksheet ss:Name="DonHang_AIN">',
-    `<Table>${colsXml}<Row ss:Height="24">${headerCells}</Row>${dataRows}</Table>`,
-    '</Worksheet>',
-    '</Workbook>',
-  ].join('');
-}
-
-async function pushOrderToGoogleSheets(order, webhookUrl, options = {}) {
-  const cleanUrl = String(webhookUrl || '').trim();
-  if (!cleanUrl || !/^https:\/\//i.test(cleanUrl)) {
-    return { attempted: false, ok: false, error: 'Chưa cấu hình Webhook URL.' };
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5_500);
-  try {
-    const resp = await fetch(cleanUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      redirect: 'follow',
-      signal: controller.signal,
-      body: JSON.stringify({
-        test: Boolean(options.isTest),
-        orderCode: order.orderCode,
-        createdAt: formatOrderTimeVn(order.createdAt),
-        customerName: order.customerName,
-        address: order.address,
-        phone: order.phone,
-        customerIg: order.customerIg,
-        productName: order.productName,
-        note: order.note || '',
-        status: order.status || 'Mới',
-        notifyEmail: options.notifyEmail || '',
-      }),
-    });
-    const ok = resp.ok;
-    const errMsg = ok ? '' : `HTTP ${resp.status}`;
-    if (!options.isTest && order.id) {
-      await markOrderSheetSync(order.id, ok, errMsg);
-    }
-    return { attempted: true, ok, status: resp.status, error: errMsg };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Lỗi kết nối Google Sheets';
-    if (!options.isTest && order.id) {
-      await markOrderSheetSync(order.id, false, msg);
-    }
-    return { attempted: true, ok: false, error: msg };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-const FORMSUBMIT_ACTIVATED_ALIAS = '3def2b75537ea20fbb343052703531e0';
-
-function resolveFormSubmitTarget(email) {
-  const clean = String(email || '').trim().toLowerCase();
-  if (!clean) return '';
-  if (clean === 'mafarender@gmail.com') return FORMSUBMIT_ACTIVATED_ALIAS;
-  return clean;
-}
-
-function buildFormSubmitClientRelay({ toEmail, subject, fields = {} }) {
-  const target = resolveFormSubmitTarget(toEmail);
-  if (!target) return null;
-  return {
-    endpoint: `https://formsubmit.co/ajax/${encodeURIComponent(target)}`,
-    payload: {
-      _subject: subject,
-      _template: 'table',
-      _captcha: 'false',
-      ...fields,
-    },
-  };
-}
-
-function maskAdminSecrets(secrets) {
-  const hasSmtpPass = Boolean(secrets?.hasSmtpPass || secrets?.smtpPass || process.env.SMTP_PASS);
-  const hasResendKey = Boolean(secrets?.hasResendKey || secrets?.resendApiKey || process.env.RESEND_API_KEY);
-  const hasSheetsHook = Boolean(String(secrets?.sheetsWebhookUrl || '').trim());
-  const emailMode = hasSmtpPass
-    ? 'gmail_smtp'
-    : hasResendKey
-      ? 'resend'
-      : hasSheetsHook
-        ? 'apps_script'
-        : 'formsubmit';
-  return {
-    exportToken: String(secrets?.exportToken || ''),
-    sheetsWebhookUrl: String(secrets?.sheetsWebhookUrl || ''),
-    notifyEmail: String(secrets?.notifyEmail || ''),
-    smtpUser: String(secrets?.smtpUser || secrets?.notifyEmail || ''),
-    hasSmtpPass,
-    hasResendKey,
-    emailMode,
-  };
-}
-
-function escapeHtmlBasic(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function buildEmailBodies(subject, fields = {}, customerIg = '') {
-  const rows = Object.entries(fields);
-  const cleanIg = String(customerIg || '')
-    .trim()
-    .replace(/^@+/, '')
-    .replace(/[^a-zA-Z0-9._]/g, '');
-  const igLink = cleanIg ? `https://www.instagram.com/${cleanIg}/` : '';
-  const textLines = rows.map(([k, v]) => `${k}: ${String(v ?? '')}`);
-  if (igLink) {
-    textLines.push(`Mở nhanh Instagram khách (@${cleanIg}): ${igLink}`);
-  }
-  const rowsHtml = rows
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:8px 12px;border:1px solid #ecd6da;background:#fff8f9;font-weight:600;color:#5b101b;width:165px;">${escapeHtmlBasic(k)}</td><td style="padding:8px 12px;border:1px solid #ecd6da;color:#222;">${escapeHtmlBasic(v)}</td></tr>`,
-    )
-    .join('');
-  const igCtaHtml = igLink
-    ? `<p style="margin-top:16px;"><a href="${escapeHtmlBasic(igLink)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#72101e;color:#ffffff;text-decoration:none;font-weight:600;">Nhắn trực tiếp Instagram @${escapeHtmlBasic(cleanIg)}</a></p>`
-    : '';
-  const html = `<div style="font-family:Arial,sans-serif;max-width:600px;color:#222;"><h2 style="margin:0 0 12px;color:#72101e;">${escapeHtmlBasic(subject)}</h2><table style="border-collapse:collapse;width:100%;font-size:14px;">${rowsHtml}</table>${igCtaHtml}<p style="margin-top:14px;font-size:12px;color:#777;">Gửi tự động từ AIN Seoul Studio Select Shop.</p></div>`;
-  return { text: textLines.join('\n'), html };
-}
-
-async function sendOwnerEmailNotification({ toEmail, subject, fields = {}, secrets = null, customerIg = '' }) {
-  const cleanEmail = String(toEmail || '').trim();
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return { attempted: false, ok: false, error: 'Chưa cấu hình email nhận thông báo.', clientRelay: null };
-  }
-
-  const clientRelay = buildFormSubmitClientRelay({ toEmail: cleanEmail, subject, fields });
-  const { text: plainText, html: htmlBody } = buildEmailBodies(subject, fields, customerIg);
-
-  // 1. Direct Gmail SMTP (App Password via nodemailer) - ~1s, zero third-party WAF
-  const smtpPass = String(secrets?.smtpPass || process.env.SMTP_PASS || '').trim();
-  const smtpUser = String(secrets?.smtpUser || process.env.SMTP_USER || cleanEmail).trim();
-  if (smtpPass && smtpUser) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 465,
-        secure: true,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 8_000,
-        greetingTimeout: 8_000,
-        socketTimeout: 10_000,
-      });
-      await transporter.sendMail({
-        from: `"AIN Seoul Studio" <${smtpUser}>`,
-        to: cleanEmail,
-        subject,
-        text: plainText,
-        html: htmlBody,
-      });
-      return {
-        attempted: true,
-        ok: true,
-        provider: 'gmail_smtp',
-        info: 'Đã gửi tức thì qua Gmail SMTP',
-        error: '',
-        clientRelay: null,
-      };
-    } catch (smtpErr) {
-      // Log and fall through to next configured provider
-      const errMsg = smtpErr instanceof Error ? smtpErr.message : 'Gmail SMTP error';
-      console.warn('Gmail SMTP send failed, falling back:', errMsg);
-    }
-  }
-
-  // 2. Resend API (free 3,000/month)
-  const resendKey = String(secrets?.resendApiKey || process.env.RESEND_API_KEY || '').trim();
-  if (resendKey) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7_000);
-    try {
-      const resp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${resendKey}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'AIN Korea Shop <onboarding@resend.dev>',
-          to: [cleanEmail],
-          subject,
-          text: plainText,
-          html: htmlBody,
-        }),
-      });
-      const ok = resp.ok;
-      if (ok) {
-        return {
-          attempted: true,
-          ok: true,
-          provider: 'resend',
-          info: 'Đã gửi qua Resend API',
-          error: '',
-          clientRelay: null,
-        };
-      }
-    } catch {
-      // fall through
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // 3. Google Apps Script MailApp Relay (zero password via owner's Google Sheet Web App)
-  const sheetsHook = String(secrets?.sheetsWebhookUrl || process.env.GOOGLE_SHEETS_WEBHOOK_URL || '').trim();
-  if (sheetsHook && /^https:\/\//i.test(sheetsHook)) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7_000);
-    try {
-      const resp = await fetch(sheetsHook, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        redirect: 'follow',
-        signal: controller.signal,
-        body: JSON.stringify({
-          action: 'notify_email',
-          notifyEmail: cleanEmail,
-          subject,
-          fields,
-          customerIg,
-          text: plainText,
-        }),
-      });
-      const bodyTxt = await resp.text();
-      let parsed = null;
-      try {
-        parsed = JSON.parse(bodyTxt);
-      } catch {
-        // non-json
-      }
-      if (resp.ok && (parsed?.emailed === true || parsed?.ok === true)) {
-        return {
-          attempted: true,
-          ok: true,
-          provider: 'apps_script',
-          info: 'Đã gửi qua Google Apps Script MailApp',
-          error: '',
-          clientRelay: null,
-        };
-      }
-    } catch {
-      // fall through to FormSubmit
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // 4. FormSubmit server attempt + browser fallback relay
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4_000);
-  try {
-    const resp = await fetch(clientRelay.endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Referer: 'https://ain-korea.onrender.com',
-        Origin: 'https://ain-korea.onrender.com',
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
-      signal: controller.signal,
-      body: JSON.stringify(clientRelay.payload),
-    });
-    const text = await resp.text();
-    let parsed = null;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      // non-json
-    }
-    const ok = resp.ok && (parsed?.success === 'true' || parsed?.success === true || !parsed);
-    const msg = parsed?.message ? String(parsed.message) : '';
-    return {
-      attempted: true,
-      ok,
-      provider: 'formsubmit',
-      info: msg,
-      error: ok ? '' : msg || `HTTP ${resp.status}`,
-      clientRelay: ok ? null : clientRelay,
-    };
-  } catch (err) {
-    return {
-      attempted: true,
-      ok: false,
-      error: err instanceof Error ? err.message : 'Lỗi gửi email thông báo',
-      clientRelay,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function cleanAiProse(text) {
@@ -1105,42 +709,9 @@ async function requireAdmin(req, res, next) {
   }
 }
 
-async function requireAdminOrExportKey(req, res, next) {
-  try {
-    const token = extractAdminToken(req);
-    const session = await getAdminSession(token);
-    if (session) {
-      req.adminUser = session;
-      return next();
-    }
-    const providedKey = String(req.query?.key || '').trim();
-    const secrets = await getAdminShopSecrets();
-    if (
-      providedKey &&
-      secrets.exportToken &&
-      providedKey.length === secrets.exportToken.length &&
-      crypto.timingSafeEqual(Buffer.from(providedKey), Buffer.from(secrets.exportToken))
-    ) {
-      return next();
-    }
-    return res.status(401).json({
-      ok: false,
-      requireAuth: true,
-      error: 'Cần đăng nhập Admin hoặc dùng link có mã bảo mật ?key=...',
-    });
-  } catch {
-    return res.status(401).json({ ok: false, requireAuth: true, error: 'Chưa xác thực quyền xuất Excel.' });
-  }
-}
-
-const ordersLane = laneMiddleware('orders');
 const aiLane = laneMiddleware('ai');
 const catalogAdminLane = laneMiddleware('catalog_admin');
 
-app.use('/api/orders', (req, res, next) =>
-  req.path.startsWith('/export.') ? catalogAdminLane(req, res, next) : ordersLane(req, res, next),
-);
-app.use('/api/inquiries', ordersLane);
 app.use('/api/ai', (req, res, next) =>
   req.path === '/status' ? catalogAdminLane(req, res, next) : aiLane(req, res, next),
 );
@@ -1221,17 +792,13 @@ app.post('/api/admin/login', async (req, res) => {
   try {
     const { username, password } = req.body || {};
     const auth = await authenticateAdmin(username, password);
-    const [secrets, notifData] = await Promise.all([
-      getAdminShopSecrets(),
-      listAdminNotifications(1),
-    ]);
+    const secrets = await getAdminShopSecrets();
     setAdminSessionCookie(req, res, auth.token);
     res.json({
       ok: true,
       user: auth.user,
       expiresAt: auth.expiresAt,
-      secrets: maskAdminSecrets(secrets),
-      unreadNotifications: notifData.unreadCount,
+      secrets,
     });
   } catch (err) {
     res.status(401).json({ ok: false, error: err instanceof Error ? err.message : 'Đăng nhập thất bại.' });
@@ -1256,10 +823,7 @@ app.get('/api/admin/me', async (req, res) => {
     if (!session) {
       return res.json({ ok: true, authenticated: false });
     }
-    const [secrets, notifData] = await Promise.all([
-      getAdminShopSecrets(),
-      listAdminNotifications(1),
-    ]);
+    const secrets = await getAdminShopSecrets();
     res.json({
       ok: true,
       authenticated: true,
@@ -1268,8 +832,7 @@ app.get('/api/admin/me', async (req, res) => {
         username: session.username,
         displayName: session.displayName,
       },
-      secrets: maskAdminSecrets(secrets),
-      unreadNotifications: notifData.unreadCount,
+      secrets,
     });
   } catch {
     res.json({ ok: true, authenticated: false });
@@ -1288,154 +851,6 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
     res.json({ ok: true, username: out.username });
   } catch (err) {
     res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không cập nhật được tài khoản.' });
-  }
-});
-
-app.get('/api/admin/notifications', requireAdmin, async (_req, res) => {
-  try {
-    const data = await listAdminNotifications(50);
-    res.json({ ok: true, ...data });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Không tải được hộp thư thông báo.' });
-  }
-});
-
-app.post('/api/admin/notifications/read', requireAdmin, async (req, res) => {
-  try {
-    const result = await markNotificationsRead({
-      id: req.body?.id ?? null,
-      all: req.body?.all === true,
-    });
-    res.json({ ok: true, ...result });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Không cập nhật được trạng thái thông báo.' });
-  }
-});
-
-let vapidInitPromise = null;
-async function ensureWebPushConfigured() {
-  if (!vapidInitPromise) {
-    vapidInitPromise = (async () => {
-      const keys = await getOrInitVapidKeys(() => webpush.generateVAPIDKeys());
-      webpush.setVapidDetails('mailto:mafarender@gmail.com', keys.publicKey, keys.privateKey);
-      return keys;
-    })().catch((err) => {
-      vapidInitPromise = null;
-      throw err;
-    });
-  }
-  return vapidInitPromise;
-}
-
-async function sendAdminWebPush({ title, body, tag = 'ain-order-alert', url = '/?admin=notifications' }) {
-  try {
-    await ensureWebPushConfigured();
-    const subs = await listPushSubscriptions();
-    if (!subs.length) return { total: 0, sent: 0, failed: 0 };
-    const payload = JSON.stringify({ title, body, tag, url });
-    const results = await Promise.allSettled(
-      subs.map(async (sub) => {
-        try {
-          await webpush.sendNotification(sub, payload, { TTL: 86_400, urgency: 'high' });
-          return true;
-        } catch (err) {
-          const code = Number(err?.statusCode || 0);
-          if (code === 404 || code === 410) {
-            await deletePushSubscription(sub.endpoint).catch(() => {});
-          }
-          throw err;
-        }
-      }),
-    );
-    const sent = results.filter((r) => r.status === 'fulfilled').length;
-    return { total: subs.length, sent, failed: subs.length - sent };
-  } catch (err) {
-    console.warn('sendAdminWebPush failed:', err instanceof Error ? err.message : err);
-    return { total: 0, sent: 0, failed: 0 };
-  }
-}
-
-app.get('/api/admin/push/vapid', requireAdmin, async (_req, res) => {
-  try {
-    const [keys, subs] = await Promise.all([ensureWebPushConfigured(), listPushSubscriptions()]);
-    res.json({ ok: true, publicKey: keys.publicKey, subscribedCount: subs.length });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Không khởi tạo được khóa thông báo nền.' });
-  }
-});
-
-app.post('/api/admin/push/subscribe', requireAdmin, async (req, res) => {
-  try {
-    const sub = req.body?.subscription || req.body || {};
-    const endpoint = String(sub.endpoint || '').trim();
-    const p256dh = String(sub.keys?.p256dh || '').trim();
-    const auth = String(sub.keys?.auth || '').trim();
-    if (!endpoint || !p256dh || !auth) {
-      return res.status(400).json({ ok: false, error: 'Thiếu dữ liệu subscription Web Push.' });
-    }
-    const subscribedCount = await savePushSubscription({
-      endpoint,
-      p256dh,
-      auth,
-      userAgent: String(req.headers['user-agent'] || ''),
-    });
-    res.json({ ok: true, subscribedCount });
-  } catch (err) {
-    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không đăng ký được chuông báo nền.' });
-  }
-});
-
-app.post('/api/admin/push/unsubscribe', requireAdmin, async (req, res) => {
-  try {
-    const endpoint = String(req.body?.endpoint || '').trim();
-    const subscribedCount = await deletePushSubscription(endpoint);
-    res.json({ ok: true, subscribedCount });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Không tắt được đăng ký chuông báo.' });
-  }
-});
-
-app.post('/api/admin/push/test', requireAdmin, async (_req, res) => {
-  try {
-    const result = await sendAdminWebPush({
-      title: '🔔 AIN Shop · Chuông báo đang hoạt động!',
-      body: 'Khi có đơn hàng hoặc tin nhắn mới, thiết bị sẽ rung chuông & báo ngay kể cả khi đã đóng web.',
-      tag: 'ain-push-test',
-      url: '/?admin=notifications',
-    });
-    res.json({ ok: true, ...result });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Không gửi được chuông báo thử.' });
-  }
-});
-
-app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
-  try {
-    const secrets = await getAdminShopSecrets();
-    const targetEmail = String(req.body?.notifyEmail || secrets.notifyEmail || '').trim();
-    const mailRes = await sendOwnerEmailNotification({
-      toEmail: targetEmail,
-      secrets,
-      subject: '[AIN Korea] Email thử nghiệm kết nối thông báo đơn hàng',
-      fields: {
-        'Shop': 'AIN (@rookie_club26)',
-        'Thời gian': formatOrderTimeVn(new Date().toISOString()),
-        'Nội dung': 'Đây là email kiểm tra từ trang Quản trị AIN. Khi có đơn đặt hàng hoặc lời nhắn mới, thông báo sẽ tự gửi về hộp thư này.',
-      },
-    });
-    if (!mailRes.attempted) {
-      return res.status(400).json({ ok: false, error: mailRes.error });
-    }
-    res.json({
-      ok: mailRes.ok,
-      provider: mailRes.provider || '',
-      info: mailRes.info,
-      error: mailRes.error,
-      targetEmail,
-      clientRelay: mailRes.clientRelay || null,
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi gửi email thử.' });
   }
 });
 
@@ -1470,15 +885,11 @@ app.put('/api/shop/settings', requireAdmin, async (req, res) => {
     const updatedShop = await updateShopSettings(req.body || {});
     const secrets = await getAdminShopSecrets();
     invalidateShopCache();
-    res.json({ ok: true, shop: updatedShop, secrets: maskAdminSecrets(secrets) });
+    res.json({ ok: true, shop: updatedShop, secrets });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
     res
-      .status(
-        msg.includes('ký tự') || msg.includes('https://') || msg.includes('Email') || msg.includes('Gmail')
-          ? 400
-          : 500,
-      )
+      .status(msg.includes('ký tự') || msg.includes('https://') ? 400 : 500)
       .json({ error: msg });
   }
 });
@@ -1516,238 +927,6 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/inquiries', async (req, res) => {
-  try {
-    const saved = await logInquiry(req.body || {});
-    const contactText = String(req.body?.customerContact || '').trim();
-    const igFromContact = contactText.startsWith('@') ? contactText : '';
-    const itemSummary =
-      saved.items.length > 0
-        ? saved.items.map((it) => `${it.quantity}x ${it.name}`).join(', ')
-        : 'Hỏi tư vấn / Pick riêng';
-    await createAdminNotification({
-      type: 'inquiry',
-      refCode: `INQ-${saved.id}`,
-      title: `Tin nhắn mới từ ${saved.customerName || 'khách trên web'}`,
-      body: `${itemSummary} · ${contactText ? `LH: ${contactText} · ` : ''}${String(saved.message || '').slice(0, 200)}`,
-      customerIg: igFromContact,
-      customerPhone: /^\d/.test(contactText) ? contactText : '',
-    }).catch(() => {});
-
-    sendAdminWebPush({
-      title: `💬 Tin nhắn mới từ ${saved.customerName || 'khách trên web'}`,
-      body: `${itemSummary}${contactText ? ` · ${contactText}` : ''}`,
-      tag: `inq-${saved.id}`,
-      url: '/?admin=notifications',
-    }).catch(() => {});
-
-    let emailNotified = false;
-    let clientRelay = null;
-    if (req.body?.sendEmail === true) {
-      const secrets = await getAdminShopSecrets();
-      const mailRes = await sendOwnerEmailNotification({
-        toEmail: secrets.notifyEmail,
-        secrets,
-        customerIg: igFromContact,
-        subject: `[AIN Korea] Tin nhắn mới từ khách ${saved.customerName || 'trên web'}`,
-        fields: {
-          'Khách hàng': saved.customerName || '(Không ghi tên)',
-          'Liên hệ (IG/SĐT)': contactText || '(Xem trong nội dung)',
-          'Thời gian': formatOrderTimeVn(saved.createdAt),
-          'Sản phẩm đang chọn': itemSummary,
-          'Nội dung lời nhắn': saved.message,
-        },
-      });
-      emailNotified = mailRes.ok;
-      clientRelay = mailRes.clientRelay || null;
-    }
-    res.status(201).json({ ok: true, inquiry: saved, emailNotified, clientRelay });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được yêu cầu.' });
-  }
-});
-
-app.get('/api/inquiries', requireAdmin, async (_req, res) => {
-  try {
-    const inquiries = await listInquiries(40);
-    res.json({ ok: true, inquiries });
-  } catch (err) {
-    res.status(500).json({ error: 'Không tải được lịch sử đơn hỏi.' });
-  }
-});
-
-app.post('/api/orders', async (req, res) => {
-  try {
-    const order = await createOrder(req.body || {});
-    const secrets = await getAdminShopSecrets();
-    await createAdminNotification({
-      type: 'order',
-      refCode: order.orderCode,
-      title: `Đơn mới ${order.orderCode} · ${order.customerName}`,
-      body: `${order.productName} · Địa chỉ: ${order.address}`,
-      customerIg: order.customerIg,
-      customerPhone: order.phone,
-    }).catch(() => {});
-
-    sendAdminWebPush({
-      title: `🔔 Đơn mới ${order.orderCode} · ${order.customerName}`,
-      body: `${order.productName} · SĐT: ${order.phone}`,
-      tag: `order-${order.orderCode}`,
-      url: '/?admin=notifications',
-    }).catch(() => {});
-
-    const [syncRes, mailRes] = await Promise.all([
-      pushOrderToGoogleSheets(order, secrets.sheetsWebhookUrl, { notifyEmail: secrets.notifyEmail }),
-      sendOwnerEmailNotification({
-        toEmail: secrets.notifyEmail,
-        secrets,
-        customerIg: order.customerIg,
-        subject: `[AIN Korea] Đơn đặt hàng mới ${order.orderCode} — ${order.customerName}`,
-        fields: {
-          'Mã đơn': order.orderCode,
-          'Khách hàng': order.customerName,
-          'Số điện thoại': order.phone,
-          'Instagram khách': order.customerIg,
-          'Địa chỉ nhận hàng': order.address,
-          'Sản phẩm muốn mua': order.productName,
-          'Thời gian gửi': formatOrderTimeVn(order.createdAt),
-        },
-      }),
-    ]);
-    const updatedOrder = {
-      ...order,
-      sheetSynced: syncRes.ok,
-      sheetError: syncRes.error || '',
-    };
-    res.status(201).json({
-      ok: true,
-      order: updatedOrder,
-      sheetSynced: syncRes.ok,
-      emailNotified: mailRes.ok,
-      clientRelay: mailRes.clientRelay || null,
-    });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Không lưu được đơn đặt hàng.' });
-  }
-});
-
-app.get('/api/orders', requireAdmin, async (_req, res) => {
-  try {
-    const orders = await listOrders(200);
-    res.json({ ok: true, orders });
-  } catch (err) {
-    res.status(500).json({ error: 'Không tải được danh sách đơn đặt hàng.' });
-  }
-});
-
-app.get('/api/orders/track', async (req, res) => {
-  try {
-    const q = String(req.query?.q || '');
-    const results = await trackOrdersPublic(q);
-    res.json({ ok: true, results });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Không tra cứu được đơn hàng.';
-    res.status(msg.includes('Vui lòng') ? 400 : 500).json({ ok: false, error: msg });
-  }
-});
-
-app.patch('/api/orders/:id', requireAdmin, async (req, res) => {
-  try {
-    const order = await updateOrderStatus(req.params.id, req.body?.status);
-    res.json({ ok: true, order });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Không cập nhật được trạng thái đơn.';
-    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
-  }
-});
-
-app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
-  try {
-    await deleteOrder(req.params.id);
-    res.json({ ok: true, id: req.params.id });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Không xóa được đơn hàng.';
-    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
-  }
-});
-
-app.post('/api/orders/test-webhook', requireAdmin, async (req, res) => {
-  try {
-    const secrets = await getAdminShopSecrets();
-    const url = String(req.body?.webhookUrl || secrets.sheetsWebhookUrl || '').trim();
-    const testOrder = {
-      orderCode: 'AIN-TEST-0001',
-      createdAt: new Date().toISOString(),
-      customerName: 'Đơn thử nghiệm AIN',
-      address: 'Hà Nội / TP.HCM',
-      phone: '0900000000',
-      customerIg: '@rookie_club26',
-      productName: 'Test kết nối Google Sheets tự động',
-      note: 'Có thể xóa dòng test này trong Google Sheets',
-      status: 'Mới',
-    };
-    const syncRes = await pushOrderToGoogleSheets(testOrder, url, { isTest: true });
-    if (!syncRes.attempted) {
-      return res.status(400).json({ ok: false, error: syncRes.error });
-    }
-    res.json({ ok: syncRes.ok, status: syncRes.status, error: syncRes.error });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi test webhook' });
-  }
-});
-
-app.get('/api/orders/export.csv', requireAdminOrExportKey, async (_req, res) => {
-  try {
-    const orders = await listOrders(500);
-    const headers = [
-      'Mã đơn',
-      'Thời gian',
-      'Tên khách hàng',
-      'Địa chỉ',
-      'Số điện thoại',
-      'Instagram khách',
-      'Tên sản phẩm muốn mua',
-      'Ghi chú',
-      'Trạng thái',
-    ];
-    const rows = orders.map((o) =>
-      [
-        o.orderCode,
-        formatOrderTimeVn(o.createdAt),
-        o.customerName,
-        o.address,
-        o.phone,
-        o.customerIg,
-        o.productName,
-        o.note || '',
-        o.status || 'Mới',
-      ]
-        .map(csvCell)
-        .join(','),
-    );
-    const csvContent = `\uFEFF${[headers.map(csvCell).join(','), ...rows].join('\r\n')}`;
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="AIN-don-hang.csv"');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.send(csvContent);
-  } catch (err) {
-    res.status(500).json({ error: 'Không xuất được file CSV.' });
-  }
-});
-
-app.get('/api/orders/export.xls', requireAdmin, async (_req, res) => {
-  try {
-    const orders = await listOrders(500);
-    const xml = buildOrdersSpreadsheetXml(orders);
-    res.setHeader('Content-Type', 'application/vnd.ms-excel; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="AIN-don-hang.xls"');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.send(`\uFEFF${xml}`);
-  } catch (err) {
-    res.status(500).json({ error: 'Không xuất được file Excel.' });
-  }
-});
-
 app.get('/api/system/status', requireAdmin, async (_req, res) => {
   try {
     const [dataHealth, aiStatus] = await Promise.all([
@@ -1756,7 +935,8 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
     ]);
     res.json({
       ok: true,
-      customerDataProtected: true,
+      zeroUserDataMode: true,
+      customerDataStored: false,
       traffic: getTrafficMetrics(),
       caches: {
         catalog: getShopCacheStats(),
@@ -1791,52 +971,15 @@ app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
     }
 
     const afterStatus = await getDbStatus();
-    const customerDataIntact =
-      beforeStatus.counts.orders === afterStatus.counts.orders &&
-      beforeStatus.counts.inquiries === afterStatus.counts.inquiries &&
-      beforeStatus.counts.products === afterStatus.counts.products;
-
     res.json({
       ok: true,
       scope,
       cleared,
-      customerDataIntact,
+      zeroUserDataMode: true,
       protectedCounts: afterStatus.counts,
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Không xoá được bộ đệm RAM.' });
-  }
-});
-
-app.post('/api/system/data/normalize', requireAdmin, async (_req, res) => {
-  try {
-    const result = await normalizeCustomerRecords();
-    res.json({ ok: true, customerDataIntact: true, ...result });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Không chuẩn hoá được dữ liệu khách hàng.' });
-  }
-});
-
-app.post('/api/system/data/prune-ai-logs', requireAdmin, async (req, res) => {
-  try {
-    const days = Number(req.body?.days || 30);
-    const result = await pruneOldAiLogs(days);
-    res.json({ ok: true, customerDataIntact: true, ...result });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Không dọn được log AI cũ.' });
-  }
-});
-
-app.get('/api/system/backup.json', requireAdmin, async (_req, res) => {
-  try {
-    const snapshot = await exportFullBackupSnapshot();
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="AIN-backup-${stamp}.json"`);
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.send(JSON.stringify(snapshot, null, 2));
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Không xuất được file sao lưu dữ liệu.' });
   }
 });
 
@@ -1867,7 +1010,7 @@ app.post('/api/ai/chat', async (req, res) => {
       `Bạn là trợ lý tư vấn thông minh, tinh tế của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
       `Thông tin shop: Bán sẵn đồ Hàn/hoa quả/lưu niệm/trang sức/quần áo/mỹ phẩm VÀ nhận PICK ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB...).`,
       `Hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường), 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo.`,
-      `Cách đặt hàng: Khách chốt đơn qua Instagram ${igHandle} hoặc điền "Form đặt hàng nhanh" (5 ô: Tên, Địa chỉ, SĐT, Instagram, Tên sản phẩm) ngay trên web. Sau khi gửi form, shop sẽ liên hệ xác nhận qua Instagram ${igHandle} hoặc số điện thoại khách cung cấp. Web KHÔNG thanh toán online.`,
+      `Cách đặt hàng: Khách chốt đơn trực tiếp qua Instagram ${igHandle} hoặc dùng khung "Soạn tin nhắn đặt hàng gửi thẳng Instagram ${igHandle}" trên web. Web KHÔNG lưu thông tin cá nhân khách và KHÔNG thanh toán online.`,
       'Quy tắc bắt buộc:',
       '1. CHỈ trả lời bằng 100% tiếng Việt chuẩn tự nhiên, chuẩn xác, KHÔNG chêm chữ Trung Quốc/Nhật. Trả lời ngắn gọn 3–5 câu súc tích.',
       '2. Trả lời linh hoạt, thông minh MỌI kiểu câu hỏi trong 3–5 câu ngắn gọn: hỏi về loại da (da dầu mụn, da khô, nhạy cảm), tư vấn quà tặng theo tuổi/dịp/tính cách, chọn size, so sánh sản phẩm, hỏi thông tin shop/bill/ship, hay trò chuyện thoải mái.',
@@ -2126,7 +1269,7 @@ app.post('/api/ai/recommend', async (req, res) => {
     const analysis = cleanAiProse(parsed.analysis) ||
       (userDesc ? `Phân tích yêu cầu "${userDesc}" dành cho ${friendlyTarget}.` : `Gợi ý chọn lọc từ AIN cho ${friendlyTarget}.`);
     const reply = cleanAiProse(parsed.reply) ||
-      `AIN sẵn sàng hỗ trợ qua Instagram ${igHandle} hoặc Form đặt hàng nhanh ngay bên dưới nha!`;
+      `AIN sẵn sàng hỗ trợ chốt đơn qua Instagram ${igHandle} hoặc bấm "Soạn đơn gửi IG" ngay bên dưới nha!`;
     const giftNote = typeof parsed.giftNote === 'string' ? cleanAiProse(parsed.giftNote) : '';
 
     const totalPrice = picked.reduce((acc, p) => acc + p.price, 0);
@@ -2145,16 +1288,6 @@ app.post('/api/ai/recommend', async (req, res) => {
           `Chào ${data.shop.name} (${igHandle}), mình cần tư vấn thêm:`,
           userDesc || reply,
         ].join('\n');
-
-    void logAiRecommendation({
-      description: userDesc,
-      recipient,
-      budget,
-      categories: selectedCats,
-      pickedIds: picked.map((p) => p.id),
-      isCustomPick,
-      provider: aiRes.provider,
-    });
 
     res.json({
       ok: true,

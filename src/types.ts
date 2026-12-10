@@ -12,7 +12,7 @@ export interface ShopInfo {
   hoursWeekend?: string;
   location: string;
   greeting: string;
-  sheetsWebhookUrl?: string;
+  externalOrderUrl?: string;
 }
 
 export interface CustomerOrder {

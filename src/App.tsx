@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUp, Lock } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
@@ -10,7 +10,7 @@ import {
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
-import { Navbar, type UnreadTickerItem } from './components/Navbar';
+import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { QuickOrderForm } from './components/QuickOrderForm';
@@ -26,12 +26,6 @@ import type {
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
 import { buildInstagramOrderMessage, openInstagramWithMessage } from './utils/instagram';
-import {
-  autoSyncAdminPushSilent,
-  enableAdminWebPush,
-  playShopOrderChime,
-  showLocalOrderNotification,
-} from './utils/webPush';
 
 const DEFAULT_SHOP: ShopInfo = {
   name: 'AIN',
@@ -92,11 +86,6 @@ export function App() {
   const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<'notifications' | 'products'>('products');
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
-  const [adminUnreadCount, setAdminUnreadCount] = useState(0);
-  const [unreadTickerItems, setUnreadTickerItems] = useState<UnreadTickerItem[]>([]);
-  const prevUnreadRef = useRef<number | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
   const resolvedSeason: SeasonId = useMemo(() => getAutoSeason(), []);
@@ -123,101 +112,7 @@ export function App() {
         if (data?.ok) setAiStatus(data);
       })
       .catch(() => {});
-
-    try {
-      const adminParam = new URLSearchParams(window.location.search).get('admin');
-      if (adminParam === 'notifications') {
-        setAdminInitialTab('notifications');
-        setSettingsOpen(true);
-      }
-    } catch {
-      // ignore query parse error
-    }
-
-    fetch('/api/admin/me')
-      .then((r) => r.json())
-      .then((res) => {
-        if (res?.authenticated) {
-          setIsAdminLoggedIn(true);
-          const count = Number(res.unreadNotifications || 0);
-          prevUnreadRef.current = count;
-          setAdminUnreadCount(count);
-          autoSyncAdminPushSilent();
-          fetch('/api/admin/notifications')
-            .then((r) => r.json())
-            .then((nRes) => {
-              if (nRes?.ok && Array.isArray(nRes.items)) {
-                setUnreadTickerItems(
-                  nRes.items.filter((it: UnreadTickerItem & { isRead?: boolean }) => !it.isRead),
-                );
-              }
-            })
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (!isAdminLoggedIn || typeof window === 'undefined' || !('Notification' in window)) return;
-    if (Notification.permission !== 'default') return;
-    try {
-      if (sessionStorage.getItem('ain_auto_bell_prompted') === '1') return;
-    } catch {
-      return;
-    }
-    const onFirstPointer = () => {
-      try {
-        sessionStorage.setItem('ain_auto_bell_prompted', '1');
-      } catch {
-        // ignore
-      }
-      enableAdminWebPush().catch(() => {});
-      window.removeEventListener('pointerdown', onFirstPointer);
-    };
-    window.addEventListener('pointerdown', onFirstPointer, { once: true });
-    return () => window.removeEventListener('pointerdown', onFirstPointer);
-  }, [isAdminLoggedIn]);
-
-  useEffect(() => {
-    const baseTitle = 'AIN (@rookie_club26) — From Korea, with love · Seoul Studio Select Shop';
-    document.title =
-      isAdminLoggedIn && adminUnreadCount > 0 ? `(${adminUnreadCount}) Đơn mới · AIN` : baseTitle;
-  }, [isAdminLoggedIn, adminUnreadCount]);
-
-  useEffect(() => {
-    if (!isAdminLoggedIn) return;
-    let active = true;
-    const poll = () => {
-      fetch('/api/admin/notifications')
-        .then((r) => r.json())
-        .then((res) => {
-          if (!active || !res?.ok) return;
-          const next = Number(res.unreadCount || 0);
-          if (prevUnreadRef.current !== null && next > prevUnreadRef.current) {
-            playShopOrderChime();
-            showLocalOrderNotification(
-              '🔔 AIN Shop · Có đơn / tin nhắn mới!',
-              `Bạn có ${next} thông báo chưa đọc — bấm để xem ngay.`,
-            );
-            showToast(`Có ${next} thông báo đơn hàng / tin nhắn mới!`);
-          }
-          prevUnreadRef.current = next;
-          setAdminUnreadCount(next);
-          if (Array.isArray(res.items)) {
-            setUnreadTickerItems(
-              res.items.filter((it: UnreadTickerItem & { isRead?: boolean }) => !it.isRead),
-            );
-          }
-        })
-        .catch(() => {});
-    };
-    const timer = window.setInterval(poll, 15_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [isAdminLoggedIn]);
 
   useEffect(() => {
     if (shopData.products.length === 0) return;
@@ -362,17 +257,6 @@ export function App() {
       shopName: shopData.shop.name,
       handle: igTarget,
     });
-    fetch('/api/inquiries', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        customerName: '',
-        message: msg,
-        items: [{ id: product.id, name: product.name, quantity, price: product.price }],
-        totalEstimate: product.price * quantity,
-        source: product.isCustomPick ? 'custom_pick_dm' : 'product_card_dm',
-      }),
-    }).catch(() => {});
     const { copied, handle } = await openInstagramWithMessage(igTarget, msg);
     showToast(
       copied
@@ -416,17 +300,7 @@ export function App() {
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         selectedCount={inquiryItems.length}
-        isAdminLoggedIn={isAdminLoggedIn}
-        adminUnreadCount={adminUnreadCount}
-        unreadTickerItems={isAdminLoggedIn ? unreadTickerItems : []}
-        onOpenAdmin={() => {
-          setAdminInitialTab('products');
-          setSettingsOpen(true);
-        }}
-        onOpenAdminNotifications={() => {
-          setAdminInitialTab('notifications');
-          setSettingsOpen(true);
-        }}
+        onOpenAdmin={() => setSettingsOpen(true)}
         onOpenZalo={() => {
           setChatTab('zalo');
           setChatOpen(true);
@@ -503,16 +377,13 @@ export function App() {
             />
             <span>
               <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@rookie_club26'}) ·{' '}
-              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'}
+              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@rookie_club26'} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
             </span>
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              setAdminInitialTab('products');
-              setSettingsOpen(true);
-            }}
+            onClick={() => setSettingsOpen(true)}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -582,26 +453,12 @@ export function App() {
         shop={shopData.shop}
         products={shopData.products}
         categories={shopData.categories}
-        initialTab={adminInitialTab}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {
           setShopData((prev) => ({ ...prev, shop: updated }));
           showToast(`Đã cập nhật cài đặt shop: ${updated.handle || '@rookie_club26'}`);
         }}
         onCatalogRefresh={reloadCatalog}
-        onAdminAuthChange={(loggedIn) => {
-          setIsAdminLoggedIn(loggedIn);
-          if (!loggedIn) {
-            prevUnreadRef.current = 0;
-            setAdminUnreadCount(0);
-            setUnreadTickerItems([]);
-          }
-        }}
-        onUnreadChange={(count) => {
-          prevUnreadRef.current = count;
-          setAdminUnreadCount(count);
-        }}
-        onUnreadItemsChange={setUnreadTickerItems}
         onToast={showToast}
       />
 

@@ -326,7 +326,7 @@ export function ProductModal({
                   }}
                 >
                   <ClipboardList size={15} />
-                  <span>Đặt qua Form nhanh</span>
+                  <span>Soạn đơn gửi IG</span>
                 </button>
               )}
             </div>

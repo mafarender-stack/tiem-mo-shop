@@ -1,59 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
-import { dispatchClientEmailRelay } from '../utils/emailRelay';
-import type { UnreadTickerItem } from './Navbar';
-import {
-  autoSyncAdminPushSilent,
-  disableAdminWebPush,
-  enableAdminWebPush,
-  getCurrentPushState,
-  playShopOrderChime,
-  showLocalOrderNotification,
-  type LocalPushState,
-} from '../utils/webPush';
 import {
   Activity,
-  Bell,
-  BellOff,
-  BellRing,
-  Check,
-  Copy,
   Database,
-  Download,
   Eye,
   EyeOff,
-  FileSpreadsheet,
-  HardDriveDownload,
   ImagePlus,
-  Instagram,
   KeyRound,
   Lock,
   LogOut,
-  MailCheck,
   Package,
   Plus,
   RefreshCw,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import type { CategoryItem, CustomerOrder, Product, ShopInfo, StoreId } from '../types';
-import { copyTextSafely, formatVnd } from '../utils/instagram';
+import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
+import { formatVnd } from '../utils/instagram';
 
 interface DbStatusInfo {
   ok: boolean;
   connected: boolean;
+  zeroUserDataMode?: boolean;
+  customerDataStored?: boolean;
   engine: string;
   engineLabel: string;
   target: string;
   counts: {
     products: number;
     categories: number;
-    inquiries: number;
-    aiLogs: number;
-    orders?: number;
   };
 }
 
@@ -63,54 +40,18 @@ interface AdminUser {
   displayName: string;
 }
 
-interface AdminSecrets {
-  exportToken: string;
-  sheetsWebhookUrl: string;
-  notifyEmail: string;
-  smtpUser?: string;
-  hasSmtpPass?: boolean;
-  hasResendKey?: boolean;
-  emailMode?: 'gmail_smtp' | 'resend' | 'apps_script' | 'formsubmit';
-}
-
-interface AdminNotificationItem {
-  id: number;
-  type: string;
-  refCode: string;
-  title: string;
-  body: string;
-  customerIg: string;
-  customerPhone: string;
-  isRead: boolean;
-  createdAt: string;
-}
-
-interface InquiryRecord {
-  id: number;
-  customerName: string;
-  message: string;
-  items: Array<{ id: string; name: string; quantity: number; price: number }>;
-  totalEstimate: number;
-  source: string;
-  createdAt: string;
-}
-
 interface OwnerSettingsModalProps {
   open: boolean;
   shop: ShopInfo;
   products: Product[];
   categories: CategoryItem[];
-  initialTab?: 'notifications' | 'products';
   onClose: () => void;
   onSaved: (updated: ShopInfo) => void;
   onCatalogRefresh: () => void;
-  onAdminAuthChange?: (loggedIn: boolean) => void;
-  onUnreadChange?: (count: number) => void;
-  onUnreadItemsChange?: (items: UnreadTickerItem[]) => void;
   onToast: (msg: string) => void;
 }
 
-type AdminTab = 'notifications' | 'products' | 'orders' | 'inquiries' | 'system' | 'settings';
+type AdminTab = 'products' | 'system' | 'settings';
 
 interface SystemLaneMetric {
   id: string;
@@ -154,30 +95,13 @@ interface SystemStatusData {
   dataHealth: {
     dbEngine: string;
     engineLabel: string;
+    zeroUserDataMode?: boolean;
+    customerDataStored?: boolean;
     counts: {
       products: number;
       categories: number;
-      inquiries: number;
-      aiLogs: number;
-      orders: number;
     };
-    unsyncedOrders: number;
-    needsNormalizationCount: number;
   };
-}
-
-interface NormalizeResultInfo {
-  totalOrdersChecked: number;
-  ordersNormalized: number;
-  duplicateAlerts: Array<{
-    orderCodeA: string;
-    orderCodeB: string;
-    customerName: string;
-    phone: string;
-    productName: string;
-    minutesApart: number;
-  }>;
-  protectedCounts: { orders: number; inquiries: number; products: number };
 }
 
 const ADMIN_STORE_OPTIONS: Array<{ id: StoreId; label: string }> = [
@@ -192,25 +116,6 @@ const ADMIN_STORE_OPTIONS: Array<{ id: StoreId; label: string }> = [
   { id: 'clue', label: 'CLUE' },
   { id: 'ost', label: 'O.S.T' },
 ];
-
-const APPS_SCRIPT_SNIPPET = `function doPost(e) {
-  var d = JSON.parse(e.postData.contents);
-  if (d.action === "notify_email" && d.notifyEmail) {
-    MailApp.sendEmail(d.notifyEmail, d.subject || "[AIN Korea] Thông báo mới", d.text || "");
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, emailed: true })).setMimeType(ContentService.MimeType.JSON);
-  }
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(["Mã đơn", "Thời gian", "Tên khách hàng", "Địa chỉ", "SĐT", "Instagram", "Sản phẩm muốn mua", "Trạng thái"]);
-  }
-  sheet.appendRow([d.orderCode, d.createdAt, d.customerName, d.address, "'" + d.phone, d.customerIg, d.productName, d.status || "Mới"]);
-  if (d.notifyEmail && !d.test) {
-    MailApp.sendEmail(d.notifyEmail, "[AIN] Đơn mới " + d.orderCode + " - " + d.customerName, "Khách: " + d.customerName + "\\nSĐT: " + d.phone + "\\nIG: " + d.customerIg + "\\nĐ/C: " + d.address + "\\nMón: " + d.productName);
-  }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, emailed: Boolean(d.notifyEmail) })).setMimeType(ContentService.MimeType.JSON);
-}`;
-
-const ORDER_STATUSES = ['Mới', 'Đã báo giá', 'Đã chốt', 'Đã giao', 'Đã hủy'];
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
@@ -244,76 +149,35 @@ export function OwnerSettingsModal({
   shop,
   products,
   categories,
-  initialTab = 'products',
   onClose,
   onSaved,
   onCatalogRefresh,
-  onAdminAuthChange,
-  onUnreadChange,
-  onUnreadItemsChange,
   onToast,
 }: OwnerSettingsModalProps) {
   const [authChecked, setAuthChecked] = useState(false);
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
-  const [adminSecrets, setAdminSecrets] = useState<AdminSecrets>({
-    exportToken: '',
-    sheetsWebhookUrl: '',
-    notifyEmail: 'mafarender@gmail.com',
-    smtpUser: 'mafarender@gmail.com',
-    hasSmtpPass: false,
-    hasResendKey: false,
-    emailMode: 'formsubmit',
-  });
   const [loginUsername, setLoginUsername] = useState('admin');
   const [loginPassword, setLoginPassword] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>(initialTab);
+  const [tab, setTab] = useState<AdminTab>('products');
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
 
-  // Web Notification Center + OS Web Push
-  const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loadingNotifs, setLoadingNotifs] = useState(false);
-  const [pushState, setPushState] = useState<LocalPushState>({
-    supported: true,
-    permission: 'default',
-    mode: 'off',
-    subscribed: false,
-    endpoint: '',
-  });
-  const [pushDeviceCount, setPushDeviceCount] = useState(0);
-  const [pushBusy, setPushBusy] = useState(false);
-
-  // Shop settings + email + account credentials change
+  // Shop settings + external order URL + account credentials change
   const [name, setName] = useState(shop.name);
   const [instagramHandle, setInstagramHandle] = useState(
     shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
   );
   const [hours, setHours] = useState(shop.hours);
-  const [notifyEmail, setNotifyEmail] = useState('mafarender@gmail.com');
-  const [smtpUser, setSmtpUser] = useState('mafarender@gmail.com');
-  const [smtpPassInput, setSmtpPassInput] = useState('');
-  const [resendKeyInput, setResendKeyInput] = useState('');
-  const [sheetsWebhookUrl, setSheetsWebhookUrl] = useState('');
+  const [externalOrderUrl, setExternalOrderUrl] = useState(shop.externalOrderUrl || '');
   const [saving, setSaving] = useState(false);
-  const [testingEmail, setTestingEmail] = useState(false);
 
   const [newUsernameInput, setNewUsernameInput] = useState('');
   const [curPassword, setCurPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
-
-  // Orders & Excel tab
-  const [orders, setOrders] = useState<CustomerOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [showSheetsGuide, setShowSheetsGuide] = useState(false);
-  const [showAppsScriptCode, setShowAppsScriptCode] = useState(false);
-  const [savingWebhook, setSavingWebhook] = useState(false);
-  const [testingWebhook, setTestingWebhook] = useState(false);
-  const [copiedFormula, setCopiedFormula] = useState(false);
 
   // Full Product Studio (Create + Edit + Hide/Show)
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
@@ -337,68 +201,24 @@ export function OwnerSettingsModal({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
 
-  // Inquiries
-  const [inquiries, setInquiries] = useState<InquiryRecord[]>([]);
-  const [loadingInq, setLoadingInq] = useState(false);
-
   // System & Safe Cache Control
   const [systemStatus, setSystemStatus] = useState<SystemStatusData | null>(null);
   const [loadingSystem, setLoadingSystem] = useState(false);
   const [clearingScope, setClearingScope] = useState('');
-  const [normalizing, setNormalizing] = useState(false);
-  const [pruningLogs, setPruningLogs] = useState(false);
-  const [normalizeReport, setNormalizeReport] = useState<NormalizeResultInfo | null>(null);
   const [sysNotice, setSysNotice] = useState('');
 
-  async function refreshPushStatus() {
-    const [localState, vapidRes] = await Promise.all([
-      getCurrentPushState(),
-      fetch('/api/admin/push/vapid')
-        .then((r) => r.json())
-        .catch(() => null),
-    ]);
-    setPushState(localState);
-    if (vapidRes?.ok) {
-      setPushDeviceCount(Number(vapidRes.subscribedCount || 0));
-    }
-  }
-
   async function loadProtectedAdminData() {
-    setLoadingOrders(true);
-    setLoadingInq(true);
-    setLoadingNotifs(true);
     try {
-      const [dbRes, prodsRes, ordRes, inqRes, notifRes] = await Promise.all([
+      const [dbRes, prodsRes] = await Promise.all([
         fetch('/api/db/status').then((r) => r.json()),
         fetch('/api/admin/products').then((r) => r.json()),
-        fetch('/api/orders').then((r) => r.json()),
-        fetch('/api/inquiries').then((r) => r.json()),
-        fetch('/api/admin/notifications').then((r) => r.json()),
       ]);
       if (dbRes?.ok) setDbStatus(dbRes);
       if (prodsRes?.ok && Array.isArray(prodsRes.products)) {
         setAdminProducts(prodsRes.products);
       }
-      if (ordRes?.ok && Array.isArray(ordRes.orders)) {
-        setOrders(ordRes.orders);
-      }
-      if (inqRes?.ok && Array.isArray(inqRes.inquiries)) {
-        setInquiries(inqRes.inquiries);
-      }
-      if (notifRes?.ok && Array.isArray(notifRes.items)) {
-        setNotifications(notifRes.items);
-        const uCount = Number(notifRes.unreadCount || 0);
-        setUnreadCount(uCount);
-        onUnreadChange?.(uCount);
-        onUnreadItemsChange?.(notifRes.items.filter((it: AdminNotificationItem) => !it.isRead));
-      }
-      refreshPushStatus();
     } catch {
       // ignore
-    } finally {
-      setLoadingOrders(false);
-      setLoadingInq(false);
-      setLoadingNotifs(false);
     }
   }
 
@@ -410,22 +230,15 @@ export function OwnerSettingsModal({
       if (res?.authenticated && res.user) {
         setAdminUser(res.user);
         setNewUsernameInput(res.user.username);
-        onAdminAuthChange?.(true);
-        autoSyncAdminPushSilent();
         if (res.secrets) {
-          setAdminSecrets(res.secrets);
-          setSheetsWebhookUrl(res.secrets.sheetsWebhookUrl || '');
-          setNotifyEmail(res.secrets.notifyEmail || 'mafarender@gmail.com');
-          setSmtpUser(res.secrets.smtpUser || res.secrets.notifyEmail || 'mafarender@gmail.com');
+          setExternalOrderUrl(res.secrets.externalOrderUrl || '');
         }
         await loadProtectedAdminData();
       } else {
         setAdminUser(null);
-        onAdminAuthChange?.(false);
       }
     } catch {
       setAdminUser(null);
-      onAdminAuthChange?.(false);
     } finally {
       setAuthChecked(true);
     }
@@ -449,12 +262,12 @@ export function OwnerSettingsModal({
       shop.instagramHandle || (shop.handle || 'rookie_club26').replace(/^@+/, ''),
     );
     setHours(shop.hours);
+    setExternalOrderUrl(shop.externalOrderUrl || '');
     setError('');
     if (open) {
-      setTab(initialTab);
       checkAdminSession();
     }
-  }, [shop, open, initialTab]);
+  }, [shop, open]);
 
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
@@ -483,20 +296,11 @@ export function OwnerSettingsModal({
       }
       setAdminUser(data.user);
       setNewUsernameInput(data.user.username);
-      onAdminAuthChange?.(true);
       if (data.secrets) {
-        setAdminSecrets(data.secrets);
-        setSheetsWebhookUrl(data.secrets.sheetsWebhookUrl || '');
-        setNotifyEmail(data.secrets.notifyEmail || 'mafarender@gmail.com');
-        setSmtpUser(data.secrets.smtpUser || data.secrets.notifyEmail || 'mafarender@gmail.com');
+        setExternalOrderUrl(data.secrets.externalOrderUrl || '');
       }
       setLoginPassword('');
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'denied') {
-        enableAdminWebPush()
-          .then(() => refreshPushStatus())
-          .catch(() => {});
-      }
       await loadProtectedAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không đăng nhập được.');
@@ -508,122 +312,9 @@ export function OwnerSettingsModal({
   async function handleAdminLogout() {
     await fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
     setAdminUser(null);
-    setOrders([]);
-    setInquiries([]);
-    setNotifications([]);
-    setUnreadCount(0);
     setAdminProducts([]);
     setSystemStatus(null);
-    onAdminAuthChange?.(false);
-    onUnreadItemsChange?.([]);
     onToast('Đã đăng xuất tài khoản Quản trị.');
-  }
-
-  async function handleMarkNotifRead(id: number) {
-    try {
-      const resp = await fetch('/api/admin/notifications/read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
-      });
-      const data = await resp.json();
-      if (resp.ok && data.ok) {
-        setNotifications((prev) => {
-          const next = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
-          onUnreadItemsChange?.(next.filter((it) => !it.isRead));
-          return next;
-        });
-        const uCount = Number(data.unreadCount || 0);
-        setUnreadCount(uCount);
-        onUnreadChange?.(uCount);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  async function handleMarkAllNotifsRead() {
-    try {
-      const resp = await fetch('/api/admin/notifications/read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all: true }),
-      });
-      const data = await resp.json();
-      if (resp.ok && data.ok) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-        setUnreadCount(0);
-        onUnreadChange?.(0);
-        onUnreadItemsChange?.([]);
-        onToast('Đã đánh dấu toàn bộ thông báo là đã đọc.');
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  async function handleToggleWebPush() {
-    setPushBusy(true);
-    setError('');
-    try {
-      if (pushState.mode !== 'off') {
-        const res = await disableAdminWebPush();
-        setPushDeviceCount(res.subscribedCount);
-        await refreshPushStatus();
-        onToast('Đã tắt chuông báo trên thiết bị này.');
-      } else {
-        const res = await enableAdminWebPush();
-        if (!res.ok) {
-          throw new Error(res.error || 'Không bật được chuông báo.');
-        }
-        setPushDeviceCount(res.subscribedCount);
-        await refreshPushStatus();
-        playShopOrderChime();
-        if (res.mode === 'local') {
-          showLocalOrderNotification(
-            '🔔 AIN Shop · Đã bật chuông báo!',
-            'Khi có đơn mới, máy sẽ reo chuông & hiện thông báo nổi ngay lập tức.',
-          );
-          onToast(res.note || 'Đã bật chuông + thông báo nổi trên web!');
-        } else {
-          onToast('🔔 Đã bật chuông báo đơn mới nền thành công!');
-        }
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi thiết lập chuông báo.');
-    } finally {
-      setPushBusy(false);
-    }
-  }
-
-  async function handleTestWebPush() {
-    setPushBusy(true);
-    setError('');
-    try {
-      playShopOrderChime();
-      const resp = await fetch('/api/admin/push/test', { method: 'POST' });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Chưa gửi được chuông báo thử.');
-      }
-      if (Number(data.sent || 0) > 0) {
-        onToast(`🔔 Đã phát chuông & gửi thông báo đẩy tới ${data.sent} thiết bị!`);
-      } else {
-        const showedLocal = showLocalOrderNotification(
-          '🔔 AIN Shop · Chuông báo đang hoạt động!',
-          'Đơn hàng mới sẽ reo chuông & bật thông báo nổi ngay lập tức.',
-        );
-        onToast(
-          showedLocal
-            ? '🔔 Đã phát chuông & bật thông báo nổi trên trình duyệt!'
-            : 'Đã phát chuông trên web! Bấm "Bật chuông báo nền" để bật thêm thông báo nổi.',
-        );
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi gửi thử chuông báo.');
-    } finally {
-      setPushBusy(false);
-    }
   }
 
   function resetProductEditor(forCreate = true) {
@@ -863,93 +554,25 @@ export function OwnerSettingsModal({
     setSaving(true);
     setError('');
     try {
-      const bodyPayload: Record<string, unknown> = {
-        name,
-        instagramHandle,
-        hours,
-        notifyEmail,
-        smtpUser,
-      };
-      if (smtpPassInput.trim()) bodyPayload.smtpPass = smtpPassInput.trim();
-      if (resendKeyInput.trim()) bodyPayload.resendApiKey = resendKeyInput.trim();
-
       const resp = await fetch('/api/shop/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
+        body: JSON.stringify({
+          name,
+          instagramHandle,
+          hours,
+          externalOrderUrl,
+        }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) {
         throw new Error(data.error || 'Không lưu được cài đặt.');
       }
-      if (data.secrets) setAdminSecrets(data.secrets);
-      setSmtpPassInput('');
-      setResendKeyInput('');
       onSaved(data.shop);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Có lỗi khi lưu.');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleClearEmailSecret(flag: 'clearSmtpPass' | 'clearResendKey') {
-    setSaving(true);
-    setError('');
-    try {
-      const resp = await fetch('/api/shop/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [flag]: true }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xoá được khoá cũ.');
-      if (data.secrets) setAdminSecrets(data.secrets);
-      onToast('Đã xoá mật khẩu / khoá kết nối cũ.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi xoá khoá.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleTestNotifyEmail() {
-    setTestingEmail(true);
-    setError('');
-    try {
-      const resp = await fetch('/api/admin/test-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notifyEmail }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || 'Chưa gửi được email thử.');
-      }
-      if (!data.ok) {
-        if (data.clientRelay) {
-          const relayRes = await dispatchClientEmailRelay(data.clientRelay);
-          if (relayRes.ok) {
-            onToast(
-              relayRes.info
-                ? `Đã gửi tới ${data.targetEmail}: ${relayRes.info}`
-                : `Đã gửi email thử nghiệm tới ${data.targetEmail}!`,
-            );
-            return;
-          }
-          throw new Error(relayRes.error || data.error || 'Chưa gửi được email thử.');
-        }
-        throw new Error(data.error || 'Chưa gửi được email thử.');
-      }
-      onToast(
-        data.info
-          ? `Đã gửi tới ${data.targetEmail}: ${data.info}`
-          : `Đã gửi email thử nghiệm tới ${data.targetEmail}!`,
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi gửi email thử.');
-    } finally {
-      setTestingEmail(false);
     }
   }
 
@@ -987,79 +610,6 @@ export function OwnerSettingsModal({
     }
   }
 
-  async function handleSaveWebhookOnly() {
-    setSavingWebhook(true);
-    setError('');
-    try {
-      const resp = await fetch('/api/shop/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sheetsWebhookUrl }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || 'Không lưu được Webhook.');
-      }
-      if (data.secrets) setAdminSecrets(data.secrets);
-      onSaved(data.shop);
-      onToast('Đã lưu link đồng bộ Google Sheets!');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi lưu Webhook.');
-    } finally {
-      setSavingWebhook(false);
-    }
-  }
-
-  async function handleTestWebhook() {
-    setTestingWebhook(true);
-    setError('');
-    try {
-      const resp = await fetch('/api/orders/test-webhook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ webhookUrl: sheetsWebhookUrl }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.error || `Không kết nối được (${data.status || 'lỗi'}).`);
-      }
-      onToast('Đã gửi 1 dòng thử nghiệm sang Google Sheets thành công!');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi thử webhook.');
-    } finally {
-      setTestingWebhook(false);
-    }
-  }
-
-  async function handleOrderStatusChange(orderId: number, status: string) {
-    try {
-      const resp = await fetch(`/api/orders/${orderId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không cập nhật được.');
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
-      onToast(`Đã đổi trạng thái ${data.order.orderCode} → ${status}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không cập nhật được trạng thái.');
-    }
-  }
-
-  async function handleDeleteOrder(order: CustomerOrder) {
-    try {
-      const resp = await fetch(`/api/orders/${order.id}`, { method: 'DELETE' });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được đơn.');
-      setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      await loadProtectedAdminData();
-      onToast(`Đã xóa đơn ${order.orderCode}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không xóa được đơn hàng.');
-    }
-  }
-
   async function handleClearSafeCache(scope: 'all' | 'ai' | 'catalog' | 'circuits') {
     setClearingScope(scope);
     setError('');
@@ -1072,7 +622,6 @@ export function OwnerSettingsModal({
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xoá được bộ đệm.');
-      const ordersKept = data.protectedCounts?.orders ?? 0;
       const scopeLabel =
         scope === 'ai'
           ? 'bộ đệm AI'
@@ -1081,7 +630,7 @@ export function OwnerSettingsModal({
             : scope === 'circuits'
               ? 'mạch kết nối AI'
               : 'toàn bộ bộ đệm RAM';
-      const msg = `Đã xoá ${scopeLabel} — Bảo toàn 100% dữ liệu (${ordersKept} đơn khách, ${data.protectedCounts?.products ?? 0} sản phẩm).`;
+      const msg = `Đã xoá ${scopeLabel} — Kho sản phẩm (${data.protectedCounts?.products ?? 0} mẫu) vẫn giữ nguyên 100%.`;
       setSysNotice(msg);
       onToast(msg);
       fetchSystemStatus();
@@ -1091,58 +640,6 @@ export function OwnerSettingsModal({
       setClearingScope('');
     }
   }
-
-  async function handleNormalizeCustomerData() {
-    setNormalizing(true);
-    setError('');
-    setSysNotice('');
-    try {
-      const resp = await fetch('/api/system/data/normalize', { method: 'POST' });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xử lý được dữ liệu.');
-      setNormalizeReport(data);
-      const msg = `Đã kiểm tra ${data.totalOrdersChecked} đơn (chuẩn hoá ${data.ordersNormalized} đơn, không xoá đơn nào).`;
-      setSysNotice(msg);
-      onToast(msg);
-      await loadProtectedAdminData();
-      fetchSystemStatus();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi chuẩn hoá dữ liệu.');
-    } finally {
-      setNormalizing(false);
-    }
-  }
-
-  async function handlePruneOldAiLogs() {
-    setPruningLogs(true);
-    setError('');
-    setSysNotice('');
-    try {
-      const resp = await fetch('/api/system/data/prune-ai-logs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days: 30 }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không dọn được log AI.');
-      const msg = `Đã dọn ${data.prunedAiLogs} log AI cũ (>30 ngày) — Đơn khách (${data.protectedCounts?.orders ?? 0}) giữ nguyên 100%.`;
-      setSysNotice(msg);
-      onToast(msg);
-      fetchSystemStatus();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi dọn log AI.');
-    } finally {
-      setPruningLogs(false);
-    }
-  }
-
-  const originUrl =
-    typeof window !== 'undefined' && window.location.origin
-      ? window.location.origin
-      : 'https://ain-korea.onrender.com';
-  const importDataFormula = adminSecrets.exportToken
-    ? `=IMPORTDATA("${originUrl}/api/orders/export.csv?key=${adminSecrets.exportToken}")`
-    : `=IMPORTDATA("${originUrl}/api/orders/export.csv")`;
 
   const realCategories = categories.filter((c) => c.id !== 'all');
 
@@ -1175,7 +672,7 @@ export function OwnerSettingsModal({
               Đăng nhập Quản trị {shop.name}
             </h3>
             <p style={{ margin: '0 0 18px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
-              Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, xem đơn đặt hàng &amp; xuất Excel.
+              Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, quản lý kho ảnh &amp; cài đặt cửa hàng.
             </p>
 
             <form className="admin-login-form" onSubmit={handleAdminLogin}>
@@ -1232,7 +729,7 @@ export function OwnerSettingsModal({
                       <Database size={12} />
                       <span>
                         {dbStatus?.connected
-                          ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · ${dbStatus.counts.orders ?? orders.length} đơn đặt`
+                          ? `${dbStatus.engineLabel} · ${dbStatus.counts.products} SP · 0 dữ liệu người dùng`
                           : 'Đang kiểm tra kết nối DB...'}
                       </span>
                     </span>
@@ -1259,50 +756,12 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === 'notifications'}
-                className={`admin-tab-btn ${tab === 'notifications' ? 'active' : ''}`}
-                onClick={() => {
-                  setTab('notifications');
-                  loadProtectedAdminData();
-                }}
-              >
-                <Bell size={14} />
-                <span>Thông báo{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
                 aria-selected={tab === 'products'}
                 className={`admin-tab-btn ${tab === 'products' ? 'active' : ''}`}
                 onClick={() => setTab('products')}
               >
                 <Package size={14} />
                 <span>Kho &amp; Đăng mẫu ({displayProducts.length})</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'orders'}
-                className={`admin-tab-btn ${tab === 'orders' ? 'active' : ''}`}
-                onClick={() => {
-                  setTab('orders');
-                  loadProtectedAdminData();
-                }}
-              >
-                <FileSpreadsheet size={14} />
-                <span>Đơn đặt &amp; Excel ({orders.length})</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'inquiries'}
-                className={`admin-tab-btn ${tab === 'inquiries' ? 'active' : ''}`}
-                onClick={() => {
-                  setTab('inquiries');
-                  loadProtectedAdminData();
-                }}
-              >
-                <span>Đơn hỏi IG ({inquiries.length})</span>
               </button>
               <button
                 type="button"
@@ -1332,190 +791,6 @@ export function OwnerSettingsModal({
             {error && (
               <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
                 {error}
-              </div>
-            )}
-
-            {tab === 'notifications' && (
-              <div className="admin-orders-pane">
-                <div className="push-banner-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <div style={{ flex: 1, minWidth: '210px' }}>
-                      <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <BellRing size={15} />
-                        <span>Chuông báo đơn mới &amp; Dòng chữ chạy tự động</span>
-                      </strong>
-                      <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '3px', lineHeight: 1.45 }}>
-                        {pushState.mode === 'webpush' ? (
-                          <span style={{ color: '#13613c', fontWeight: 600 }}>
-                            ✓ Tự động bật: Chuông nền (kể cả khi tắt web) + dòng chữ chạy ngang trên đầu trang ({pushDeviceCount} thiết bị).
-                          </span>
-                        ) : pushState.mode === 'local' ? (
-                          <span style={{ color: '#13613c', fontWeight: 600 }}>
-                            ✓ Tự động bật: Chuông reo + thông báo nổi + dòng chữ chạy trên đầu trang.
-                          </span>
-                        ) : pushState.permission === 'denied' ? (
-                          <span style={{ color: '#b43c5c', fontWeight: 600 }}>
-                            Trình duyệt đang chặn thông báo — mở biểu tượng ổ khóa trên thanh địa chỉ → Cho phép Thông báo.
-                          </span>
-                        ) : (
-                          <span>
-                            Tự kích hoạt ngay khi bạn bấm bất kỳ đâu hoặc đăng nhập Admin (dòng chữ chạy báo đơn trên đầu trang vẫn hoạt động sẵn!).
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '3px' }}>
-                        Mẹo iPhone: mở Safari → bấm Chia sẻ → <strong>Thêm vào MH chính</strong> → mở lại app AIN để nhận báo kể cả khi tắt app.
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
-                      {pushState.mode === 'off' ? (
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '7px 12px', fontSize: '12.5px' }}
-                          disabled={pushBusy}
-                          onClick={handleToggleWebPush}
-                        >
-                          <BellRing size={13} />
-                          <span>{pushBusy ? 'Đang bật...' : 'Kích hoạt ngay'}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn-pick-card"
-                          style={{ padding: '7px 11px', fontSize: '12px' }}
-                          disabled={pushBusy}
-                          onClick={handleToggleWebPush}
-                        >
-                          <BellOff size={13} />
-                          <span>Tắt trên máy này</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                        disabled={pushBusy}
-                        onClick={handleTestWebPush}
-                      >
-                        <Bell size={13} />
-                        <span>Test chuông báo ngay</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-orders-toolbar">
-                  <div style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                    <strong>Hộp thư thông báo 3 kênh</strong> — Chưa đọc:{' '}
-                    <strong style={{ color: 'var(--ain-burgundy)' }}>{unreadCount}</strong>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                        onClick={handleMarkAllNotifsRead}
-                      >
-                        <Check size={13} />
-                        <span>Đánh dấu tất cả đã đọc</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn-pick-card"
-                      style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                      onClick={() => loadProtectedAdminData()}
-                    >
-                      <RefreshCw size={13} />
-                      <span>Làm mới</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="admin-list-scroll">
-                  {loadingNotifs ? (
-                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-                      Đang tải hộp thư thông báo...
-                    </div>
-                  ) : notifications.length === 0 ? (
-                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
-                      Chưa có thông báo mới. Khi có khách gửi đơn nhanh hoặc nhắn trực tiếp, thông báo sẽ hiện ngay tại đây, reo chuông báo trên web và chuyển về Gmail/Instagram.
-                    </div>
-                  ) : (
-                    notifications.map((n) => {
-                      const cleanCustomerIg = String(n.customerIg || '')
-                        .trim()
-                        .replace(/^@+/, '')
-                        .replace(/[^a-zA-Z0-9._]/g, '');
-                      return (
-                        <div
-                          key={n.id}
-                          className={`admin-notif-row ${!n.isRead ? 'admin-notif-unread' : ''}`}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                              {!n.isRead && (
-                                <span
-                                  style={{
-                                    width: '8px',
-                                    height: '8px',
-                                    borderRadius: '999px',
-                                    background: '#c62828',
-                                    display: 'inline-block',
-                                  }}
-                                />
-                              )}
-                              <span className="sheet-sync-badge" style={{ background: n.type === 'order' ? '#edf9f2' : '#f4eef7', color: n.type === 'order' ? '#13613c' : '#5e2b7a' }}>
-                                {n.type === 'order' ? 'Đơn đặt' : 'Tin nhắn'}
-                              </span>
-                              <strong style={{ fontSize: '13.5px' }}>{n.title}</strong>
-                            </div>
-                            <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                              {new Date(n.createdAt).toLocaleString('vi-VN')}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '12.5px', color: 'var(--ink-body)', lineHeight: 1.45 }}>
-                            {n.body}
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
-                            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                              {n.customerPhone ? `SĐT: ${n.customerPhone}` : ''}
-                              {n.customerPhone && n.customerIg ? ' · ' : ''}
-                              {n.customerIg ? `IG: ${n.customerIg}` : ''}
-                            </span>
-                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                              {cleanCustomerIg && (
-                                <a
-                                  href={`https://www.instagram.com/${cleanCustomerIg}/`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="btn-pick-card"
-                                  style={{ padding: '4px 9px', fontSize: '11.5px', textDecoration: 'none' }}
-                                >
-                                  <Instagram size={12} />
-                                  <span>Nhắn IG khách</span>
-                                </a>
-                              )}
-                              {!n.isRead && (
-                                <button
-                                  type="button"
-                                  className="btn-pick-card"
-                                  style={{ padding: '4px 9px', fontSize: '11.5px' }}
-                                  onClick={() => handleMarkNotifRead(n.id)}
-                                >
-                                  <Check size={12} />
-                                  <span>Đánh dấu đã đọc</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
               </div>
             )}
 
@@ -1803,247 +1078,13 @@ export function OwnerSettingsModal({
               </div>
             )}
 
-            {tab === 'orders' && (
-              <div className="admin-orders-pane">
-                <div className="admin-orders-toolbar">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    <a
-                      href="/api/orders/export.xls"
-                      download="AIN-don-hang.xls"
-                      className="btn-primary"
-                      style={{ padding: '8px 13px', fontSize: '13px', textDecoration: 'none' }}
-                    >
-                      <Download size={14} />
-                      <span>Tải Excel (.xls)</span>
-                    </a>
-                    <a
-                      href="/api/orders/export.csv"
-                      download="AIN-don-hang.csv"
-                      className="btn-pick-card"
-                      style={{ padding: '8px 12px', fontSize: '12.5px', textDecoration: 'none' }}
-                    >
-                      <FileSpreadsheet size={14} />
-                      <span>Tải CSV</span>
-                    </a>
-                    <button
-                      type="button"
-                      className="btn-pick-card"
-                      style={{ padding: '8px 12px', fontSize: '12.5px' }}
-                      onClick={() => setShowSheetsGuide((v) => !v)}
-                    >
-                      <span>{showSheetsGuide ? 'Ẩn cấu hình Google Sheets' : 'Tự động đổ vào Google Sheets'}</span>
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-pick-card"
-                    style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                    onClick={loadProtectedAdminData}
-                  >
-                    <RefreshCw size={13} />
-                    <span>Làm mới</span>
-                  </button>
-                </div>
-
-                {showSheetsGuide && (
-                  <div className="sheets-sync-card">
-                    <div style={{ fontWeight: 700, fontSize: '13.5px', marginBottom: '6px' }}>
-                      Cách tự động đồng bộ đơn sang Google Sheets / Excel:
-                    </div>
-                    <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '8px' }}>
-                      <strong>Cách 1 (Nhanh 5 giây, có mã bảo mật riêng của shop):</strong> Mở 1 file Google Sheets trống, dán công thức này vào ô <code>A1</code>:
-                    </div>
-                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '12px' }}>
-                      <input
-                        type="text"
-                        readOnly
-                        className="chat-input"
-                        style={{ fontSize: '12px', padding: '7px 10px' }}
-                        value={importDataFormula}
-                      />
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '7px 10px', fontSize: '12px', flexShrink: 0 }}
-                        onClick={async () => {
-                          await copyTextSafely(importDataFormula);
-                          setCopiedFormula(true);
-                          setTimeout(() => setCopiedFormula(false), 1800);
-                          onToast('Đã sao chép công thức Google Sheets bảo mật!');
-                        }}
-                      >
-                        {copiedFormula ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copiedFormula ? 'Đã chép' : 'Chép'}</span>
-                      </button>
-                    </div>
-
-                    <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginBottom: '6px' }}>
-                      <strong>Cách 2 (Đẩy tức thì qua Apps Script Webhook):</strong> Dán URL Web App Google Apps Script:
-                    </div>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                      <input
-                        type="url"
-                        className="chat-input"
-                        style={{ flex: 1, minWidth: '210px', fontSize: '12.5px', padding: '7px 10px' }}
-                        placeholder="https://script.google.com/macros/s/.../exec"
-                        value={sheetsWebhookUrl}
-                        onChange={(e) => setSheetsWebhookUrl(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '7px 12px', fontSize: '12.5px' }}
-                        disabled={savingWebhook}
-                        onClick={handleSaveWebhookOnly}
-                      >
-                        {savingWebhook ? 'Đang lưu...' : 'Lưu Webhook'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                        disabled={testingWebhook || !sheetsWebhookUrl.trim()}
-                        onClick={handleTestWebhook}
-                      >
-                        {testingWebhook ? 'Đang thử...' : 'Test gửi thử'}
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAppsScriptCode((v) => !v)}
-                      style={{
-                        border: 'none',
-                        background: 'none',
-                        color: 'var(--ain-burgundy)',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        padding: 0,
-                      }}
-                    >
-                      {showAppsScriptCode ? 'Ẩn mã Apps Script' : 'Xem 8 dòng mã Google Apps Script để tạo Webhook →'}
-                    </button>
-                    {showAppsScriptCode && (
-                      <pre className="apps-script-pre">{APPS_SCRIPT_SNIPPET}</pre>
-                    )}
-                  </div>
-                )}
-
-                <div className="admin-list-scroll">
-                  {loadingOrders ? (
-                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-                      Đang tải đơn hàng...
-                    </div>
-                  ) : orders.length === 0 ? (
-                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
-                      Chưa có đơn nào từ Form đặt hàng nhanh. Khi khách gửi đơn, thông tin sẽ tự động hiển thị tại đây và sẵn sàng tải về file Excel.
-                    </div>
-                  ) : (
-                    orders.map((o) => (
-                      <div key={o.id} className="admin-order-row">
-                        <div className="admin-order-head">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <strong>{o.orderCode}</strong>
-                            <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                              {new Date(o.createdAt).toLocaleString('vi-VN')}
-                            </span>
-                            {o.sheetSynced && (
-                              <span className="sheet-sync-badge">✓ Đã đẩy Sheet</span>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <select
-                              className="order-status-select"
-                              value={o.status}
-                              onChange={(e) => handleOrderStatusChange(o.id, e.target.value)}
-                              aria-label={`Trạng thái ${o.orderCode}`}
-                            >
-                              {ORDER_STATUSES.map((st) => (
-                                <option key={st} value={st}>
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              className="btn-pick-card"
-                              style={{ padding: '4px 7px', color: '#a1253a' }}
-                              onClick={() => handleDeleteOrder(o)}
-                              aria-label={`Xóa đơn ${o.orderCode}`}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="admin-order-body">
-                          <div>
-                            <strong>Khách:</strong> {o.customerName} · <strong>SĐT:</strong> {o.phone} ·{' '}
-                            <strong>IG:</strong> {o.customerIg}
-                          </div>
-                          <div>
-                            <strong>Địa chỉ:</strong> {o.address}
-                          </div>
-                          <div>
-                            <strong>Sản phẩm muốn mua:</strong> {o.productName}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-
-            {tab === 'inquiries' && (
-              <div className="admin-inquiries-pane">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                    Lưu tự động mỗi khi khách bấm đặt hàng hoặc gửi yêu cầu sang Instagram.
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-pick-card"
-                    style={{ padding: '6px 10px', fontSize: '12px' }}
-                    onClick={loadProtectedAdminData}
-                  >
-                    <RefreshCw size={13} />
-                    <span>Làm mới</span>
-                  </button>
-                </div>
-                <div className="admin-list-scroll">
-                  {loadingInq ? (
-                    <div style={{ padding: '20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-                      Đang tải dữ liệu...
-                    </div>
-                  ) : inquiries.length === 0 ? (
-                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px' }}>
-                      Chưa có lượt hỏi đơn nào được lưu. Khi khách bấm “Mua qua Instagram” hoặc “Gửi thẳng sang Instagram”, đơn sẽ xuất hiện ở đây.
-                    </div>
-                  ) : (
-                    inquiries.map((inq) => (
-                      <div key={inq.id} className="admin-inq-row">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--ink-muted)', marginBottom: '4px' }}>
-                          <strong>{inq.customerName || 'Khách ghé shop'} · {inq.source}</strong>
-                          <span>
-                            {inq.totalEstimate > 0 ? `~${formatVnd(inq.totalEstimate)} · ` : ''}
-                            {new Date(inq.createdAt).toLocaleString('vi-VN')}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '13px', whiteSpace: 'pre-line', color: 'var(--ink-cocoa)' }}>
-                          {inq.message}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-
             {tab === 'system' && (
               <div className="admin-system-pane">
                 <div className="sys-safety-banner">
                   <ShieldCheck size={18} style={{ flexShrink: 0 }} />
                   <div>
-                    <strong>Cam kết bảo vệ 100% dữ liệu khách hàng:</strong> Xoá bộ đệm &amp; phân luồng chỉ dọn RAM tạm thời — <strong>TUYỆT ĐỐI KHÔNG xoá</strong> đơn hàng, thông tin khách hay kho sản phẩm trên Turso.
+                    <strong>Chế độ Trưng bày 0% Dữ liệu người dùng:</strong> Website và Turso Cloud{' '}
+                    <strong>KHÔNG thu thập, KHÔNG lưu trữ</strong> đơn hàng hay thông tin cá nhân của khách. Xoá bộ đệm chỉ dọn RAM tạm thời, giữ nguyên kho sản phẩm.
                   </div>
                 </div>
 
@@ -2069,7 +1110,7 @@ export function OwnerSettingsModal({
                         RAM: <strong>{systemStatus.traffic.memoryMb.heapUsed} MB</strong> / {systemStatus.traffic.memoryMb.rss} MB RSS · Uptime: <strong>{systemStatus.traffic.uptimeSeconds}s</strong>
                       </div>
                       <div className="sys-lane-grid">
-                        {(['orders', 'ai', 'catalog_admin'] as const).map((laneKey) => {
+                        {(['ai', 'catalog_admin'] as const).map((laneKey) => {
                           const lane = systemStatus.traffic.lanes[laneKey];
                           if (!lane) return null;
                           return (
@@ -2140,57 +1181,6 @@ export function OwnerSettingsModal({
                     </button>
                   </div>
                 </div>
-
-                <div className="sys-section-card">
-                  <div className="sys-section-head">
-                    <strong>3. Xử lý &amp; Sao lưu dữ liệu khách hàng</strong>
-                    {systemStatus && (
-                      <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                        {systemStatus.dataHealth.counts.orders} đơn đặt · {systemStatus.dataHealth.needsNormalizationCount} cần chuẩn hoá · {systemStatus.dataHealth.counts.aiLogs} log AI
-                      </span>
-                    )}
-                  </div>
-                  <div className="sys-actions-row">
-                    <button
-                      type="button"
-                      className="btn-pick-card"
-                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                      disabled={normalizing}
-                      onClick={handleNormalizeCustomerData}
-                    >
-                      <Sparkles size={13} />
-                      <span>{normalizing ? 'Đang chuẩn hoá...' : 'Chuẩn hoá SĐT / @IG / Khoảng trắng'}</span>
-                    </button>
-                    <a
-                      href="/api/system/backup.json"
-                      download
-                      className="btn-primary"
-                      style={{ fontSize: '12.5px', padding: '8px 13px', textDecoration: 'none' }}
-                    >
-                      <HardDriveDownload size={13} />
-                      <span>Tải bản sao lưu toàn bộ (.json)</span>
-                    </a>
-                    <button
-                      type="button"
-                      className="btn-pick-card"
-                      style={{ fontSize: '12.5px', padding: '7px 12px' }}
-                      disabled={pruningLogs}
-                      onClick={handlePruneOldAiLogs}
-                    >
-                      {pruningLogs ? 'Đang dọn...' : 'Dọn log AI cũ (>30 ngày)'}
-                    </button>
-                  </div>
-                  {normalizeReport && normalizeReport.duplicateAlerts.length > 0 && (
-                    <div className="sys-dup-alert">
-                      <strong>Cảnh báo nghi trùng đơn (chỉ báo để shop kiểm tra, không tự xoá):</strong>
-                      {normalizeReport.duplicateAlerts.map((d) => (
-                        <div key={`${d.orderCodeA}-${d.orderCodeB}`}>
-                          • {d.orderCodeA} &amp; {d.orderCodeB} ({d.customerName} · {d.phone} · cách {d.minutesApart} phút)
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 
@@ -2198,30 +1188,18 @@ export function OwnerSettingsModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '420px', overflowY: 'auto', paddingRight: '4px' }}>
                 <div className="channel-status-strip">
                   <div className="channel-status-pill">
-                    <strong style={{ color: 'var(--ain-burgundy)' }}>1. Tài khoản Web (Realtime)</strong>
-                    <span style={{ color: '#13613c', fontWeight: 600 }}>Đang hoạt động · Chuông báo góc trên</span>
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>1. Chế độ pháp lý</strong>
+                    <span style={{ color: '#13613c', fontWeight: 600 }}>Trưng bày 0% dữ liệu người dùng</span>
                   </div>
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'rookie_club26'})</strong>
-                    <span style={{ color: '#13613c', fontWeight: 600 }}>Đang hoạt động · Nút nhắn khách 1 chạm</span>
-                  </div>
-                  <div className="channel-status-pill">
-                    <strong style={{ color: 'var(--ain-burgundy)' }}>3. Gmail ({notifyEmail || 'mafarender@gmail.com'})</strong>
-                    <span style={{ color: adminSecrets.emailMode === 'formsubmit' ? '#92400e' : '#13613c', fontWeight: 600 }}>
-                      {adminSecrets.emailMode === 'gmail_smtp'
-                        ? 'Gmail SMTP tức thì (~1 giây)'
-                        : adminSecrets.emailMode === 'resend'
-                          ? 'Resend API tức thì'
-                          : adminSecrets.emailMode === 'apps_script'
-                            ? 'Google Apps Script MailApp'
-                            : 'FormSubmit dự phòng (cài App Password để gửi 1s)'}
-                    </span>
+                    <span style={{ color: '#13613c', fontWeight: 600 }}>Khách tự soạn tin &amp; nhắn DM trực tiếp</span>
                   </div>
                 </div>
 
                 <form onSubmit={handleSaveSettings} className="sys-section-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)' }}>
-                    Thông tin cửa hàng, Instagram &amp; Kênh gửi Gmail tức thì
+                    Thông tin cửa hàng &amp; Kênh liên hệ Instagram
                   </strong>
                   <label style={{ fontSize: '13px', fontWeight: 600 }}>
                     Tên cửa hàng
@@ -2257,111 +1235,19 @@ export function OwnerSettingsModal({
                     />
                   </label>
                   <label style={{ fontSize: '13px', fontWeight: 600 }}>
-                    Email nhận thông báo đơn &amp; tin nhắn mới
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '5px' }}>
-                      <input
-                        type="email"
-                        className="chat-input"
-                        style={{ flex: 1, minWidth: '200px' }}
-                        value={notifyEmail}
-                        onChange={(e) => setNotifyEmail(e.target.value)}
-                        placeholder="mafarender@gmail.com"
-                      />
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ padding: '7px 11px', fontSize: '12.5px' }}
-                        disabled={testingEmail || !notifyEmail.trim()}
-                        onClick={handleTestNotifyEmail}
-                      >
-                        {testingEmail ? 'Đang gửi...' : 'Gửi email thử'}
-                      </button>
-                    </div>
+                    Link Google Form / Biểu mẫu ngoài (tuỳ chọn)
+                    <input
+                      type="url"
+                      className="chat-input"
+                      style={{ marginTop: '5px' }}
+                      value={externalOrderUrl}
+                      onChange={(e) => setExternalOrderUrl(e.target.value)}
+                      placeholder="https://docs.google.com/forms/... (để trống nếu chỉ nhận qua Instagram)"
+                    />
+                    <span style={{ display: 'block', marginTop: '4px', fontSize: '11.5px', fontWeight: 400, color: 'var(--ink-muted)' }}>
+                      Nếu điền link Google Form riêng, khách có thể mở thẳng form ngoài (dữ liệu nằm bên Google Form của bạn, không lưu trên web).
+                    </span>
                   </label>
-
-                  <div className="admin-form-grid">
-                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                      Gmail gửi đi (SMTP User)
-                      <input
-                        type="email"
-                        className="chat-input"
-                        style={{ marginTop: '4px' }}
-                        value={smtpUser}
-                        onChange={(e) => setSmtpUser(e.target.value)}
-                        placeholder="mafarender@gmail.com"
-                      />
-                    </label>
-                    <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                      Mật khẩu ứng dụng Gmail 16 ký tự{' '}
-                      {adminSecrets.hasSmtpPass && (
-                        <span style={{ color: '#13613c' }}>(✓ Đã lưu)</span>
-                      )}
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-                        <input
-                          type="password"
-                          className="chat-input"
-                          style={{ flex: 1 }}
-                          value={smtpPassInput}
-                          onChange={(e) => setSmtpPassInput(e.target.value)}
-                          placeholder={
-                            adminSecrets.hasSmtpPass
-                              ? 'Đã cấu hình (nhập mới nếu muốn đổi)'
-                              : 'abcd efgh ijkl mnop'
-                          }
-                        />
-                        {adminSecrets.hasSmtpPass && (
-                          <button
-                            type="button"
-                            className="btn-pick-card"
-                            style={{ padding: '6px 9px', fontSize: '11.5px' }}
-                            onClick={() => handleClearEmailSecret('clearSmtpPass')}
-                          >
-                            Xoá
-                          </button>
-                        )}
-                      </div>
-                    </label>
-                  </div>
-
-                  <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                    Resend API Key (tuỳ chọn, miễn phí 3.000 mail/tháng){' '}
-                    {adminSecrets.hasResendKey && (
-                      <span style={{ color: '#13613c' }}>(✓ Đã lưu)</span>
-                    )}
-                    <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-                      <input
-                        type="password"
-                        className="chat-input"
-                        style={{ flex: 1 }}
-                        value={resendKeyInput}
-                        onChange={(e) => setResendKeyInput(e.target.value)}
-                        placeholder={
-                          adminSecrets.hasResendKey
-                            ? 'Đã lưu key (nhập mới để thay)'
-                            : 're_xxxxxxxxx (nếu không dùng Gmail App Password)'
-                        }
-                      />
-                      {adminSecrets.hasResendKey && (
-                        <button
-                          type="button"
-                          className="btn-pick-card"
-                          style={{ padding: '6px 9px', fontSize: '11.5px' }}
-                          onClick={() => handleClearEmailSecret('clearResendKey')}
-                        >
-                          Xoá
-                        </button>
-                      )}
-                    </div>
-                  </label>
-
-                  <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-                    <MailCheck size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                    Để Gmail nhận thông báo <strong>tức thì 1 giây</strong> không phụ thuộc FormSubmit, vào{' '}
-                    <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--ain-burgundy)', fontWeight: 600 }}>
-                      Google App Passwords
-                    </a>{' '}
-                    tạo 1 mã 16 ký tự rồi dán vào ô trên và bấm Lưu cài đặt.
-                  </span>
 
                   <button type="submit" className="btn-primary" disabled={saving} style={{ alignSelf: 'flex-start' }}>
                     {saving ? 'Đang lưu vào DB...' : 'Lưu cài đặt shop'}
