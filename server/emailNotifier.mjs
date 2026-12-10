@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 const SOURCE_LABELS = {
   quick_order: 'Khung soạn đơn nhanh IG',
   chat_ig: 'Nút chat thẳng Instagram',
+  live_chat: 'Chat trực tiếp trên web',
   product_card: 'Bấm hỏi từ thẻ sản phẩm',
   test: 'Kiểm tra hệ thống từ Quản trị',
 };
@@ -42,10 +43,11 @@ function formatVietnamTime(date = new Date()) {
   }
 }
 
-function buildAlertEmailContent({ shop, source, itemSummary, itemCount, isTest }) {
+function buildAlertEmailContent({ shop, source, itemSummary, itemCount, isTest, replyUrl = '' }) {
   const shopName = String(shop?.name || 'AIN Korea').trim();
   const handle = String(shop?.handle || '@ain2026_').trim();
   const igUrl = String(shop?.instagramUrl || 'https://www.instagram.com/ain2026_/').trim();
+  const cleanReplyUrl = /^https?:\/\//i.test(String(replyUrl || '').trim()) ? String(replyUrl).trim() : '';
   const sourceLabel = SOURCE_LABELS[source] || SOURCE_LABELS.chat_ig;
   const cleanItems = String(itemSummary || 'Hỏi tư vấn / pick đồ Hàn').trim();
   const count = Math.max(0, Number(itemCount) || 0);
@@ -53,13 +55,16 @@ function buildAlertEmailContent({ shop, source, itemSummary, itemCount, isTest }
 
   const subject = isTest
     ? `[TEST] ${shopName} — Kiểm tra thông báo Email tức thì thành công`
-    : `[${shopName}] Có khách mới bấm ${sourceLabel}${count > 0 ? ` (${count} món)` : ''}`;
+    : source === 'live_chat'
+      ? `[${shopName}] Khách đang nhắn trực tiếp trên web!`
+      : `[${shopName}] Có khách mới bấm ${sourceLabel}${count > 0 ? ` (${count} món)` : ''}`;
 
   const text = [
     isTest ? `KIỂM TRA THÔNG BÁO EMAIL TỨC THÌ — ${shopName}` : `KHÁCH MỚI QUAN TÂM TRÊN WEB ${shopName}`,
     `• Nguồn: ${sourceLabel}`,
-    `• Món quan tâm: ${cleanItems}${count > 0 ? ` (${count} món)` : ''}`,
+    `• Nội dung / Món: ${cleanItems}${count > 0 ? ` (${count} món)` : ''}`,
     `• Thời gian (VN): ${timeStr}`,
+    ...(cleanReplyUrl ? [`• Trả lời khách ngay trên web: ${cleanReplyUrl}`] : []),
     `• Mở Instagram shop (${handle}): ${igUrl}`,
     '',
     'Lưu ý Zero-PII: Email chỉ báo tín hiệu ẩn danh, hoàn toàn không thu thập tên/SĐT/địa chỉ khách trên web.',
@@ -71,16 +76,21 @@ function buildAlertEmailContent({ shop, source, itemSummary, itemCount, isTest }
       ${isTest ? 'Kiểm tra hệ thống thông báo' : 'Thông báo tức thì · Zero-PII'}
     </div>
     <h2 style="margin:6px 0 12px;font-size:19px;color:#620d19;">
-      ${isTest ? `Kết nối Email ${escapeHtml(shopName)} hoạt động tốt!` : `Có khách vừa bấm đặt / tư vấn tại ${escapeHtml(shopName)}`}
+      ${isTest ? `Kết nối Email ${escapeHtml(shopName)} hoạt động tốt!` : source === 'live_chat' ? `Có khách đang nhắn trực tiếp trên web ${escapeHtml(shopName)}` : `Có khách vừa bấm đặt / tư vấn tại ${escapeHtml(shopName)}`}
     </h2>
     <div style="background:#ffffff;border:1px solid #f2dce0;border-radius:12px;padding:14px 16px;line-height:1.65;font-size:14px;">
       <div><strong>Kênh thao tác:</strong> ${escapeHtml(sourceLabel)}</div>
-      <div><strong>Món quan tâm:</strong> ${escapeHtml(cleanItems)}${count > 0 ? ` <strong>(${count} món)</strong>` : ''}</div>
+      <div><strong>Nội dung / Món:</strong> ${escapeHtml(cleanItems)}${count > 0 ? ` <strong>(${count} món)</strong>` : ''}</div>
       <div><strong>Thời gian (VN):</strong> ${escapeHtml(timeStr)}</div>
     </div>
-    <div style="margin:16px 0;">
-      <a href="${escapeHtml(igUrl)}" style="display:inline-block;padding:11px 20px;background:#8f1526;color:#ffffff;text-decoration:none;font-weight:700;border-radius:999px;font-size:14px;">
-        Mở Instagram ${escapeHtml(handle)} kiểm tra ngay
+    <div style="margin:16px 0;display:flex;flex-wrap:wrap;gap:8px;">
+      ${
+        cleanReplyUrl
+          ? `<a href="${escapeHtml(cleanReplyUrl)}" style="display:inline-block;padding:11px 20px;background:#8f1526;color:#ffffff;text-decoration:none;font-weight:700;border-radius:999px;font-size:14px;margin-right:8px;">Trả lời khách ngay trên web</a>`
+          : ''
+      }
+      <a href="${escapeHtml(igUrl)}" style="display:inline-block;padding:11px 20px;background:${cleanReplyUrl ? '#ffffff' : '#8f1526'};color:${cleanReplyUrl ? '#8f1526' : '#ffffff'};border:1px solid #8f1526;text-decoration:none;font-weight:700;border-radius:999px;font-size:14px;">
+        Mở Instagram ${escapeHtml(handle)}
       </a>
     </div>
     <div style="font-size:12px;color:#6d474e;border-top:1px dashed #e6c6cc;padding-top:10px;">
@@ -187,6 +197,7 @@ export async function sendZeroPiiAlertEmail({
   itemSummary = '',
   itemCount = 0,
   isTest = false,
+  replyUrl = '',
 }) {
   const startedAt = Date.now();
   stats.lastAttemptAt = new Date(startedAt).toISOString();
@@ -208,6 +219,7 @@ export async function sendZeroPiiAlertEmail({
     itemSummary,
     itemCount,
     isTest,
+    replyUrl,
   });
 
   const testWebhookUrl = String(process.env.EMAIL_WEBHOOK_TEST_URL || '').trim();
@@ -216,7 +228,7 @@ export async function sendZeroPiiAlertEmail({
       const resp = await fetchWithTimeout(testWebhookUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ to: toEmail, subject, source, itemSummary, itemCount, isTest, text, html }),
+        body: JSON.stringify({ to: toEmail, subject, source, itemSummary, itemCount, isTest, replyUrl, text, html }),
       }, 4000);
       if (!resp.ok) throw new Error(`Test webhook HTTP ${resp.status}`);
       return recordSendSuccess('test_webhook', toEmail, startedAt);

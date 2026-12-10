@@ -30,6 +30,16 @@ import {
 } from './db.mjs';
 import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
 import {
+  clearAllRooms,
+  deleteRoom,
+  getBuyerRoom,
+  getLiveChatStats,
+  listAdminRooms,
+  markRoomReadByAdmin,
+  postAdminReply,
+  postBuyerMessage,
+} from './liveChatStore.mjs';
+import {
   getCachedShopBundle,
   getShopCacheStats,
   getTrafficMetrics,
@@ -49,6 +59,7 @@ const EPHEMERAL_ALERT_MAX = 30;
 let ephemeralAlertSeq = 1;
 const ephemeralAlerts = [];
 const pingRateMap = new Map();
+const chatRateMap = new Map();
 const emailRateMap = new Map();
 const EMAIL_ALERT_COOLDOWN_MS = 15_000;
 
@@ -127,6 +138,7 @@ function pushEphemeralAlert({ source, itemSummary, itemCount }) {
   let title = 'Tín hiệu khách bấm IG';
   if (source === 'quick_order') title = 'Khách vừa bấm đặt qua IG';
   else if (source === 'chat_ig') title = 'Khách vừa mở chat gửi IG';
+  else if (source === 'live_chat') title = 'Khách nhắn trực tiếp trên web';
   else if (source === 'product_card') title = 'Khách vừa bấm Mua qua IG';
   else if (source === 'test') title = 'Thử chuông báo tín hiệu AIN';
 
@@ -1086,6 +1098,7 @@ app.get('/api/admin/me', async (req, res) => {
     }
     const secrets = await getAdminShopSecrets();
     const alertSnap = getUnreadAlertSnapshot();
+    const liveStats = getLiveChatStats();
     res.json({
       ok: true,
       authenticated: true,
@@ -1095,7 +1108,8 @@ app.get('/api/admin/me', async (req, res) => {
         displayName: session.displayName,
       },
       secrets,
-      unreadAlertsCount: alertSnap.unreadCount,
+      liveChatUnreadCount: liveStats.unreadForAdmin,
+      unreadAlertsCount: alertSnap.unreadCount + liveStats.unreadForAdmin,
       unreadTickerItems: alertSnap.recentUnread,
     });
   } catch {
@@ -1228,6 +1242,153 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
+function resolvePublicOrigin(req) {
+  const configured = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  if (/^https?:\/\//i.test(configured)) return configured.replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'ain-korea.onrender.com').split(',')[0].trim();
+  return `${proto}://${host}`;
+}
+
+function scheduleAsyncZeroPiiEmail({ ip, source, itemSummary, itemCount, shop, replyUrl = '' }) {
+  const now = Date.now();
+  if (ip) {
+    const prevEmailTs = emailRateMap.get(ip) || 0;
+    if (now - prevEmailTs < EMAIL_ALERT_COOLDOWN_MS) return;
+    emailRateMap.set(ip, now);
+    if (emailRateMap.size > 500) {
+      for (const [k, ts] of emailRateMap.entries()) {
+        if (now - ts > 120_000) emailRateMap.delete(k);
+      }
+    }
+  }
+  void (async () => {
+    try {
+      const emailCfg = await getEmailAlertConfig();
+      if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
+        if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
+      }
+      await sendZeroPiiAlertEmail({
+        config: emailCfg,
+        shop,
+        source,
+        itemSummary,
+        itemCount,
+        isTest: false,
+        replyUrl,
+      });
+    } catch {
+      // Non-fatal: web alert already delivered
+    }
+  })();
+}
+
+app.post('/api/live-chat/message', async (req, res) => {
+  try {
+    const ip =
+      String(req.headers['x-forwarded-for'] || req.ip || 'anon')
+        .split(',')[0]
+        .trim() || 'anon';
+    const now = Date.now();
+    const prevChat = chatRateMap.get(ip) || 0;
+    if (now - prevChat < 1200) {
+      return res.status(429).json({ ok: false, error: 'Bạn nhắn hơi nhanh, chờ 1 giây nhé.' });
+    }
+    chatRateMap.set(ip, now);
+
+    const { bundle } = await getCachedShopBundle(getShopBundle);
+    const productNames = Array.isArray(req.body?.productNames)
+      ? req.body.productNames.slice(0, 3).map((v) => sanitizeAlertLabel(v)).filter(Boolean)
+      : [];
+
+    const result = postBuyerMessage({
+      roomId: req.body?.roomId,
+      text: req.body?.text,
+      productNames,
+    });
+
+    const adminToken = extractAdminToken(req);
+    const adminSession = adminToken ? await getAdminSession(adminToken).catch(() => null) : null;
+    if (!adminSession) {
+      const preview = result.message.text.slice(0, 72);
+      pushEphemeralAlert({
+        source: 'live_chat',
+        itemSummary: `${result.room.label}: ${preview}`,
+        itemCount: productNames.length,
+      });
+      if (result.shouldEmailNotify) {
+        const replyUrl = `${resolvePublicOrigin(req)}/?adminTab=chat`;
+        scheduleAsyncZeroPiiEmail({
+          ip: '', // cooldown already governed per-room in liveChatStore (60s & 45s admin active)
+          source: 'live_chat',
+          itemSummary: `${result.room.label}: "${result.message.text.slice(0, 140)}"`,
+          itemCount: productNames.length,
+          shop: bundle?.shop,
+          replyUrl,
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      roomId: result.room.roomId,
+      label: result.room.label,
+      message: result.message,
+      hadPii: result.hadPii,
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không gửi được tin nhắn.',
+    });
+  }
+});
+
+app.get('/api/live-chat/messages', (req, res) => {
+  const roomId = String(req.query.roomId || '').trim();
+  const markRead = String(req.query.markRead || '') === '1';
+  if (!roomId) {
+    return res.json({ ok: true, exists: false, messages: [], unreadForBuyer: 0 });
+  }
+  const snap = getBuyerRoom(roomId, markRead);
+  res.json({ ok: true, ...snap });
+});
+
+app.get('/api/admin/live-chat/rooms', requireAdmin, (_req, res) => {
+  const data = listAdminRooms();
+  res.json({ ok: true, ephemeral: true, ttlMinutes: 120, ...data });
+});
+
+app.post('/api/admin/live-chat/rooms/:roomId/reply', requireAdmin, (req, res) => {
+  try {
+    const out = postAdminReply({
+      roomId: req.params.roomId,
+      text: req.body?.text,
+    });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không gửi được trả lời.',
+    });
+  }
+});
+
+app.post('/api/admin/live-chat/rooms/:roomId/read', requireAdmin, (req, res) => {
+  const found = markRoomReadByAdmin(req.params.roomId);
+  res.json({ ok: true, found, ...listAdminRooms() });
+});
+
+app.delete('/api/admin/live-chat/rooms/:roomId', requireAdmin, (req, res) => {
+  const deleted = deleteRoom(req.params.roomId);
+  res.json({ ok: true, deleted, ...listAdminRooms() });
+});
+
+app.delete('/api/admin/live-chat/rooms', requireAdmin, (_req, res) => {
+  const cleared = clearAllRooms();
+  res.json({ ok: true, cleared, rooms: [], totalUnreadForAdmin: 0 });
+});
+
 app.post('/api/ping-alert', async (req, res) => {
   try {
     // Distinguish logged-in Shop Admin actions from real Customer inquiries
@@ -1288,34 +1449,13 @@ app.post('/api/ping-alert', async (req, res) => {
     pushEphemeralAlert({ source, itemSummary, itemCount });
     res.json({ ok: true, ephemeral: true });
 
-    // Async instant Zero-PII email alert (15s per-IP cooldown, never blocks HTTP response)
-    const prevEmailTs = emailRateMap.get(ip) || 0;
-    if (now - prevEmailTs >= EMAIL_ALERT_COOLDOWN_MS) {
-      emailRateMap.set(ip, now);
-      if (emailRateMap.size > 500) {
-        for (const [k, ts] of emailRateMap.entries()) {
-          if (now - ts > 120_000) emailRateMap.delete(k);
-        }
-      }
-      void (async () => {
-        try {
-          const emailCfg = await getEmailAlertConfig();
-          if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
-            if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
-          }
-          await sendZeroPiiAlertEmail({
-            config: emailCfg,
-            shop: bundle?.shop,
-            source,
-            itemSummary,
-            itemCount,
-            isTest: false,
-          });
-        } catch {
-          // Non-fatal: web alert already delivered
-        }
-      })();
-    }
+    scheduleAsyncZeroPiiEmail({
+      ip,
+      source,
+      itemSummary,
+      itemCount,
+      shop: bundle?.shop,
+    });
   } catch {
     res.json({ ok: true, ephemeral: true });
   }
@@ -1350,11 +1490,13 @@ app.post('/api/admin/email/test', requireAdmin, async (_req, res) => {
 
 app.get('/api/admin/alerts', requireAdmin, (_req, res) => {
   const snap = getUnreadAlertSnapshot();
+  const liveStats = getLiveChatStats();
   res.json({
     ok: true,
     ephemeral: true,
     ttlMinutes: 60,
-    unreadCount: snap.unreadCount,
+    liveChatUnreadCount: liveStats.unreadForAdmin,
+    unreadCount: snap.unreadCount + liveStats.unreadForAdmin,
     tickerItems: snap.recentUnread,
     alerts: ephemeralAlerts.map(({ id, source, title, body, createdAt, isRead }) => ({
       id,
@@ -1465,6 +1607,7 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
           unreadCount: alertSnap.unreadCount,
           ttlMinutes: 60,
         },
+        liveChat: getLiveChatStats(),
         providersActiveCount: aiStatus.providers.filter((p) => p.callable && p.circuit_state === 'CLOSED').length,
         providersOpenCircuits: aiStatus.providers.filter((p) => p.circuit_state !== 'CLOSED').map((p) => p.id),
       },
@@ -1484,7 +1627,7 @@ app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
       : 'all';
 
     await getDbStatus();
-    const cleared = { catalogEntries: 0, aiEntries: 0, circuitsReset: 0, ephemeralAlertsCleared: 0 };
+    const cleared = { catalogEntries: 0, aiEntries: 0, circuitsReset: 0, ephemeralAlertsCleared: 0, liveChatRoomsCleared: 0 };
 
     if (scope === 'all' || scope === 'catalog') {
       cleared.catalogEntries = invalidateShopCache().cleared;
@@ -1498,6 +1641,7 @@ app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
     if (scope === 'all' || scope === 'alerts') {
       cleared.ephemeralAlertsCleared = ephemeralAlerts.length;
       ephemeralAlerts.length = 0;
+      cleared.liveChatRoomsCleared = clearAllRooms();
     }
 
     const afterStatus = await getDbStatus();

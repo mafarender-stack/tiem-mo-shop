@@ -90,12 +90,12 @@ export function App() {
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatTab, setChatTab] = useState<ChatTab>('zalo');
+  const [chatTab, setChatTab] = useState<ChatTab>('live');
   const [draftNote, setDraftNote] = useState('');
   const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<'notifications' | 'products' | 'system' | 'settings'>('products');
+  const [adminInitialTab, setAdminInitialTab] = useState<'chat' | 'notifications' | 'products' | 'system' | 'settings'>('products');
   const [isAdmin, setIsAdmin] = useState(false);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
@@ -129,6 +129,22 @@ export function App() {
 
   useEffect(() => {
     reloadCatalog();
+
+    const params = new URLSearchParams(window.location.search);
+    const adminTabParam = params.get('adminTab');
+    if (
+      adminTabParam === 'chat' ||
+      adminTabParam === 'notifications' ||
+      adminTabParam === 'products' ||
+      adminTabParam === 'system' ||
+      adminTabParam === 'settings'
+    ) {
+      setAdminInitialTab(adminTabParam);
+      setSettingsOpen(true);
+      params.delete('adminTab');
+      const qs = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    }
 
     fetch('/api/ai/status')
       .then((r) => r.json())

@@ -17,6 +17,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MessageCircle,
   Monitor,
   Package,
   Plus,
@@ -57,7 +58,26 @@ interface AdminUser {
   displayName: string;
 }
 
-export type AdminTab = 'notifications' | 'products' | 'sales' | 'system' | 'settings';
+export type AdminTab = 'chat' | 'notifications' | 'products' | 'sales' | 'system' | 'settings';
+
+interface LiveChatMessageItem {
+  id: string;
+  sender: 'buyer' | 'seller';
+  text: string;
+  createdAt: string;
+}
+
+interface LiveChatRoom {
+  roomId: string;
+  label: string;
+  unreadForAdmin: number;
+  lastMessageText: string;
+  lastSender: 'buyer' | 'seller';
+  updatedAt: string;
+  messages: LiveChatRoomMessage[];
+}
+
+type LiveChatRoomMessage = LiveChatMessageItem;
 
 interface EphemeralAlertItem {
   id: number;
@@ -457,6 +477,14 @@ export function OwnerSettingsModal({
       : 'unsupported',
   );
 
+  // RAM Live Buyer <-> Seller Chat Inbox (Zero-PII)
+  const [chatRooms, setChatRooms] = useState<LiveChatRoom[]>([]);
+  const [liveChatUnread, setLiveChatUnread] = useState(0);
+  const [selectedRoomId, setSelectedRoomId] = useState('');
+  const [chatReplyInput, setChatReplyInput] = useState('');
+  const [sendingChatReply, setSendingChatReply] = useState(false);
+  const [loadingChats, setLoadingChats] = useState(false);
+
   // Confirmed Sales Stats & Client-Side Excel Export (2-layer zero-PII Cloud)
   const [sales, setSales] = useState<ConfirmedSaleRecord[]>([]);
   const [salesSummary, setSalesSummary] = useState<ConfirmedSalesSummary>({
@@ -489,6 +517,32 @@ export function OwnerSettingsModal({
   const [loadingSystem, setLoadingSystem] = useState(false);
   const [clearingScope, setClearingScope] = useState('');
   const [sysNotice, setSysNotice] = useState('');
+
+  async function loadLiveChats(silent = false) {
+    if (!silent) setLoadingChats(true);
+    try {
+      const res = await fetch('/api/admin/live-chat/rooms').then((r) => r.json());
+      if (res?.ok) {
+        const list: LiveChatRoom[] = Array.isArray(res.rooms) ? res.rooms : [];
+        const totalUnread = Number(res.totalUnreadForAdmin || 0);
+        setLiveChatUnread((prevUnread) => {
+          if (silent && totalUnread > prevUnread) {
+            playShopOrderChime();
+          }
+          return totalUnread;
+        });
+        setChatRooms(list);
+        setSelectedRoomId((prev) => {
+          if (prev && list.some((r) => r.roomId === prev)) return prev;
+          return list[0]?.roomId || '';
+        });
+      }
+    } catch {
+      // ignore
+    } finally {
+      if (!silent) setLoadingChats(false);
+    }
+  }
 
   async function loadConfirmedSales() {
     setLoadingSales(true);
@@ -538,7 +592,7 @@ export function OwnerSettingsModal({
           setSaleDropdownProdId(prodsRes.products[0].id);
         }
       }
-      await Promise.all([loadAlerts(), loadConfirmedSales()]);
+      await Promise.all([loadAlerts(), loadConfirmedSales(), loadLiveChats(true)]);
     } catch {
       // ignore
     }
@@ -637,6 +691,14 @@ export function OwnerSettingsModal({
     }
   }, [open, initialTab]);
 
+  useEffect(() => {
+    if (!open || !adminUser) return;
+    const timer = setInterval(() => {
+      loadLiveChats(true);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [open, adminUser]);
+
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
     const q = prodSearch.trim().toLowerCase();
@@ -683,6 +745,9 @@ export function OwnerSettingsModal({
     setSystemStatus(null);
     setAlerts([]);
     setUnreadCount(0);
+    setChatRooms([]);
+    setLiveChatUnread(0);
+    setSelectedRoomId('');
     setSales([]);
     setSalesSummary({ totalOrders: 0, totalItems: 0, totalRevenue: 0, byProvince: [] });
     onAlertsUpdated?.(0, []);
@@ -963,6 +1028,63 @@ export function OwnerSettingsModal({
       await fetch('/api/admin/alerts', { method: 'DELETE' });
       await loadAlerts();
       onToast('Đã xoá sạch thông báo tạm thời trong RAM.');
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSelectChatRoom(roomId: string) {
+    setSelectedRoomId(roomId);
+    try {
+      const res = await fetch(`/api/admin/live-chat/rooms/${encodeURIComponent(roomId)}/read`, {
+        method: 'POST',
+      }).then((r) => r.json());
+      if (res?.ok && Array.isArray(res.rooms)) {
+        setChatRooms(res.rooms);
+        setLiveChatUnread(Number(res.totalUnreadForAdmin || 0));
+        await loadAlerts();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleSendChatReply(presetText?: string) {
+    const clean = (presetText ?? chatReplyInput).trim();
+    if (!clean || !selectedRoomId || sendingChatReply) return;
+    setSendingChatReply(true);
+    setError('');
+    try {
+      const resp = await fetch(`/api/admin/live-chat/rooms/${encodeURIComponent(selectedRoomId)}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không gửi được trả lời.');
+      }
+      if (!presetText) setChatReplyInput('');
+      await Promise.all([loadLiveChats(true), loadAlerts()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không gửi được trả lời.');
+    } finally {
+      setSendingChatReply(false);
+    }
+  }
+
+  async function handleDeleteChatRoom(roomId: string) {
+    try {
+      const res = await fetch(`/api/admin/live-chat/rooms/${encodeURIComponent(roomId)}`, {
+        method: 'DELETE',
+      }).then((r) => r.json());
+      if (res?.ok) {
+        const list: LiveChatRoom[] = Array.isArray(res.rooms) ? res.rooms : [];
+        setChatRooms(list);
+        setLiveChatUnread(Number(res.totalUnreadForAdmin || 0));
+        setSelectedRoomId(list[0]?.roomId || '');
+        await loadAlerts();
+      }
     } catch {
       // ignore
     }
@@ -1686,6 +1808,19 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
+                aria-selected={tab === 'chat'}
+                className={`admin-tab-btn ${tab === 'chat' ? 'active' : ''}`}
+                onClick={() => {
+                  setTab('chat');
+                  loadLiveChats(false);
+                }}
+              >
+                <MessageCircle size={14} />
+                <span>Chat khách{liveChatUnread > 0 ? ` (${liveChatUnread})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={tab === 'notifications'}
                 className={`admin-tab-btn ${tab === 'notifications' ? 'active' : ''}`}
                 onClick={() => {
@@ -1747,6 +1882,151 @@ export function OwnerSettingsModal({
             {error && (
               <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
                 {error}
+              </div>
+            )}
+
+            {tab === 'chat' && (
+              <div className="admin-orders-pane">
+                <div className="admin-orders-toolbar">
+                  <div style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
+                    <strong>Chat trực tiếp với khách trên web</strong> (RAM tạm thời · tự xoá sau 2 giờ) — Chưa đọc:{' '}
+                    <strong style={{ color: 'var(--ain-burgundy)' }}>{liveChatUnread}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    style={{ padding: '6px 10px', fontSize: '12px' }}
+                    onClick={() => loadLiveChats(false)}
+                  >
+                    <RefreshCw size={13} />
+                    <span>{loadingChats ? 'Đang tải...' : 'Làm mới'}</span>
+                  </button>
+                </div>
+
+                {chatRooms.length === 0 ? (
+                  <div style={{ padding: '26px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '13.5px', border: '1px dashed var(--border-soft)', borderRadius: '14px' }}>
+                    Chưa có phiên chat nào đang mở. Khi khách mở nút <strong>Chat Shop &amp; AI</strong> góc dưới bên phải để nhắn tin, tin nhắn sẽ hiện ngay ở đây (và báo về Email nếu chủ shop không mở web).
+                  </div>
+                ) : (
+                  (() => {
+                    const activeRoom = chatRooms.find((r) => r.roomId === selectedRoomId) || chatRooms[0];
+                    return (
+                      <div className="admin-chat-grid">
+                        <div className="admin-chat-sidebar">
+                          {chatRooms.map((r) => (
+                            <div
+                              key={r.roomId}
+                              className={`admin-chat-room-btn ${activeRoom?.roomId === r.roomId ? 'active' : ''}`}
+                              onClick={() => handleSelectChatRoom(r.roomId)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleSelectChatRoom(r.roomId);
+                                }
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                                <strong style={{ fontSize: '13px', color: 'var(--ain-burgundy)' }}>{r.label}</strong>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                  {r.unreadForAdmin > 0 && (
+                                    <span className="nav-count-pill" style={{ position: 'static', transform: 'none' }}>
+                                      {r.unreadForAdmin}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    aria-label={`Đóng ${r.label}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteChatRoom(r.roomId);
+                                    }}
+                                    style={{ border: 'none', background: 'none', color: 'var(--ink-muted)', padding: '2px', cursor: 'pointer' }}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="admin-chat-preview">{r.lastMessageText}</div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {activeRoom && (
+                          <div className="admin-chat-thread">
+                            <div className="admin-chat-thread-head">
+                              <div>
+                                <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)' }}>{activeRoom.label}</strong>
+                                <span style={{ marginLeft: '8px', fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                                  Ẩn danh · Tự che SĐT/Email nếu khách lỡ nhập
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="admin-chat-messages">
+                              {activeRoom.messages.map((m) => (
+                                <div key={m.id} className={`live-msg-row ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
+                                  <div className={`live-msg-bubble ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
+                                    <div className="live-msg-meta">
+                                      {m.sender === 'seller' ? 'Bạn (Shop)' : activeRoom.label} ·{' '}
+                                      {new Date(m.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                    </div>
+                                    <div>{m.text}</div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="quick-chips" style={{ padding: '0 2px' }}>
+                              {[
+                                'Còn nhận pick nha bạn ơi! Bạn nhắn sang IG @ain2026_ để shop gửi ảnh thật & chốt bill nhé.',
+                                'Hàng pick trực tiếp tại Hàn, đợt thứ 2 về sau 7–14 ngày ạ!',
+                                'Bạn thích mẫu nào hoặc ngân sách bao nhiêu để shop tư vấn thêm nha?',
+                              ].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  className="quick-chip-btn"
+                                  disabled={sendingChatReply}
+                                  onClick={() => handleSendChatReply(preset)}
+                                >
+                                  {preset.slice(0, 38)}...
+                                </button>
+                              ))}
+                            </div>
+
+                            <form
+                              className="ai-chat-form"
+                              style={{ padding: 0, borderTop: 'none' }}
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                handleSendChatReply();
+                              }}
+                            >
+                              <input
+                                type="text"
+                                className="chat-input"
+                                placeholder={`Nhắn trả lời ${activeRoom.label} ngay...`}
+                                value={chatReplyInput}
+                                onChange={(e) => setChatReplyInput(e.target.value)}
+                              />
+                              <button
+                                type="submit"
+                                className="btn-primary"
+                                style={{ padding: '9px 14px', borderRadius: '12px' }}
+                                disabled={sendingChatReply || !chatReplyInput.trim()}
+                              >
+                                <Send size={14} />
+                                <span>Gửi</span>
+                              </button>
+                            </form>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
+                )}
               </div>
             )}
 
