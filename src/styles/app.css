@@ -4176,69 +4176,291 @@ a {
 
 /* ================= MEGA V3 UPGRADES: DARK MODE, STATUS, PROOF GALLERY, COMPARE, WISHLIST, CALENDAR & E-CARD ================= */
 
-html[data-theme='dark'] {
-  --bg-milk: #171013;
-  --surface-cloud: #22171b;
-  --surface-cream: #2b1d22;
-  --tint-blush: #352028;
-  --tint-lavender: #2d1f29;
-  --tint-butter: #332620;
-  --tint-matcha: #1d2d25;
+:root[data-theme='dark'],
+:root[data-season][data-theme='dark'] {
+  color-scheme: dark;
 
-  --ink-cocoa: #f6eaee;
-  --ink-muted: #d7bcc4;
-  --ink-soft: #a98992;
+  --bg-milk: #140f12;
+  --surface-cloud: #1f171b;
+  --surface-cream: #2a1e24;
+  --tint-blush: #35212a;
+  --tint-lavender: #2d1f2b;
+  --tint-butter: #31251f;
+  --tint-matcha: #1c2e25;
 
-  --ain-burgundy: #f0768a;
-  --ain-burgundy-deep: #ff9aab;
-  --ain-cream-pink: #4a2631;
+  --ink-cocoa: #faf1f4;
+  --ink-muted: #dac2ca;
+  --ink-soft: #b2939e;
 
-  --accent-berry: #d84b65;
-  --accent-berry-hover: #ea617a;
-  --accent-sage: #58c289;
-  --accent-zalo: #d84b65;
-  --accent-zalo-hover: #ea617a;
+  --ain-burgundy: #f4869a;
+  --ain-burgundy-deep: #ffacb9;
+  --ain-cream-pink: #4a2632;
 
-  --border-soft: rgba(245, 200, 210, 0.14);
-  --border-warm: rgba(245, 200, 210, 0.25);
+  --accent-berry: #dc4a66;
+  --accent-berry-hover: #ee627c;
+  --accent-sage: #58c98f;
+  --accent-zalo: #dc4a66;
+  --accent-zalo-hover: #ee627c;
 
-  --shadow-card: 0 12px 30px -12px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-float: 0 22px 48px -14px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.35);
+  --border-soft: rgba(255, 214, 224, 0.16);
+  --border-warm: rgba(255, 214, 224, 0.28);
 
-  --season-bg-glow: radial-gradient(circle at 12% 8%, rgba(216, 75, 101, 0.16) 0%, transparent 44%),
-    radial-gradient(circle at 88% 12%, rgba(240, 118, 138, 0.1) 0%, transparent 38%);
+  --shadow-card: 0 12px 30px -12px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 22px 48px -14px rgba(0, 0, 0, 0.78), 0 4px 14px rgba(0, 0, 0, 0.45);
+
+  --season-bg-glow: radial-gradient(circle at 12% 8%, rgba(220, 74, 102, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(244, 134, 154, 0.1) 0%, transparent 40%);
+  --season-pill-bg: #321d26;
+  --season-pill-ink: #ff9eb0;
 }
 
-html[data-theme='dark'] .navbar {
-  background: rgba(25, 17, 20, 0.88);
-  border-bottom-color: rgba(245, 200, 210, 0.14);
+:root[data-theme='dark'] .navbar {
+  background: rgba(20, 15, 18, 0.9);
+  border-bottom-color: var(--border-soft);
 }
 
-html[data-theme='dark'] .product-card,
-html[data-theme='dark'] .modal-card,
-html[data-theme='dark'] .sys-section-card,
-html[data-theme='dark'] .admin-hero-card,
-html[data-theme='dark'] .live-msg-bubble.seller,
-html[data-theme='dark'] .admin-chat-room-btn,
-html[data-theme='dark'] .proof-gallery-card,
-html[data-theme='dark'] .sale-calendar-box,
-html[data-theme='dark'] .shared-wish-banner,
-html[data-theme='dark'] .compare-float-bar,
-html[data-theme='dark'] .ecard-cta-strip,
-html[data-theme='dark'] .intermediary-notice-bar,
-html[data-theme='dark'] .footer-disclaimer-box {
+:root[data-theme='dark'] .nav-admin-btn,
+:root[data-theme='dark'] .nav-admin-bell,
+:root[data-theme='dark'] .nav-zalo-btn,
+:root[data-theme='dark'] .back-to-top-btn,
+:root[data-theme='dark'] .btn-pick-card,
+:root[data-theme='dark'] .page-num-btn,
+:root[data-theme='dark'] .modal-util-btn,
+:root[data-theme='dark'] .modal-close {
+  background: var(--surface-cream);
+  color: var(--ink-cocoa);
+  border-color: var(--border-warm);
+}
+
+:root[data-theme='dark'] .nav-admin-btn:hover,
+:root[data-theme='dark'] .nav-admin-bell:hover,
+:root[data-theme='dark'] .nav-zalo-btn:hover,
+:root[data-theme='dark'] .back-to-top-btn:hover,
+:root[data-theme='dark'] .btn-pick-card:hover,
+:root[data-theme='dark'] .page-num-btn:hover:not(:disabled) {
+  background: #38262e;
+  color: #ffffff;
+  border-color: var(--ain-burgundy);
+}
+
+:root[data-theme='dark'] .btn-pick-card.picked {
+  background: #1d3629;
+  border-color: rgba(88, 201, 143, 0.45);
+  color: #8ee6b6;
+}
+
+:root[data-theme='dark'] .nav-admin-bell.has-unread {
+  background: #3d212b;
+  border-color: #f4869a;
+}
+
+:root[data-theme='dark'] .nav-count-pill {
+  background: #dc4a66;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .pill-btn {
+  background: var(--surface-cloud);
+  color: var(--ink-muted);
+  border-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .pill-btn:hover {
+  border-color: var(--border-warm);
+  color: var(--ink-cocoa);
+}
+
+:root[data-theme='dark'] .pill-btn.active {
+  background: #dc4a66;
+  border-color: #dc4a66;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .pill-btn.subtle.active {
+  background: #3d212b;
+  border-color: #f4869a;
+  color: #ffd5de;
+}
+
+:root[data-theme='dark'] .catalog-select,
+:root[data-theme='dark'] .order-status-select,
+:root[data-theme='dark'] .search-input,
+:root[data-theme='dark'] .chat-input,
+:root[data-theme='dark'] .chat-textarea,
+:root[data-theme='dark'] .studio-textarea {
+  background: var(--surface-cream);
+  color: var(--ink-cocoa);
+  border-color: var(--border-warm);
+}
+
+:root[data-theme='dark'] .catalog-select option,
+:root[data-theme='dark'] .order-status-select option,
+:root[data-theme='dark'] select.chat-input option {
+  background: #1f171b;
+  color: #faf1f4;
+}
+
+:root[data-theme='dark'] .illus-caption-tag {
+  background: rgba(20, 15, 18, 0.86);
+  border-color: rgba(255, 214, 224, 0.24);
+  color: #f7e9ed;
+}
+
+:root[data-theme='dark'] .illus-caption-tag.is-real-photo {
+  background: rgba(19, 97, 60, 0.92);
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .product-badge,
+:root[data-theme='dark'] .wishlist-heart-btn {
+  background: rgba(26, 19, 23, 0.92);
+  border-color: var(--border-warm);
+  color: var(--ink-cocoa);
+}
+
+:root[data-theme='dark'] .wishlist-heart-btn.active {
+  background: #dc4a66;
+  border-color: #dc4a66;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .promo-cutoff-bar {
+  background: linear-gradient(90deg, #21161b 0%, #2a1d22 50%, #21161b 100%);
+  border-bottom-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .cutoff-countdown-pill,
+:root[data-theme='dark'] .promo-banner-pill {
+  background: var(--surface-cream);
+  color: var(--ink-cocoa);
+  border-color: var(--border-warm);
+}
+
+:root[data-theme='dark'] .hero-grid {
+  background: linear-gradient(135deg, #21181c 0%, #291b21 58%, #21181c 100%);
+}
+
+:root[data-theme='dark'] .hero-status-chip {
+  background: rgba(24, 17, 20, 0.94);
+  color: var(--ink-cocoa);
+  border-color: var(--border-warm);
+}
+
+:root[data-theme='dark'] .ai-studio-card {
+  background: linear-gradient(135deg, #21171b 0%, #2b1b22 55%, #21171b 100%);
+}
+
+:root[data-theme='dark'] .product-card,
+:root[data-theme='dark'] .combo-card,
+:root[data-theme='dark'] .krw-calc-card,
+:root[data-theme='dark'] .quick-order-card,
+:root[data-theme='dark'] .trust-pillar-card,
+:root[data-theme='dark'] .how-step-card,
+:root[data-theme='dark'] .faq-item,
+:root[data-theme='dark'] .feedback-card,
+:root[data-theme='dark'] .modal-card,
+:root[data-theme='dark'] .modal-related-card,
+:root[data-theme='dark'] .chatbox-panel,
+:root[data-theme='dark'] .sys-section-card,
+:root[data-theme='dark'] .admin-hero-card,
+:root[data-theme='dark'] .admin-notif-row,
+:root[data-theme='dark'] .admin-chat-room-btn,
+:root[data-theme='dark'] .admin-chat-messages,
+:root[data-theme='dark'] .analytics-panel,
+:root[data-theme='dark'] .analytics-kpi,
+:root[data-theme='dark'] .analytics-chart-box,
+:root[data-theme='dark'] .channel-status-pill,
+:root[data-theme='dark'] .live-msg-bubble.seller,
+:root[data-theme='dark'] .proof-gallery-card,
+:root[data-theme='dark'] .sale-calendar-box,
+:root[data-theme='dark'] .shared-wish-banner,
+:root[data-theme='dark'] .compare-float-bar,
+:root[data-theme='dark'] .ecard-cta-strip,
+:root[data-theme='dark'] .intermediary-notice-bar,
+:root[data-theme='dark'] .footer-disclaimer-box,
+:root[data-theme='dark'] .recent-viewed-strip,
+:root[data-theme='dark'] .recent-viewed-chip,
+:root[data-theme='dark'] .combo-picker-chip {
   background: var(--surface-cloud);
   color: var(--ink-cocoa);
   border-color: var(--border-soft);
 }
 
-html[data-theme='dark'] .chat-input,
-html[data-theme='dark'] .studio-textarea,
-html[data-theme='dark'] .live-chat-box,
-html[data-theme='dark'] .sale-calendar-item {
+:root[data-theme='dark'] .krw-calc-result,
+:root[data-theme='dark'] .studio-analysis-box,
+:root[data-theme='dark'] .quick-order-notes,
+:root[data-theme='dark'] .admin-chat-thread,
+:root[data-theme='dark'] .live-chat-box,
+:root[data-theme='dark'] .story-preview-wrap,
+:root[data-theme='dark'] .hero-admin-manager,
+:root[data-theme='dark'] .hero-dropzone,
+:root[data-theme='dark'] .hero-sliders-box,
+:root[data-theme='dark'] .hero-device-toggle,
+:root[data-theme='dark'] .combo-mini-item,
+:root[data-theme='dark'] .sale-calendar-item,
+:root[data-theme='dark'] .order-selected-item,
+:root[data-theme='dark'] .analytics-vbar-track,
+:root[data-theme='dark'] .analytics-hbar-track,
+:root[data-theme='dark'] .faq-trigger:hover {
   background: var(--surface-cream);
   color: var(--ink-cocoa);
   border-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .studio-chip,
+:root[data-theme='dark'] .order-mode-btn,
+:root[data-theme='dark'] .hero-device-btn {
+  background: var(--surface-cream);
+  color: var(--ink-muted);
+  border-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .studio-chip.active,
+:root[data-theme='dark'] .order-mode-btn.active,
+:root[data-theme='dark'] .hero-device-btn.active,
+:root[data-theme='dark'] .combo-picker-chip.active {
+  background: #dc4a66;
+  border-color: #dc4a66;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .stock-status-pill.is-in-stock {
+  background: #1c3528;
+  color: #8ce5b4;
+  border-color: rgba(140, 229, 180, 0.3);
+}
+
+:root[data-theme='dark'] .stock-status-pill.is-out {
+  background: #2f2327;
+  color: #d0b8c0;
+  border-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .product-price-note.is-fixed {
+  color: #7ee3ad;
+}
+
+:root[data-theme='dark'] .vacation-banner-pill {
+  background: #382a14;
+  color: #ffd788;
+  border-color: rgba(255, 215, 136, 0.32);
+}
+
+:root[data-theme='dark'] .product-cat-label.snack {
+  color: #f0a875;
+}
+
+:root[data-theme='dark'] .product-cat-label.fashion {
+  color: #b7a8f5;
+}
+
+:root[data-theme='dark'] .product-cat-label.other {
+  color: #e4a3bc;
+}
+
+:root[data-theme='dark'] .footer {
+  background: #100b0d;
+  border-top-color: var(--border-soft);
 }
 
 .vacation-banner-pill {
