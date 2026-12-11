@@ -185,14 +185,24 @@ export function GreetingCardModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card" style={{ maxWidth: '820px' }}>
+      <div className="modal-card ecard-modal-card">
         <button type="button" className="modal-close" onClick={onClose} aria-label="Đóng">
           <X size={18} />
         </button>
 
-        <div className="story-studio-grid" style={{ maxHeight: 'none' }}>
+        <div className="story-studio-grid ecard-modal-grid" style={{ maxHeight: 'none' }}>
           <div className="story-studio-controls">
-            <strong style={{ fontSize: '18px', fontFamily: 'var(--font-display)', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+            <strong
+              style={{
+                fontSize: '18px',
+                fontFamily: 'var(--font-display)',
+                color: 'var(--ain-burgundy)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                paddingRight: '34px',
+              }}
+            >
               <Heart size={18} />
               <span>Tạo thiệp chúc mừng viết tay / E-Card</span>
             </strong>

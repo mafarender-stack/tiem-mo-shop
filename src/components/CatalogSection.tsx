@@ -543,11 +543,11 @@ export function CatalogSection({
               if (e.target === e.currentTarget) setCompareOpen(false);
             }}
           >
-            <div className="modal-card" style={{ maxWidth: '860px' }}>
+            <div className="modal-card compare-modal-card">
               <button type="button" className="modal-close" onClick={() => setCompareOpen(false)} aria-label="Đóng">
                 <X size={18} />
               </button>
-              <h3 style={{ margin: '0 0 14px', fontFamily: 'var(--font-display)', color: 'var(--ain-burgundy)' }}>
+              <h3 style={{ margin: '0 0 14px', paddingRight: '36px', fontFamily: 'var(--font-display)', color: 'var(--ain-burgundy)' }}>
                 So sánh chi tiết ({compareProducts.length} sản phẩm)
               </h3>
               <div className="compare-table-wrap">
