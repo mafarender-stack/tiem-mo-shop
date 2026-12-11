@@ -35,13 +35,22 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import type { CategoryItem, GiftCombo, Product, ShopInfo, StoreId } from '../types';
+import type {
+  CategoryItem,
+  GiftCombo,
+  Product,
+  ProductStockStatus,
+  ProductVariant,
+  ShopInfo,
+  StoreId,
+} from '../types';
 import { formatPriceRangeOrFixed, formatVnd, getPriceNoteLabel } from '../utils/instagram';
 import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminCombosManager } from './AdminCombosManager';
+import { AdminOpsTools } from './AdminOpsTools';
 import { AdminStoryStudio } from './AdminStoryStudio';
 
 interface DbStatusInfo {
@@ -62,6 +71,7 @@ interface AdminUser {
   id: number;
   username: string;
   displayName: string;
+  role?: string;
 }
 
 export type AdminTab =
@@ -381,7 +391,8 @@ async function compressImageToDataUrl(file: File): Promise<string> {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.84);
+    const webpUrl = canvas.toDataURL('image/webp', 0.85);
+    return webpUrl.startsWith('data:image/webp') ? webpUrl : canvas.toDataURL('image/jpeg', 0.84);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -458,8 +469,14 @@ export function OwnerSettingsModal({
   const [emailTestFeedback, setEmailTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
   const [krwRateInput, setKrwRateInput] = useState(String(shop.krwRate ?? 19.5));
+  const [krwMarginInput, setKrwMarginInput] = useState(String(shop.krwMargin ?? 0));
+  const [fetchingRate, setFetchingRate] = useState(false);
   const [pickFeePercentInput, setPickFeePercentInput] = useState(String(shop.pickFeePercent ?? 10));
   const [pickFixedFeeInput, setPickFixedFeeInput] = useState(String(shop.pickFixedFee ?? 25000));
+  const [vacationEnabled, setVacationEnabled] = useState(Boolean(shop.vacationEnabled));
+  const [vacationMessage, setVacationMessage] = useState(
+    shop.vacationMessage || 'Shop đang tạm nghỉ đi pick đợt mới tại Hàn — khách vẫn gửi tin nhắn/đặt trước qua IG nhé!',
+  );
   const [promoBannerEnabled, setPromoBannerEnabled] = useState(Boolean(shop.promoBannerEnabled));
   const [promoBannerText, setPromoBannerText] = useState(
     shop.promoBannerText || 'Olive Young & Daiso Korea đang nhiều mẫu xinh — chốt đơn pick Thứ 2 hàng tuần!',
@@ -502,6 +519,10 @@ export function OwnerSettingsModal({
   const [formDescription, setFormDescription] = useState('');
   const [formDetailsText, setFormDetailsText] = useState('');
   const [formTagsText, setFormTagsText] = useState('');
+  const [formStockStatus, setFormStockStatus] = useState<ProductStockStatus>('pick');
+  const [formIsRealPhoto, setFormIsRealPhoto] = useState<number>(0);
+  const [formVariantsText, setFormVariantsText] = useState('');
+  const [autofillingProd, setAutofillingProd] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
 
@@ -713,8 +734,13 @@ export function OwnerSettingsModal({
     setGreeting(shop.greeting || '');
     setExternalOrderUrl(shop.externalOrderUrl || '');
     setKrwRateInput(String(shop.krwRate ?? 19.5));
+    setKrwMarginInput(String(shop.krwMargin ?? 0));
     setPickFeePercentInput(String(shop.pickFeePercent ?? 10));
     setPickFixedFeeInput(String(shop.pickFixedFee ?? 25000));
+    setVacationEnabled(Boolean(shop.vacationEnabled));
+    setVacationMessage(
+      shop.vacationMessage || 'Shop đang tạm nghỉ đi pick đợt mới tại Hàn — khách vẫn gửi tin nhắn/đặt trước qua IG nhé!',
+    );
     setPromoBannerEnabled(Boolean(shop.promoBannerEnabled));
     setPromoBannerText(
       shop.promoBannerText || 'Olive Young & Daiso Korea đang nhiều mẫu xinh — chốt đơn pick Thứ 2 hàng tuần!',
@@ -1186,6 +1212,9 @@ export function OwnerSettingsModal({
         : '',
     );
     setFormTagsText('');
+    setFormStockStatus('pick');
+    setFormIsRealPhoto(0);
+    setFormVariantsText('');
   }
 
   function openCreateProductForm() {
@@ -1220,6 +1249,15 @@ export function OwnerSettingsModal({
     setFormDescription(p.description || '');
     setFormDetailsText((p.details || []).join('\n'));
     setFormTagsText((p.tags || []).join(', '));
+    setFormStockStatus(p.stockStatus || 'pick');
+    setFormIsRealPhoto(typeof p.isRealPhoto === 'number' ? p.isRealPhoto : 0);
+    setFormVariantsText(
+      Array.isArray(p.variants) && p.variants.length > 0
+        ? p.variants
+            .map((v) => (v.price && v.price > 0 ? `${v.label} | ${v.price}` : v.label))
+            .join('\n')
+        : '',
+    );
     setShowProdEditor(true);
   }
 
@@ -1320,6 +1358,83 @@ export function OwnerSettingsModal({
     });
   }
 
+  function parseVariantsInput(text: string): ProductVariant[] {
+    return text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 20)
+      .map((line, idx) => {
+        const [rawLabel, rawPrice] = line.split('|');
+        const label = (rawLabel || '').trim().slice(0, 60);
+        const parsedPrice = rawPrice ? Math.round(Number(rawPrice.replace(/[^\d]/g, ''))) : 0;
+        return {
+          id: `var-${idx + 1}`,
+          label,
+          ...(parsedPrice > 0 ? { price: parsedPrice } : {}),
+        };
+      })
+      .filter((v) => v.label.length > 0);
+  }
+
+  async function handleAiAutofillProduct() {
+    if (!formName.trim()) {
+      setError('Nhập tên sản phẩm trước để AI gợi ý mô tả & từ khóa nha.');
+      return;
+    }
+    setAutofillingProd(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/ai/autofill-product', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formName.trim(),
+          category: formCategory,
+          stores: formStores,
+          unit: formUnit.trim() || 'món',
+          priceMin: Number(formPriceMin || 0),
+        }),
+      });
+      const data = await resp.json();
+      const d = data?.draft || data;
+      if (!resp.ok || !data?.ok || (!d?.shortDesc && !d?.description)) {
+        throw new Error(data?.error || 'AI chưa tạo được mô tả mẫu.');
+      }
+      if (d.shortDesc) setFormShortDesc(d.shortDesc);
+      if (d.description) setFormDescription(d.description);
+      if (Array.isArray(d.details) && d.details.length > 0) setFormDetailsText(d.details.join('\n'));
+      if (Array.isArray(d.tags) && d.tags.length > 0) setFormTagsText(d.tags.join(', '));
+      if (!formUnit && d.unit) setFormUnit(d.unit);
+      if (!formBadge && d.badge) setFormBadge(d.badge);
+      onToast('AI đã viết xong mô tả & từ khóa chuẩn Hàn!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi AI gợi ý sản phẩm.');
+    } finally {
+      setAutofillingProd(false);
+    }
+  }
+
+  async function handleFetchLiveKrwRate() {
+    setFetchingRate(true);
+    setError('');
+    try {
+      const resp = await fetch('/api/admin/krw-rate/live');
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không lấy được tỷ giá KRW trực tuyến.');
+      }
+      const margin = Number(krwMarginInput || 0);
+      const suggested = Number((Number(data.marketRate) + margin).toFixed(2));
+      setKrwRateInput(String(suggested));
+      onToast(`Tỷ giá thị trường 1 KRW ≈ ${data.marketRate}đ · cộng biên độ ${margin}đ -> ${suggested}đ`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không lấy được tỷ giá KRW.');
+    } finally {
+      setFetchingRate(false);
+    }
+  }
+
   async function handleSaveProductForm(e: React.FormEvent) {
     e.preventDefault();
     setSavingProd(true);
@@ -1347,6 +1462,9 @@ export function OwnerSettingsModal({
         image: finalImages[0],
         images: finalImages,
         stores: formStores,
+        stockStatus: formStockStatus,
+        isRealPhoto: formIsRealPhoto,
+        variants: parseVariantsInput(formVariantsText),
         shortDesc: formShortDesc.trim(),
         description: formDescription.trim() || formShortDesc.trim(),
         details,
@@ -1629,8 +1747,11 @@ export function OwnerSettingsModal({
           greeting,
           externalOrderUrl,
           krwRate: Number(krwRateInput || 19.5),
+          krwMargin: Number(krwMarginInput || 0),
           pickFeePercent: Number(pickFeePercentInput || 10),
           pickFixedFee: Number(pickFixedFeeInput || 25000),
+          vacationEnabled,
+          vacationMessage: vacationMessage.trim(),
           promoBannerEnabled,
           promoBannerText,
           cutoffEnabled,
@@ -1858,7 +1979,9 @@ export function OwnerSettingsModal({
                     </span>
                     <span className="admin-user-pill">
                       <Lock size={11} />
-                      <span>{adminUser.displayName} (@{adminUser.username})</span>
+                      <span>
+                        {adminUser.displayName} (@{adminUser.username} · {adminUser.role === 'staff' ? 'CTV' : 'Chủ shop'})
+                      </span>
                     </span>
                   </div>
                 </div>
@@ -2402,14 +2525,27 @@ export function OwnerSettingsModal({
                     </div>
 
                     <div className="admin-form-grid">
-                      <input
-                        type="text"
-                        className="chat-input"
-                        placeholder="Tên sản phẩm *"
-                        value={formName}
-                        onChange={(e) => setFormName(e.target.value)}
-                        required
-                      />
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="chat-input"
+                          placeholder="Tên sản phẩm *"
+                          value={formName}
+                          onChange={(e) => setFormName(e.target.value)}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="btn-pick-card"
+                          style={{ padding: '7px 10px', fontSize: '11.5px', whiteSpace: 'nowrap' }}
+                          onClick={handleAiAutofillProduct}
+                          disabled={autofillingProd}
+                          title="Dùng AI viết nhanh mô tả, điểm nổi bật & từ khóa"
+                        >
+                          <Sparkles size={13} />
+                          <span>{autofillingProd ? 'Đang viết...' : 'AI Tự viết mô tả'}</span>
+                        </button>
+                      </div>
                       <select
                         className="chat-input"
                         value={formCategory}
@@ -2450,6 +2586,26 @@ export function OwnerSettingsModal({
                         value={formBadge}
                         onChange={(e) => setFormBadge(e.target.value)}
                       />
+                      <select
+                        className="chat-input"
+                        value={formStockStatus}
+                        onChange={(e) => setFormStockStatus(e.target.value as ProductStockStatus)}
+                        title="Trạng thái hàng"
+                      >
+                        <option value="pick">Nhận Pick tại Hàn</option>
+                        <option value="in_stock">Có sẵn giao ngay</option>
+                        <option value="out_of_stock">Tạm hết hàng</option>
+                      </select>
+                      <select
+                        className="chat-input"
+                        value={String(formIsRealPhoto)}
+                        onChange={(e) => setFormIsRealPhoto(Number(e.target.value))}
+                        title="Nhãn hiển thị trên góc ảnh"
+                      >
+                        <option value="0">Nhãn góc ảnh: Ảnh mang tính minh họa</option>
+                        <option value="1">Nhãn góc ảnh: Ảnh thật shop chụp / có bill</option>
+                        <option value="-1">Ẩn nhãn trên góc ảnh</option>
+                      </select>
                     </div>
 
                     {Number(formPriceMin) > 0 && (
@@ -2555,6 +2711,13 @@ export function OwnerSettingsModal({
                         onChange={(e) => setFormTagsText(e.target.value)}
                       />
                     </div>
+                    <textarea
+                      className="studio-textarea"
+                      style={{ minHeight: '58px' }}
+                      placeholder="Biến thể màu / mùi / size (mỗi dòng 1 loại; thêm | giá VND nếu từng loại khác giá, vd: #06 Figfig | 235000)"
+                      value={formVariantsText}
+                      onChange={(e) => setFormVariantsText(e.target.value)}
+                    />
 
                     <button type="submit" className="btn-primary" disabled={savingProd}>
                       {savingProd
@@ -3156,11 +3319,30 @@ export function OwnerSettingsModal({
                     </button>
                   </div>
                 </div>
+
+                <AdminOpsTools
+                  isOwner={adminUser.role !== 'staff'}
+                  shop={shop}
+                  categories={categories}
+                  onCatalogRefresh={() => {
+                    onCatalogRefresh();
+                    loadProtectedAdminData();
+                  }}
+                  onToast={onToast}
+                />
               </div>
             )}
 
             {tab === 'settings' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '450px', overflowY: 'auto', paddingRight: '4px' }}>
+                {adminUser.role === 'staff' && (
+                  <div
+                    className="ai-note-pill"
+                    style={{ background: '#fff5e6', borderColor: '#f5c27a', color: '#8a5300' }}
+                  >
+                    Tài khoản CTV chỉ xem cài đặt chung — chỉ Chủ shop mới có quyền lưu thay đổi Cài đặt cửa hàng.
+                  </div>
+                )}
                 <div className="channel-status-strip">
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>1. Chế độ pháp lý</strong>
@@ -3743,19 +3925,42 @@ export function OwnerSettingsModal({
                           Tự động tính khoảng giá VND tham khảo khi khách nhập tiền Won trên mục Máy tính giá Pick đồ Hàn.
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12px' }}
+                        onClick={handleFetchLiveKrwRate}
+                        disabled={fetchingRate}
+                      >
+                        <RefreshCw size={13} className={fetchingRate ? 'spin' : ''} />
+                        <span>{fetchingRate ? 'Đang lấy tỷ giá...' : 'Lấy tỷ giá KRW mới nhất'}</span>
+                      </button>
                     </div>
-                    <div className="admin-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                    <div className="admin-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
                       <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
                         Tỷ giá (VND / 1 KRW)
                         <input
                           type="number"
-                          step="0.1"
+                          step="0.05"
                           min="5"
                           max="100"
                           className="chat-input"
                           style={{ marginTop: '4px' }}
                           value={krwRateInput}
                           onChange={(e) => setKrwRateInput(e.target.value)}
+                        />
+                      </label>
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Biên độ cộng (+đ / KRW)
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="-5"
+                          max="10"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={krwMarginInput}
+                          onChange={(e) => setKrwMarginInput(e.target.value)}
                         />
                       </label>
                       <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
@@ -3784,6 +3989,36 @@ export function OwnerSettingsModal({
                         />
                       </label>
                     </div>
+                  </div>
+
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)' }}>
+                          Chế độ Tạm nghỉ (Vacation Mode)
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Hiện thông báo nhẹ trên thanh đầu trang khi chủ shop bận hoặc đang bay/gom đợt lớn.
+                        </p>
+                      </div>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600 }}>
+                        <input
+                          type="checkbox"
+                          checked={vacationEnabled}
+                          onChange={(e) => setVacationEnabled(e.target.checked)}
+                        />
+                        <span>Bật tạm nghỉ</span>
+                      </label>
+                    </div>
+                    {vacationEnabled && (
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Nội dung thông báo tạm nghỉ..."
+                        value={vacationMessage}
+                        onChange={(e) => setVacationMessage(e.target.value)}
+                      />
+                    )}
                   </div>
 
                   <div className="admin-hero-card">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, Sparkles } from 'lucide-react';
+import { Clock, Palmtree, Sparkles } from 'lucide-react';
 import type { ShopInfo } from '../types';
 
 interface PromoCutoffBarProps {
@@ -55,6 +55,7 @@ function computeNextCutoffRemaining(targetWeekday: number, targetHour: number): 
 }
 
 export function PromoCutoffBar({ shop }: PromoCutoffBarProps) {
+  const showVacation = Boolean(shop.vacationEnabled && shop.vacationMessage?.trim());
   const showBanner = Boolean(shop.promoBannerEnabled && shop.promoBannerText?.trim());
   const showCutoff = shop.cutoffEnabled !== false;
   const weekday = typeof shop.cutoffWeekday === 'number' ? shop.cutoffWeekday : 1;
@@ -71,13 +72,20 @@ export function PromoCutoffBar({ shop }: PromoCutoffBarProps) {
     return () => clearInterval(timer);
   }, [showCutoff, weekday, hour]);
 
-  if (!showBanner && !showCutoff) return null;
+  if (!showVacation && !showBanner && !showCutoff) return null;
 
   const pad = (n: number) => String(n).padStart(2, '0');
 
   return (
     <div className="promo-cutoff-bar" role="region" aria-label="Thông báo đợt pick & ưu đãi">
       <div className="container promo-cutoff-inner">
+        {showVacation && (
+          <div className="vacation-banner-pill">
+            <Palmtree size={14} style={{ flexShrink: 0 }} />
+            <span>{shop.vacationMessage}</span>
+          </div>
+        )}
+
         {showBanner && (
           <div className="promo-banner-pill">
             <Sparkles size={14} style={{ flexShrink: 0 }} />

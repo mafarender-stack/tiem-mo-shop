@@ -194,6 +194,7 @@ async function ensureSchemaAndSeed() {
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       display_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`,
@@ -239,6 +240,15 @@ async function ensureSchemaAndSeed() {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
+      action TEXT NOT NULL,
+      target TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
     )`,
   ];
 
@@ -355,6 +365,14 @@ async function ensureSchemaAndSeed() {
     'ALTER TABLE shop_settings ADD COLUMN cutoff_hour INTEGER NOT NULL DEFAULT 21',
     'ALTER TABLE shop_settings ADD COLUMN cutoff_label TEXT',
     'ALTER TABLE shop_settings ADD COLUMN quick_replies_json TEXT',
+    'ALTER TABLE shop_settings ADD COLUMN vacation_enabled INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE shop_settings ADD COLUMN vacation_message TEXT',
+    'ALTER TABLE shop_settings ADD COLUMN krw_margin REAL',
+    'ALTER TABLE shop_settings ADD COLUMN proof_gallery_json TEXT',
+    "ALTER TABLE products ADD COLUMN stock_status TEXT NOT NULL DEFAULT 'pick'",
+    'ALTER TABLE products ADD COLUMN is_real_photo INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE products ADD COLUMN variants_json TEXT',
+    "ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'",
   ]) {
     try {
       await exec(colSql);
@@ -610,6 +628,58 @@ function sanitizeQuickReplies(raw, fallback = DEFAULT_QUICK_REPLIES) {
   return out.length > 0 ? out : fallback;
 }
 
+function sanitizeVariants(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let idx = 0; idx < raw.length && out.length < 12; idx += 1) {
+    const item = raw[idx];
+    if (!item || typeof item !== 'object') continue;
+    const label = String(item.label || item.name || '').trim().slice(0, 60);
+    if (!label) continue;
+    const id = toSlug(item.id || label || `var-${idx + 1}`).slice(0, 40);
+    const rawPrice = Number(item.price || 0);
+    const entry = { id: id || `var-${idx + 1}`, label };
+    if (rawPrice > 0) entry.price = Math.round(rawPrice);
+    if (!out.some((x) => x.label.toLowerCase() === label.toLowerCase())) {
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
+function sanitizeStockStatus(val, fallback = 'pick') {
+  const s = String(val || '').trim();
+  return s === 'in_stock' || s === 'out_of_stock' || s === 'pick' ? s : fallback;
+}
+
+function sanitizeIsRealPhoto(val, fallback = 0) {
+  const n = Number(val);
+  if (n === 1) return 1;
+  if (n === -1) return -1;
+  if (n === 0) return 0;
+  return fallback;
+}
+
+function sanitizeProofGallery(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (let idx = 0; idx < raw.length && out.length < 16; idx += 1) {
+    const item = raw[idx];
+    if (!item || typeof item !== 'object') continue;
+    const imageUrl = String(item.imageUrl || '').trim().slice(0, 500);
+    if (!/^(\/images\/|\/api\/images\/|https:\/\/)/i.test(imageUrl)) continue;
+    const id = String(item.id || `proof-${Date.now().toString(36)}-${idx}`).trim().slice(0, 60);
+    out.push({
+      id,
+      imageUrl,
+      caption: String(item.caption || '').trim().slice(0, 140),
+      storeName: String(item.storeName || '').trim().slice(0, 40),
+      dateLabel: String(item.dateLabel || '').trim().slice(0, 40),
+    });
+  }
+  return out;
+}
+
 function rowToShop(row) {
   const envName = String(process.env.SHOP_NAME || '').trim();
   const envIg = String(process.env.SHOP_INSTAGRAM_HANDLE || '')
@@ -665,6 +735,16 @@ function rowToShop(row) {
     cutoffHour: Math.round(clampNum(row.cutoff_hour, 0, 23, 21)),
     cutoffLabel: String(row.cutoff_label || '').trim() || 'Đợt pick Hàn kế tiếp',
     quickReplies: parsedReplies,
+    vacationEnabled: Number(row.vacation_enabled || 0) === 1,
+    vacationMessage:
+      String(row.vacation_message || '').trim() ||
+      'Shop tạm nghỉ nhận đợt vài ngày — khách vẫn xem mẫu & nhắn giữ đơn cho đợt sau nhé!',
+    krwMargin: clampNum(row.krw_margin, 0, 5, 0.5),
+    proofGallery: sanitizeProofGallery(
+      typeof row.proof_gallery_json === 'string'
+        ? safeJsonParse(row.proof_gallery_json, [])
+        : row.proof_gallery_json,
+    ),
   };
   return shop;
 }
@@ -712,6 +792,9 @@ function rowToProduct(row) {
     tags: safeJsonParse(row.tags_json, []),
     image: images[0],
     images,
+    stockStatus: sanitizeStockStatus(row.stock_status, 'pick'),
+    isRealPhoto: sanitizeIsRealPhoto(row.is_real_photo, 0),
+    variants: sanitizeVariants(safeJsonParse(row.variants_json, [])),
     isActive: Number(row.is_active ?? 1) === 1,
   };
 }
@@ -1047,6 +1130,18 @@ export async function updateShopSettings(payload) {
   if (Array.isArray(payload.quickReplies)) {
     next.quickReplies = sanitizeQuickReplies(payload.quickReplies, next.quickReplies);
   }
+  if (typeof payload.vacationEnabled === 'boolean') {
+    next.vacationEnabled = payload.vacationEnabled;
+  }
+  if (typeof payload.vacationMessage === 'string' && payload.vacationMessage.trim()) {
+    next.vacationMessage = payload.vacationMessage.trim().slice(0, 220);
+  }
+  if (payload.krwMargin != null) {
+    next.krwMargin = Number(clampNum(payload.krwMargin, 0, 5, next.krwMargin).toFixed(2));
+  }
+  if (Array.isArray(payload.proofGallery)) {
+    next.proofGallery = sanitizeProofGallery(payload.proofGallery);
+  }
 
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   let nextEmailAlertsEnabled =
@@ -1105,7 +1200,9 @@ export async function updateShopSettings(payload) {
          krw_rate = ?, pick_fee_percent = ?, pick_fixed_fee = ?,
          promo_banner_enabled = ?, promo_banner_text = ?,
          cutoff_enabled = ?, cutoff_weekday = ?, cutoff_hour = ?, cutoff_label = ?,
-         quick_replies_json = ?, updated_at = ?
+         quick_replies_json = ?,
+         vacation_enabled = ?, vacation_message = ?, krw_margin = ?, proof_gallery_json = ?,
+         updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -1140,6 +1237,10 @@ export async function updateShopSettings(payload) {
       next.cutoffHour,
       next.cutoffLabel,
       JSON.stringify(sanitizeQuickReplies(next.quickReplies, DEFAULT_QUICK_REPLIES)),
+      next.vacationEnabled ? 1 : 0,
+      next.vacationMessage,
+      next.krwMargin,
+      JSON.stringify(next.proofGallery || []),
       new Date().toISOString(),
     ],
   );
@@ -1211,12 +1312,17 @@ export async function createProduct(input) {
       ? input.tags
       : [category, ...name.toLowerCase().split(/\s+/).filter((w) => w.length >= 2)];
 
+  const stockStatus = sanitizeStockStatus(input.stockStatus, 'pick');
+  const isRealPhoto = sanitizeIsRealPhoto(input.isRealPhoto, 0);
+  const variants = sanitizeVariants(input.variants);
+
   await exec(
     `INSERT INTO products (
       id, name, category, price, price_min, price_max, stores_json,
       unit, badge, short_desc, description, details_json, tags_json,
-      image, images_json, sort_order, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      image, images_json, stock_status, is_real_photo, variants_json,
+      sort_order, is_active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     [
       id,
       name,
@@ -1233,6 +1339,9 @@ export async function createProduct(input) {
       JSON.stringify(tags),
       image,
       JSON.stringify(images),
+      stockStatus,
+      isRealPhoto,
+      JSON.stringify(variants),
       sortOrder,
       now,
       now,
@@ -1333,6 +1442,7 @@ export async function authenticateAdmin(username, password) {
       id: Number(user.id),
       username: String(user.username),
       displayName: String(user.display_name || 'Chủ shop AIN'),
+      role: String(user.role || 'owner'),
     },
   };
 }
@@ -1347,7 +1457,7 @@ export async function getAdminSession(token) {
     await exec('DELETE FROM admin_sessions WHERE token = ?', [cleanToken]);
     return null;
   }
-  const user = await queryOne('SELECT id, username, display_name FROM admin_users WHERE id = ?', [
+  const user = await queryOne('SELECT id, username, display_name, role FROM admin_users WHERE id = ?', [
     Number(row.user_id),
   ]);
   if (!user) return null;
@@ -1355,6 +1465,7 @@ export async function getAdminSession(token) {
     userId: Number(user.id),
     username: String(user.username),
     displayName: String(user.display_name || 'Chủ shop AIN'),
+    role: String(user.role || 'owner'),
     expiresAt: String(row.expires_at),
   };
 }
@@ -1505,12 +1616,20 @@ export async function updateProduct(id, input) {
       : existing.tags;
   const isActive =
     typeof input.isActive === 'boolean' ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0;
+  const stockStatus = sanitizeStockStatus(input.stockStatus, existing.stockStatus || 'pick');
+  const isRealPhoto =
+    input.isRealPhoto !== undefined
+      ? sanitizeIsRealPhoto(input.isRealPhoto, existing.isRealPhoto ?? 0)
+      : existing.isRealPhoto ?? 0;
+  const variants = Array.isArray(input.variants) ? sanitizeVariants(input.variants) : existing.variants || [];
 
   await exec(
     `UPDATE products
      SET name = ?, category = ?, price = ?, price_min = ?, price_max = ?,
          stores_json = ?, unit = ?, badge = ?, short_desc = ?, description = ?,
-         details_json = ?, tags_json = ?, image = ?, images_json = ?, is_active = ?, updated_at = ?
+         details_json = ?, tags_json = ?, image = ?, images_json = ?,
+         stock_status = ?, is_real_photo = ?, variants_json = ?,
+         is_active = ?, updated_at = ?
      WHERE id = ?`,
     [
       name,
@@ -1527,6 +1646,9 @@ export async function updateProduct(id, input) {
       JSON.stringify(tags),
       image,
       JSON.stringify(images),
+      stockStatus,
+      isRealPhoto,
+      JSON.stringify(variants),
       isActive,
       new Date().toISOString(),
       id,
@@ -1731,4 +1853,230 @@ export async function getDbStatus() {
       confirmedSales: Number(salesRow?.cnt || 0),
     },
   };
+}
+
+export async function updateProofGallery(items) {
+  await initDb();
+  const clean = sanitizeProofGallery(items);
+  await exec('UPDATE shop_settings SET proof_gallery_json = ?, updated_at = ? WHERE id = 1', [
+    JSON.stringify(clean),
+    new Date().toISOString(),
+  ]);
+  return clean;
+}
+
+export async function bulkUpdateProducts({ category = 'all', mode, value }) {
+  await initDb();
+  const all = await listAllProductsAdmin();
+  const targetList = category && category !== 'all' ? all.filter((p) => p.category === category) : all;
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+
+  if (mode === 'stock_status') {
+    const nextStatus = sanitizeStockStatus(value, 'pick');
+    for (const p of targetList) {
+      await exec('UPDATE products SET stock_status = ?, updated_at = ? WHERE id = ?', [
+        nextStatus,
+        now,
+        p.id,
+      ]);
+      updatedCount += 1;
+    }
+    return { updatedCount, mode, value: nextStatus };
+  }
+
+  if (mode === 'percent') {
+    const pct = clampNum(value, -50, 100, 0);
+    if (pct === 0) return { updatedCount: 0, mode, value: 0 };
+    const factor = 1 + pct / 100;
+    for (const p of targetList) {
+      const nextMin = Math.max(10000, Math.round(((p.priceMin || p.price) * factor) / 1000) * 1000);
+      const nextMax = Math.max(nextMin, Math.round(((p.priceMax || p.price) * factor) / 1000) * 1000);
+      const nextPrice = Math.round((nextMin + nextMax) / 2);
+      await exec(
+        'UPDATE products SET price = ?, price_min = ?, price_max = ?, updated_at = ? WHERE id = ?',
+        [nextPrice, nextMin, nextMax, now, p.id],
+      );
+      updatedCount += 1;
+    }
+    return { updatedCount, mode, value: pct };
+  }
+
+  if (mode === 'fixed_delta') {
+    const delta = Math.round(clampNum(value, -5_000_000, 5_000_000, 0));
+    if (delta === 0) return { updatedCount: 0, mode, value: 0 };
+    for (const p of targetList) {
+      const nextMin = Math.max(10000, Math.round(((p.priceMin || p.price) + delta) / 1000) * 1000);
+      const nextMax = Math.max(nextMin, Math.round(((p.priceMax || p.price) + delta) / 1000) * 1000);
+      const nextPrice = Math.round((nextMin + nextMax) / 2);
+      await exec(
+        'UPDATE products SET price = ?, price_min = ?, price_max = ?, updated_at = ? WHERE id = ?',
+        [nextPrice, nextMin, nextMax, now, p.id],
+      );
+      updatedCount += 1;
+    }
+    return { updatedCount, mode, value: delta };
+  }
+
+  throw new Error('Chế độ cập nhật hàng loạt không hợp lệ.');
+}
+
+export async function listAdminUsers() {
+  await initDb();
+  const rows = await queryAll(
+    'SELECT id, username, display_name, role, created_at FROM admin_users ORDER BY id ASC',
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    username: String(r.username),
+    displayName: String(r.display_name || ''),
+    role: String(r.role || 'owner'),
+    createdAt: String(r.created_at),
+  }));
+}
+
+export async function createStaffUser({ username, password, displayName }) {
+  await initDb();
+  const cleanUser = String(username || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+  if (cleanUser.length < 3 || cleanUser.length > 32) {
+    throw new Error('Tên đăng nhập nhân viên cần 3–32 ký tự (a-z, 0-9, ., _, -).');
+  }
+  const cleanPass = String(password || '').trim();
+  if (cleanPass.length < 6) {
+    throw new Error('Mật khẩu nhân viên cần tối thiểu 6 ký tự.');
+  }
+  const exists = await queryOne('SELECT id FROM admin_users WHERE LOWER(username) = ?', [cleanUser]);
+  if (exists) {
+    throw new Error('Tên đăng nhập này đã tồn tại.');
+  }
+  const cleanName = String(displayName || '').trim().slice(0, 60) || `Nhân viên (${cleanUser})`;
+  const now = new Date().toISOString();
+  const res = await exec(
+    `INSERT INTO admin_users (username, password_hash, display_name, role, created_at, updated_at)
+     VALUES (?, ?, ?, 'staff', ?, ?)`,
+    [cleanUser, hashPassword(cleanPass), cleanName, now, now],
+  );
+  return {
+    id: Number(res.lastInsertRowid || 0),
+    username: cleanUser,
+    displayName: cleanName,
+    role: 'staff',
+    createdAt: now,
+  };
+}
+
+export async function deleteStaffUser(id) {
+  await initDb();
+  const user = await queryOne('SELECT id, username, role FROM admin_users WHERE id = ?', [Number(id)]);
+  if (!user) throw new Error('Không tìm thấy tài khoản này.');
+  if (String(user.role || 'owner') === 'owner') {
+    throw new Error('Không thể xoá tài khoản Chủ shop (Owner).');
+  }
+  await exec('DELETE FROM admin_sessions WHERE user_id = ?', [Number(id)]);
+  await exec('DELETE FROM admin_users WHERE id = ?', [Number(id)]);
+  return { deletedId: Number(id), username: String(user.username) };
+}
+
+export async function recordAdminAudit({ actor = 'admin', role = 'owner', action, target = '', detail = '' }) {
+  try {
+    await initDb();
+    await exec(
+      `INSERT INTO admin_audit_logs (actor, role, action, target, detail, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        String(actor || 'admin').slice(0, 40),
+        String(role || 'owner').slice(0, 20),
+        String(action || 'UPDATE').slice(0, 60),
+        String(target || '').slice(0, 120),
+        String(detail || '').slice(0, 220),
+        new Date().toISOString(),
+      ],
+    );
+    await exec(
+      `DELETE FROM admin_audit_logs
+       WHERE id NOT IN (SELECT id FROM admin_audit_logs ORDER BY id DESC LIMIT 200)`,
+    );
+  } catch {
+    // Audit logging is non-blocking
+  }
+}
+
+export async function listAdminAuditLogs(limit = 60) {
+  await initDb();
+  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 60));
+  const rows = await queryAll(
+    `SELECT id, actor, role, action, target, detail, created_at
+     FROM admin_audit_logs ORDER BY id DESC LIMIT ?`,
+    [safeLimit],
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    actor: String(r.actor),
+    role: String(r.role || 'owner'),
+    action: String(r.action),
+    target: String(r.target || ''),
+    detail: String(r.detail || ''),
+    createdAt: String(r.created_at),
+  }));
+}
+
+export async function restoreBackupSnapshot(backup, mode = 'merge') {
+  await initDb();
+  if (!backup || typeof backup !== 'object') {
+    throw new Error('Dữ liệu file sao lưu JSON không hợp lệ.');
+  }
+  const overwrite = mode === 'overwrite';
+  let restoredProducts = 0;
+  let restoredCombos = 0;
+  let restoredSettings = false;
+
+  if (backup.shop && typeof backup.shop === 'object' && overwrite) {
+    const safeShop = { ...backup.shop };
+    for (const secretKey of ['smtpPass', 'resendApiKey', 'brevoApiKey', 'smtpUser', 'notifyEmail']) {
+      delete safeShop[secretKey];
+    }
+    await updateShopSettings(safeShop);
+    restoredSettings = true;
+  }
+
+  if (Array.isArray(backup.products)) {
+    const existingAll = await listAllProductsAdmin();
+    const existingMap = new Map(existingAll.map((p) => [p.id, p]));
+    for (const item of backup.products.slice(0, 300)) {
+      if (!item || typeof item !== 'object' || !item.name) continue;
+      const itemId = String(item.id || '').trim();
+      if (itemId && existingMap.has(itemId)) {
+        if (overwrite) {
+          await updateProduct(itemId, item);
+          restoredProducts += 1;
+        }
+      } else {
+        await createProduct(item);
+        restoredProducts += 1;
+      }
+    }
+  }
+
+  if (Array.isArray(backup.combos)) {
+    const existingCombos = await listCombosAdmin();
+    const comboMap = new Map(existingCombos.map((c) => [c.id, c]));
+    for (const c of backup.combos.slice(0, 100)) {
+      if (!c || typeof c !== 'object' || !c.name) continue;
+      const cid = String(c.id || '').trim();
+      if (cid && comboMap.has(cid)) {
+        if (overwrite) {
+          await updateCombo(cid, c);
+          restoredCombos += 1;
+        }
+      } else {
+        await createCombo(c);
+        restoredCombos += 1;
+      }
+    }
+  }
+
+  return { restoredProducts, restoredCombos, restoredSettings, mode: overwrite ? 'overwrite' : 'merge' };
 }

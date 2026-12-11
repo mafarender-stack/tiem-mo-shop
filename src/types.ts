@@ -28,6 +28,26 @@ export interface ShopInfo {
   cutoffHour?: number;
   cutoffLabel?: string;
   quickReplies?: string[];
+  vacationEnabled?: boolean;
+  vacationMessage?: string;
+  krwMargin?: number;
+  proofGallery?: ProofGalleryItem[];
+}
+
+export type ProductStockStatus = 'pick' | 'in_stock' | 'out_of_stock';
+
+export interface ProductVariant {
+  id: string;
+  label: string;
+  price?: number;
+}
+
+export interface ProofGalleryItem {
+  id: string;
+  imageUrl: string;
+  caption: string;
+  storeName: string;
+  dateLabel: string;
 }
 
 export interface ComboProductSummary {
@@ -98,6 +118,9 @@ export interface Product {
   tags: string[];
   image: string;
   images?: string[];
+  stockStatus?: ProductStockStatus;
+  isRealPhoto?: number;
+  variants?: ProductVariant[];
   isActive?: boolean;
   isCustomPick?: boolean;
   customStoreName?: string;

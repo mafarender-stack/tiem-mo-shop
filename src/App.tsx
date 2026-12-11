@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowUp, Gift, Heart, Instagram, Lock, ShieldCheck, X } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
   CatalogSection,
@@ -9,6 +9,7 @@ import {
 } from './components/CatalogSection';
 import { ComboShowcaseSection } from './components/ComboShowcaseSection';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
+import { GreetingCardModal } from './components/GreetingCardModal';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { KrwCalculatorSection } from './components/KrwCalculatorSection';
@@ -16,6 +17,7 @@ import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal, type AdminTab } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { PromoCutoffBar } from './components/PromoCutoffBar';
+import { ProofGallerySection } from './components/ProofGallerySection';
 import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
 import { TrustHighlightsSection } from './components/TrustHighlightsSection';
@@ -31,6 +33,7 @@ import type {
 import { getAutoSeason } from './utils/seasonalTheme';
 import {
   buildInstagramOrderMessage,
+  copyTextSafely,
   openInstagramWithMessage,
   sendAnonymousIgPing,
 } from './utils/instagram';
@@ -104,6 +107,26 @@ export function App() {
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('products');
   const [isAdmin, setIsAdmin] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<Event | null>(null);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ain_theme_v1') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+  const [sharedWishIds, setSharedWishIds] = useState<string[]>(() => {
+    try {
+      const w = new URLSearchParams(window.location.search).get('wish') || '';
+      return w
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .slice(0, 12);
+    } catch {
+      return [];
+    }
+  });
+  const [cardModalOpen, setCardModalOpen] = useState(false);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
   const lastSeenAlertIdRef = useRef<number>(0);
@@ -114,6 +137,15 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.season = resolvedSeason;
   }, [resolvedSeason]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    try {
+      localStorage.setItem('ain_theme_v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
 
   useEffect(() => {
     const s = shopData.shop;
@@ -485,6 +517,23 @@ export function App() {
     showToast('Đã mở khung chat cùng nội dung câu hỏi!');
   }
 
+  async function handleShareWishlist() {
+    if (wishlistList.length === 0) return;
+    const url = `${window.location.origin}/?wish=${encodeURIComponent(wishlistList.join(','))}`;
+    const ok = await copyTextSafely(url);
+    showToast(
+      ok
+        ? `Đã sao chép link Wishlist (${wishlistList.length} món) — gửi cho người yêu hoặc bạn thân ngay nhé!`
+        : `Link Wishlist: ${url}`,
+    );
+  }
+
+  const sharedWishProducts = useMemo(() => {
+    if (sharedWishIds.length === 0 || shopData.products.length === 0) return [];
+    const map = new Map(shopData.products.map((p) => [p.id, p]));
+    return sharedWishIds.map((id) => map.get(id)).filter((p): p is Product => Boolean(p));
+  }, [sharedWishIds, shopData.products]);
+
   function handleSendQuoteTextToIg(quoteMessage: string) {
     setDraftNote(quoteMessage);
     setChatTab('zalo');
@@ -502,6 +551,8 @@ export function App() {
         shopLogo={shopData.shop.logoImage}
         selectedCount={inquiryItems.length}
         isAdmin={isAdmin}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
         canInstallApp={Boolean(installPromptEvent)}
         onInstallApp={handleInstallApp}
         unreadAlertsCount={unreadAlertsCount}
@@ -533,6 +584,55 @@ export function App() {
           onOpenCustomPick={handleOpenCustomPick}
         />
 
+        {sharedWishProducts.length > 0 && (
+          <section className="container" style={{ marginTop: '14px' }}>
+            <div className="shared-wish-banner" role="region" aria-label="Danh sách gợi ý quà được chia sẻ">
+              <div className="shared-wish-head">
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', color: 'var(--ain-burgundy)' }}>
+                  <Gift size={16} />
+                  <span>Gợi ý quà từ bạn bè ({sharedWishProducts.length} món được chọn sẵn):</span>
+                </strong>
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ padding: '4px 8px', fontSize: '12px' }}
+                  onClick={() => setSharedWishIds([])}
+                  aria-label="Đóng danh sách chia sẻ"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="shared-wish-chips">
+                {sharedWishProducts.map((wp) => (
+                  <button
+                    key={wp.id}
+                    type="button"
+                    className="shared-wish-item"
+                    onClick={() => handleInspectProduct(wp)}
+                  >
+                    <img src={wp.image} alt={wp.name} />
+                    <span>{wp.name}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn-zalo-card"
+                style={{ alignSelf: 'flex-start', padding: '8px 14px', fontSize: '13px' }}
+                onClick={() =>
+                  handleSendComboToZalo(
+                    sharedWishProducts,
+                    `Mình muốn đặt theo danh sách Wishlist được chia sẻ (${sharedWishProducts.length} món)!`,
+                  )
+                }
+              >
+                <Instagram size={15} />
+                <span>Đặt cả danh sách quà này qua Instagram</span>
+              </button>
+            </div>
+          </section>
+        )}
+
         <CatalogSection
           shopHandle={shopData.shop.handle}
           categories={shopData.categories}
@@ -558,6 +658,7 @@ export function App() {
           onQuickZalo={(p) => handleQuickZalo(p, 1)}
           onTogglePick={togglePickProduct}
           onToggleWishlist={handleToggleWishlist}
+          onShareWishlist={handleShareWishlist}
         />
 
         <ComboShowcaseSection
@@ -571,11 +672,34 @@ export function App() {
           }
         />
 
+        <ProofGallerySection
+          items={shopData.shop.proofGallery || []}
+          shopHandle={shopData.shop.handle}
+        />
+
         <KrwCalculatorSection
           shop={shopData.shop}
           onSendQuoteToIg={handleSendQuoteTextToIg}
           onAskQuoteInChat={handleAskLiveFromSection}
         />
+
+        <section className="container" style={{ marginTop: '-12px', marginBottom: '12px' }}>
+          <div className="ecard-cta-strip">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
+              <div>
+                <strong>Tặng quà cho người thương?</strong> Tạo ngay 1 chiếc thiệp chúc mừng Hàn Quốc online &amp; nhờ {shopData.shop.name} viết tay kèm hộp quà miễn phí!
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-pick-card"
+              onClick={() => setCardModalOpen(true)}
+            >
+              <span>✨ Tạo thiệp chúc mừng</span>
+            </button>
+          </div>
+        </section>
 
         <AiGiftStudio
           shopName={shopData.shop.name}
@@ -701,6 +825,20 @@ export function App() {
           setChatOpen(false);
           setAdminInitialTab('chat');
           setSettingsOpen(true);
+        }}
+        onToast={showToast}
+      />
+
+      <GreetingCardModal
+        open={cardModalOpen}
+        shopName={shopData.shop.name}
+        shopHandle={shopData.shop.handle}
+        onClose={() => setCardModalOpen(false)}
+        onAttachToIg={(note) => {
+          setDraftNote(note);
+          setChatTab('zalo');
+          setChatOpen(true);
+          showToast('Đã đính kèm lời chúc thiệp vào khung gửi Instagram!');
         }}
         onToast={showToast}
       />

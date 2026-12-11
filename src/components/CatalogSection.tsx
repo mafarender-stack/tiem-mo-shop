@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
+  GitCompare,
   Heart,
   Info,
   Instagram,
   Plus,
   Search,
+  Share2,
   Store,
+  X,
 } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
-import { formatPriceRangeOrFixed, getPriceNoteLabel, isFixedPrice } from '../utils/instagram';
+import {
+  formatPriceRangeOrFixed,
+  getPriceNoteLabel,
+  isFixedPrice,
+} from '../utils/instagram';
 import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 
 const PAGE_SIZE = 3;
@@ -46,6 +54,7 @@ interface CatalogSectionProps {
   onQuickZalo: (product: Product) => void;
   onTogglePick: (product: Product) => void;
   onToggleWishlist: (product: Product) => void;
+  onShareWishlist?: () => void;
 }
 
 const CATEGORY_NAMES: Record<string, string> = {
@@ -63,6 +72,12 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
   { id: '200to400', label: '200k – 400k' },
   { id: 'over400', label: 'Trên 400k' },
 ];
+
+const STOCK_STATUS_META: Record<string, { label: string; cls: string }> = {
+  in_stock: { label: 'Có sẵn giao ngay', cls: 'is-in-stock' },
+  pick: { label: 'Pick Hàn 7–14 ngày', cls: 'is-pick' },
+  out_of_stock: { label: 'Tạm hết', cls: 'is-out' },
+};
 
 function formatPriceRange(product: Product): string {
   return formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax);
@@ -93,8 +108,23 @@ export function CatalogSection({
   onQuickZalo,
   onTogglePick,
   onToggleWishlist,
+  onShareWishlist,
 }: CatalogSectionProps) {
   const [currentPage, setCurrentPage] = useState(1);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  const compareProducts = (allProducts || products).filter((p) => compareIds.includes(p.id));
+
+  function toggleCompareProduct(productId: string) {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) return prev.filter((id) => id !== productId);
+      if (prev.length >= 3) {
+        return [...prev.slice(1), productId];
+      }
+      return [...prev, productId];
+    });
+  }
 
   useEffect(() => {
     setCurrentPage(1);
@@ -174,6 +204,17 @@ export function CatalogSection({
                 <Heart size={13} fill={wishlistOnly ? 'currentColor' : 'none'} />
                 <span>Yêu thích ({wishlistCount})</span>
               </button>
+              {wishlistCount > 0 && onShareWishlist && (
+                <button
+                  type="button"
+                  className="pill-btn subtle"
+                  onClick={onShareWishlist}
+                  title="Tạo link chia sẻ danh sách Yêu thích (không lưu dữ liệu cá nhân)"
+                >
+                  <Share2 size={13} />
+                  <span>Chia sẻ Wishlist</span>
+                </button>
+              )}
             </div>
 
             <div className="catalog-selects">
@@ -244,7 +285,11 @@ export function CatalogSection({
             {visibleProducts.map((product) => {
               const isPicked = pickedIds.has(product.id);
               const isWishlisted = wishlistIds.has(product.id);
+              const isCompared = compareIds.includes(product.id);
               const storeIds: StoreId[] = Array.isArray(product.stores) ? product.stores : [];
+              const stockMeta = STOCK_STATUS_META[product.stockStatus || 'pick'] || STOCK_STATUS_META.pick;
+              const photoFlag = product.isRealPhoto ?? 0;
+              const variantsCount = Array.isArray(product.variants) ? product.variants.length : 0;
 
               return (
                 <article key={product.id} className="product-card">
@@ -257,7 +302,13 @@ export function CatalogSection({
                     >
                       <div className="product-thumb-frame">
                         <img src={product.image} alt={product.name} loading="lazy" />
-                        <span className="illus-caption-tag">✨ Ảnh mang tính minh họa</span>
+                        {photoFlag === 1 ? (
+                          <span className="illus-caption-tag is-real-photo">
+                            <Camera size={11} /> Ảnh thực tế từ AIN
+                          </span>
+                        ) : photoFlag === 0 ? (
+                          <span className="illus-caption-tag">✨ Ảnh mang tính minh họa</span>
+                        ) : null}
                       </div>
                       {product.badge && <span className="product-badge">{product.badge}</span>}
                     </button>
@@ -274,9 +325,12 @@ export function CatalogSection({
                   </div>
 
                   <div className="product-body">
-                    <span className={`product-cat-label ${product.category}`}>
-                      {CATEGORY_NAMES[product.category] || product.category}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                      <span className={`product-cat-label ${product.category}`}>
+                        {CATEGORY_NAMES[product.category] || product.category}
+                      </span>
+                      <span className={`stock-status-pill ${stockMeta.cls}`}>{stockMeta.label}</span>
+                    </div>
 
                     <button
                       type="button"
@@ -285,6 +339,13 @@ export function CatalogSection({
                     >
                       {product.name}
                     </button>
+
+                    {variantsCount > 0 && (
+                      <div className="variant-count-chip">
+                        Có {variantsCount} phân loại ({product.variants!.slice(0, 3).map((v) => v.label).join(', ')}
+                        {variantsCount > 3 ? '...' : ''})
+                      </div>
+                    )}
 
                     <p className="product-short">{product.shortDesc}</p>
 
@@ -352,6 +413,16 @@ export function CatalogSection({
                       >
                         {isPicked ? <Check size={14} /> : <Plus size={14} />}
                         <span>{isPicked ? 'Đã chọn' : 'Chọn hỏi'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`btn-compare-card ${isCompared ? 'active' : ''}`}
+                        onClick={() => toggleCompareProduct(product.id)}
+                        title="So sánh tối đa 3 món cạnh nhau"
+                        aria-pressed={isCompared}
+                      >
+                        <GitCompare size={14} />
                       </button>
                     </div>
                   </div>
@@ -422,6 +493,130 @@ export function CatalogSection({
                   </div>
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {compareProducts.length > 0 && (
+          <div className="compare-float-bar" role="region" aria-label="Thanh so sánh sản phẩm">
+            <div className="compare-float-items">
+              <GitCompare size={15} style={{ color: 'var(--ain-burgundy)' }} />
+              <strong>Đang so sánh ({compareProducts.length}/3):</strong>
+              {compareProducts.map((cp) => (
+                <span key={cp.id} className="compare-chip-mini">
+                  {cp.name}
+                  <button type="button" onClick={() => toggleCompareProduct(cp.id)} aria-label={`Bỏ ${cp.name}`}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn-pick-card"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+                onClick={() => setCompareIds([])}
+              >
+                Xoá
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '7px 14px', fontSize: '12.5px' }}
+                disabled={compareProducts.length < 2}
+                onClick={() => setCompareOpen(true)}
+              >
+                So sánh ngay
+              </button>
+            </div>
+          </div>
+        )}
+
+        {compareOpen && compareProducts.length >= 2 && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bảng so sánh sản phẩm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCompareOpen(false);
+            }}
+          >
+            <div className="modal-card" style={{ maxWidth: '860px' }}>
+              <button type="button" className="modal-close" onClick={() => setCompareOpen(false)} aria-label="Đóng">
+                <X size={18} />
+              </button>
+              <h3 style={{ margin: '0 0 14px', fontFamily: 'var(--font-display)', color: 'var(--ain-burgundy)' }}>
+                So sánh chi tiết ({compareProducts.length} sản phẩm)
+              </h3>
+              <div className="compare-table-wrap">
+                <table className="compare-table">
+                  <thead>
+                    <tr>
+                      <th>Tiêu chí</th>
+                      {compareProducts.map((cp) => (
+                        <th key={cp.id}>
+                          <img src={cp.image} alt={cp.name} />
+                          <div>{cp.name}</div>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Giá</strong></td>
+                      {compareProducts.map((cp) => (
+                        <td key={cp.id}>
+                          <strong>{formatPriceRange(cp)}</strong> / {cp.unit}
+                          <div style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
+                            {getPriceNoteLabel(cp.price, cp.priceMin, cp.priceMax)}
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td><strong>Trạng thái</strong></td>
+                      {compareProducts.map((cp) => (
+                        <td key={cp.id}>{(STOCK_STATUS_META[cp.stockStatus || 'pick'] || STOCK_STATUS_META.pick).label}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td><strong>Mua hộ tại</strong></td>
+                      {compareProducts.map((cp) => (
+                        <td key={cp.id}>
+                          {(cp.stores || []).map((sid) => getStoreMeta(sid).name).join(', ') || 'Store chính hãng Hàn'}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td><strong>Mô tả nhanh</strong></td>
+                      {compareProducts.map((cp) => (
+                        <td key={cp.id}>{cp.shortDesc}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td><strong>Thao tác</strong></td>
+                      {compareProducts.map((cp) => (
+                        <td key={cp.id}>
+                          <button
+                            type="button"
+                            className="btn-zalo-card"
+                            style={{ width: '100%', justifyContent: 'center', fontSize: '12px' }}
+                            onClick={() => {
+                              setCompareOpen(false);
+                              onQuickZalo(cp);
+                            }}
+                          >
+                            <Instagram size={13} />
+                            <span>Đặt món này</span>
+                          </button>
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

@@ -8,13 +8,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   authenticateAdmin,
+  bulkUpdateProducts,
   changeAdminPassword,
   createCombo,
   createConfirmedSale,
   createProduct,
+  createStaffUser,
   deleteCombo,
   deleteConfirmedSale,
   deleteProduct,
+  deleteStaffUser,
   getAdminSession,
   getAdminShopSecrets,
   getDataHealthSummary,
@@ -23,13 +26,18 @@ import {
   getShopBundle,
   getUploadedImage,
   initDb,
+  listAdminAuditLogs,
+  listAdminUsers,
   listAllProductsAdmin,
   listCombosAdmin,
   listConfirmedSales,
+  recordAdminAudit,
+  restoreBackupSnapshot,
   revokeAdminSession,
   saveUploadedImage,
   updateCombo,
   updateProduct,
+  updateProofGallery,
   updateShopSettings,
 } from './db.mjs';
 import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
@@ -969,6 +977,18 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+function requireOwner(req, res, next) {
+  return requireAdmin(req, res, () => {
+    if (String(req.adminUser?.role || 'owner') !== 'owner') {
+      return res.status(403).json({
+        ok: false,
+        error: 'Chỉ tài khoản Chủ shop (Owner) mới có quyền thực hiện thao tác này.',
+      });
+    }
+    return next();
+  });
+}
+
 const aiLane = laneMiddleware('ai');
 const catalogAdminLane = laneMiddleware('catalog_admin');
 
@@ -1124,6 +1144,7 @@ app.get('/api/admin/me', async (req, res) => {
         id: session.userId,
         username: session.username,
         displayName: session.displayName,
+        role: session.role || 'owner',
       },
       secrets,
       liveChatUnreadCount: liveStats.unreadForAdmin,
@@ -1213,11 +1234,18 @@ app.get('/api/admin/products', requireAdmin, async (_req, res) => {
   }
 });
 
-app.put('/api/shop/settings', requireAdmin, async (req, res) => {
+app.put('/api/shop/settings', requireOwner, async (req, res) => {
   try {
     const updatedShop = await updateShopSettings(req.body || {});
     const secrets = await getAdminShopSecrets();
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'UPDATE_SETTINGS',
+      target: updatedShop.handle || '@ain2026_',
+      detail: 'Cập nhật cài đặt shop / tỷ giá / banner',
+    });
     res.json({ ok: true, shop: updatedShop, secrets });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không lưu được cài đặt shop.';
@@ -1231,6 +1259,13 @@ app.post('/api/products', requireAdmin, async (req, res) => {
   try {
     const product = await createProduct(req.body || {});
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'CREATE_PRODUCT',
+      target: product.name,
+      detail: `${product.id} · ${formatServerPriceRangeOrFixed(product.price, product.priceMin, product.priceMax)}`,
+    });
     res.status(201).json({ ok: true, product });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không thêm được sản phẩm.';
@@ -1242,6 +1277,13 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     const product = await updateProduct(req.params.id, req.body || {});
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'UPDATE_PRODUCT',
+      target: product.name,
+      detail: `${product.id} · ${product.isActive === false ? 'Ẩn' : 'Hiển thị'}`,
+    });
     res.json({ ok: true, product });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không cập nhật được sản phẩm.';
@@ -1249,10 +1291,17 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id', requireAdmin, async (req, res) => {
+app.delete('/api/products/:id', requireOwner, async (req, res) => {
   try {
     await deleteProduct(req.params.id);
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'DELETE_PRODUCT',
+      target: req.params.id,
+      detail: 'Xoá sản phẩm khỏi kho',
+    });
     res.json({ ok: true, id: req.params.id });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không xóa được sản phẩm.';
@@ -1273,6 +1322,13 @@ app.post('/api/admin/combos', requireAdmin, async (req, res) => {
   try {
     const combo = await createCombo(req.body || {});
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'CREATE_COMBO',
+      target: combo.name,
+      detail: `${combo.products.length} món`,
+    });
     res.status(201).json({ ok: true, combo });
   } catch (err) {
     res.status(400).json({
@@ -1286,6 +1342,13 @@ app.put('/api/admin/combos/:id', requireAdmin, async (req, res) => {
   try {
     const combo = await updateCombo(req.params.id, req.body || {});
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'UPDATE_COMBO',
+      target: combo.name,
+      detail: combo.isActive ? 'Hiển thị' : 'Ẩn',
+    });
     res.json({ ok: true, combo });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không cập nhật được Combo.';
@@ -1293,10 +1356,17 @@ app.put('/api/admin/combos/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/api/admin/combos/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/combos/:id', requireOwner, async (req, res) => {
   try {
     await deleteCombo(req.params.id);
     invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'DELETE_COMBO',
+      target: req.params.id,
+      detail: 'Xoá Combo',
+    });
     res.json({ ok: true, id: req.params.id });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không xoá được Combo.';
@@ -1754,6 +1824,10 @@ app.get('/api/admin/backup-export', requireAdmin, async (_req, res) => {
       cutoffHour: s.cutoffHour,
       cutoffLabel: s.cutoffLabel,
       quickReplies: s.quickReplies,
+      vacationEnabled: s.vacationEnabled,
+      vacationMessage: s.vacationMessage,
+      krwMargin: s.krwMargin,
+      proofGallery: s.proofGallery,
     };
 
     const dateTag = new Date().toISOString().slice(0, 10);
@@ -1778,6 +1852,207 @@ app.get('/api/admin/backup-export', requireAdmin, async (_req, res) => {
     res.send(JSON.stringify(payload, null, 2));
   } catch {
     res.status(500).json({ ok: false, error: 'Không xuất được bản sao lưu JSON.' });
+  }
+});
+
+app.post('/api/admin/backup-restore', requireOwner, async (req, res) => {
+  try {
+    const mode = req.body?.mode === 'overwrite' ? 'overwrite' : 'merge';
+    const backupObj = req.body?.backup && typeof req.body.backup === 'object' ? req.body.backup : req.body;
+    const summary = await restoreBackupSnapshot(backupObj, mode);
+    invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'RESTORE_BACKUP',
+      target: mode,
+      detail: `+${summary.restoredProducts} SP, +${summary.restoredCombos} Combo`,
+    });
+    res.json({ ok: true, ...summary });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không khôi phục được dữ liệu sao lưu.',
+    });
+  }
+});
+
+app.post('/api/admin/products/bulk-update', requireOwner, async (req, res) => {
+  try {
+    const result = await bulkUpdateProducts(req.body || {});
+    invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'BULK_UPDATE_PRODUCTS',
+      target: String(req.body?.category || 'all'),
+      detail: `${result.mode}=${result.value} (${result.updatedCount} mẫu)`,
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không cập nhật hàng loạt được.',
+    });
+  }
+});
+
+app.put('/api/admin/proof-gallery', requireAdmin, async (req, res) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const saved = await updateProofGallery(items);
+    invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'UPDATE_PROOF_GALLERY',
+      target: `${saved.length} ảnh`,
+      detail: 'Cập nhật album ảnh đi pick & bill thật',
+    });
+    res.json({ ok: true, proofGallery: saved });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Lỗi lưu gallery.' });
+  }
+});
+
+app.get('/api/admin/krw-rate/live', requireAdmin, async (_req, res) => {
+  let marketRate = 19.2;
+  let source = 'fallback_reference';
+  let updatedAt = new Date().toISOString();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch('https://open.er-api.com/v6/latest/KRW', { signal: controller.signal });
+    if (resp.ok) {
+      const json = await resp.json();
+      const vnd = Number(json?.rates?.VND);
+      if (Number.isFinite(vnd) && vnd > 5 && vnd < 100) {
+        marketRate = Number(vnd.toFixed(2));
+        source = 'open.er-api.com';
+        if (json.time_last_update_utc) updatedAt = String(json.time_last_update_utc);
+      }
+    }
+  } catch {
+    // fallback quietly
+  } finally {
+    clearTimeout(timer);
+  }
+  const { bundle } = await getCachedShopBundle(getShopBundle).catch(() => ({ bundle: { shop: {} } }));
+  const margin = Number(bundle?.shop?.krwMargin ?? 0.5);
+  const suggestedRate = Number((marketRate + margin).toFixed(2));
+  res.json({ ok: true, marketRate, margin, suggestedRate, source, updatedAt });
+});
+
+app.post('/api/admin/ai/autofill-product', requireAdmin, async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim().slice(0, 120);
+    if (!name) return res.status(400).json({ ok: false, error: 'Vui lòng nhập tên sản phẩm trước.' });
+    const category = String(req.body?.category || 'other').trim();
+    const stores = Array.isArray(req.body?.stores) ? req.body.stores.map(String) : [];
+    const storeText = stores.length > 0 ? stores.join(', ') : 'store chính hãng Hàn Quốc';
+
+    const buildLocalAutofill = () => {
+      const words = name
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w) => w.replace(/[^a-z0-9à-ỹ]/gi, ''))
+        .filter((w) => w.length >= 2)
+        .slice(0, 6);
+      return JSON.stringify({
+        badge: category === 'cosmetic' ? 'Hot Olive Young' : category === 'snack' ? 'Bán chạy Hàn' : 'Mẫu tuyển chọn',
+        shortDesc: `${name} — tuyển chọn mua hộ trực tiếp tại ${storeText}, kèm ảnh bill store gốc.`,
+        description: `${name} là lựa chọn được ưa chuộng tại Hàn Quốc (${storeText}). Dịch vụ mua hộ AIN kiểm tra kỹ hạn sử dụng, chụp ảnh sản phẩm thực tế và gửi kèm bill gốc khi giao hàng về Việt Nam.`,
+        details: [
+          `Mua hộ trực tiếp tại ${storeText}, có ảnh bill store đối chiếu`,
+          'Kiểm tra kỹ mẫu mã, màu sắc & đóng gói chống sốc trước khi gửi',
+          'Nhắn Instagram @ain2026_ để kiểm tra tồn kho và chi phí vận chuyển',
+        ],
+        tags: Array.from(new Set([category, ...words])).slice(0, 8),
+      });
+    };
+
+    const prompt = [
+      'Bạn là trợ lý soạn mô tả sản phẩm cho shop dịch vụ mua hộ hàng Hàn Quốc AIN.',
+      'Hãy trả về ĐÚNG 1 JSON object tiếng Việt tự nhiên, súc tích, không bịa công dụng y tế, nhấn mạnh dịch vụ mua hộ kèm bill store:',
+      '{"badge":"nhãn ngắn <=20 ký tự","shortDesc":"1 câu mô tả ngắn <=110 ký tự","description":"2 câu mô tả hấp dẫn","details":["ý 1","ý 2","ý 3"],"tags":["tag1","tag2","tag3","tag4"]}',
+    ].join('\n');
+
+    const aiRes = await sharedRouter.routeCompletion({
+      task: 'ain_admin_autofill_v1',
+      systemPrompt: prompt,
+      userPrompt: `Tên sản phẩm: "${name}" | Nhóm: "${category}" | Nơi mua hộ: ${storeText}`,
+      maxTokens: 420,
+      temperature: 0.4,
+      maxTotalMs: 12_000,
+      expectJson: true,
+      localFallbackFn: buildLocalAutofill,
+    });
+
+    const parsed = extractJsonObject(aiRes.text) || JSON.parse(buildLocalAutofill());
+    res.json({
+      ok: true,
+      badge: sanitizeVietnameseAiText(parsed.badge).slice(0, 32),
+      shortDesc: sanitizeVietnameseAiText(parsed.shortDesc).slice(0, 180),
+      description: sanitizeVietnameseAiText(parsed.description).slice(0, 600),
+      details: Array.isArray(parsed.details)
+        ? parsed.details.map((x) => sanitizeVietnameseAiText(x)).filter(Boolean).slice(0, 6)
+        : [],
+      tags: Array.isArray(parsed.tags)
+        ? parsed.tags.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 8)
+        : [],
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Chưa tạo được mô tả tự động lúc này.' });
+  }
+});
+
+app.get('/api/admin/staff', requireOwner, async (_req, res) => {
+  try {
+    const users = await listAdminUsers();
+    res.json({ ok: true, users });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được danh sách tài khoản.' });
+  }
+});
+
+app.post('/api/admin/staff', requireOwner, async (req, res) => {
+  try {
+    const user = await createStaffUser(req.body || {});
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'CREATE_STAFF',
+      target: user.username,
+      detail: `Tạo tài khoản nhân viên (${user.displayName})`,
+    });
+    res.status(201).json({ ok: true, user });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không tạo được tài khoản.' });
+  }
+});
+
+app.delete('/api/admin/staff/:id', requireOwner, async (req, res) => {
+  try {
+    const out = await deleteStaffUser(req.params.id);
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'DELETE_STAFF',
+      target: out.username,
+      detail: 'Thu hồi quyền tài khoản nhân viên',
+    });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không xoá được tài khoản.' });
+  }
+});
+
+app.get('/api/admin/audit-logs', requireOwner, async (req, res) => {
+  try {
+    const logs = await listAdminAuditLogs(Number(req.query?.limit || 60));
+    res.json({ ok: true, logs });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được nhật ký hoạt động.' });
   }
 });
 
@@ -2730,11 +3005,40 @@ function renderHtmlWithOg(rawHtml, req, bundle) {
     `<meta property="og:image" content="${safeImg}" />`,
   );
 
+  const ldPayload = matchedProduct
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: matchedProduct.name,
+        description: pageDesc,
+        image: ogImage,
+        offers: {
+          '@type': 'Offer',
+          priceCurrency: 'VND',
+          price: String(matchedProduct.priceMin || matchedProduct.price || 0),
+          availability:
+            matchedProduct.stockStatus === 'out_of_stock'
+              ? 'https://schema.org/OutOfStock'
+              : 'https://schema.org/InStock',
+          url: ogUrl,
+        },
+      }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: shopName,
+        url: origin,
+        logo: toAbsolutePublicUrl(shop.logoImage || '/images/ain-logo.jpg?v=da4', origin),
+        description: pageDesc,
+      };
+  const safeJsonLd = JSON.stringify(ldPayload).replace(/<\/script/gi, '<\\/script');
+
   const extraMeta = [
     `<meta property="og:url" content="${safeUrl}" />`,
     `<meta name="twitter:title" content="${safeTitle}" />`,
     `<meta name="twitter:description" content="${safeDesc}" />`,
     `<meta name="twitter:image" content="${safeImg}" />`,
+    `<script type="application/ld+json">${safeJsonLd}</script>`,
   ].join('\n    ');
 
   if (!/property="og:url"/i.test(html)) {
@@ -2742,6 +3046,33 @@ function renderHtmlWithOg(rawHtml, req, bundle) {
   }
   return html;
 }
+
+app.get('/robots.txt', (req, res) => {
+  const origin = resolvePublicOrigin(req);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    const origin = resolvePublicOrigin(req);
+    const { bundle } = await getCachedShopBundle(getShopBundle);
+    const urls = [`${origin}/`].concat(
+      (bundle?.products || []).map((p) => `${origin}/?sp=${encodeURIComponent(p.id)}`),
+    );
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...urls.map((u) => `  <url><loc>${escapeHtmlAttr(u)}</loc><changefreq>daily</changefreq></url>`),
+      '</urlset>',
+    ].join('\n');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(xml);
+  } catch {
+    res.status(500).end();
+  }
+});
 
 if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
   const sendRenderedHtml = async (req, res) => {

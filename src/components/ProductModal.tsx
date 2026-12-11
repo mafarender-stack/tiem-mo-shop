@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -13,7 +14,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { Product } from '../types';
+import type { Product, ProductVariant } from '../types';
 import {
   copyTextSafely,
   formatPriceRangeOrFixed,
@@ -55,6 +56,22 @@ export function ProductModal({
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+
+  const variants: ProductVariant[] = Array.isArray(product?.variants) ? product!.variants : [];
+  const activeVariant =
+    variants.find((v) => v.id === selectedVariantId) || variants[0] || null;
+  const effectiveProduct: Product | null = product
+    ? activeVariant
+      ? {
+          ...product,
+          name: `${product.name} (${activeVariant.label})`,
+          price: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.price,
+          priceMin: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.priceMin,
+          priceMax: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.priceMax,
+        }
+      : product
+    : null;
 
   const gallery =
     product && product.images && product.images.length > 0
@@ -70,6 +87,11 @@ export function ProductModal({
     setActiveImageIdx(0);
     setZoomed(false);
     setCopiedShare(false);
+    setSelectedVariantId(
+      Array.isArray(product?.variants) && product!.variants.length > 0
+        ? product!.variants[0].id
+        : '',
+    );
   }, [product?.id]);
 
   useEffect(() => {
@@ -181,7 +203,13 @@ export function ProductModal({
                     <ZoomIn size={14} />
                     <span>Phóng to</span>
                   </button>
-                  <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
+                  {(product.isRealPhoto ?? 0) === 1 ? (
+                    <span className="illus-caption-tag is-real-photo">
+                      <Camera size={11} /> Ảnh thực tế từ AIN · Kèm bill gốc
+                    </span>
+                  ) : (product.isRealPhoto ?? 0) === 0 ? (
+                    <span className="illus-caption-tag">✨ Ảnh minh họa · Shop gửi ảnh thật kèm bill</span>
+                  ) : null}
                 </>
               )}
             </div>
@@ -256,19 +284,76 @@ export function ProductModal({
               {product.name}
             </h3>
 
+            {product.stockStatus && (
+              <div style={{ marginBottom: '8px' }}>
+                <span
+                  className={`stock-status-pill ${
+                    product.stockStatus === 'in_stock'
+                      ? 'is-in-stock'
+                      : product.stockStatus === 'out_of_stock'
+                        ? 'is-out'
+                        : 'is-pick'
+                  }`}
+                >
+                  {product.stockStatus === 'in_stock'
+                    ? 'Có sẵn giao ngay'
+                    : product.stockStatus === 'out_of_stock'
+                      ? 'Tạm hết — nhắn kiểm tra đợt mới'
+                      : 'Nhận pick Hàn 7–14 ngày'}
+                </span>
+              </div>
+            )}
+
+            {variants.length > 0 && (
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>
+                  Chọn phân loại (màu / mùi / loại):
+                </div>
+                <div className="studio-chips">
+                  {variants.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className={`studio-chip ${activeVariant?.id === v.id ? 'active' : ''}`}
+                      onClick={() => setSelectedVariantId(v.id)}
+                    >
+                      {v.label}
+                      {v.price && v.price > 0 ? ` (${formatVnd(v.price)})` : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="product-price-block" style={{ marginBottom: '12px' }}>
               <div className="product-price-row">
                 <span className="product-price" style={{ fontSize: '23px' }}>
-                  {formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax)}
+                  {effectiveProduct
+                    ? formatPriceRangeOrFixed(
+                        effectiveProduct.price,
+                        effectiveProduct.priceMin,
+                        effectiveProduct.priceMax,
+                      )
+                    : formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax)}
                 </span>
                 <span className="product-unit">/ {product.unit}</span>
               </div>
               <span
                 className={`product-price-note ${
-                  isFixedPrice(product.price, product.priceMin, product.priceMax) ? 'is-fixed' : ''
+                  isFixedPrice(
+                    effectiveProduct?.price ?? product.price,
+                    effectiveProduct?.priceMin ?? product.priceMin,
+                    effectiveProduct?.priceMax ?? product.priceMax,
+                  )
+                    ? 'is-fixed'
+                    : ''
                 }`}
               >
-                {getPriceNoteLabel(product.price, product.priceMin, product.priceMax)}
+                {getPriceNoteLabel(
+                  effectiveProduct?.price ?? product.price,
+                  effectiveProduct?.priceMin ?? product.priceMin,
+                  effectiveProduct?.priceMax ?? product.priceMax,
+                )}
               </span>
             </div>
 
@@ -302,7 +387,7 @@ export function ProductModal({
                 </button>
               </div>
               <span style={{ fontSize: '13.5px', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                Tạm tính: {formatVnd(product.price * qty)}
+                Tạm tính: {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
               </span>
             </div>
 
@@ -315,7 +400,7 @@ export function ProductModal({
                 type="button"
                 className="btn-zalo-card"
                 style={{ flex: 1, minHeight: '44px' }}
-                onClick={() => onSendZalo(product, qty)}
+                onClick={() => onSendZalo(effectiveProduct || product, qty)}
               >
                 <Instagram size={16} />
                 <span>Nhắn Instagram đặt món này</span>
@@ -326,7 +411,7 @@ export function ProductModal({
                 className="btn-pick-card"
                 style={{ minHeight: '44px' }}
                 onClick={() => {
-                  onAddToInquiry(product, qty);
+                  onAddToInquiry(effectiveProduct || product, qty);
                   onClose();
                 }}
               >
@@ -341,7 +426,7 @@ export function ProductModal({
                   style={{ minHeight: '44px' }}
                   onClick={() => {
                     onClose();
-                    onPrefillOrderForm(`${qty}x ${product.name}`);
+                    onPrefillOrderForm(`${qty}x ${(effectiveProduct || product).name}`);
                   }}
                 >
                   <ClipboardList size={15} />

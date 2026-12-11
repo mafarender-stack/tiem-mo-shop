@@ -1,4 +1,4 @@
-import { Bell, Download, Instagram, Lock } from 'lucide-react';
+import { Bell, Download, Instagram, Lock, Moon, Sun } from 'lucide-react';
 
 interface UnreadTickerItem {
   id: number;
@@ -12,6 +12,8 @@ interface NavbarProps {
   shopLogo?: string;
   selectedCount: number;
   isAdmin?: boolean;
+  darkMode?: boolean;
+  onToggleDarkMode?: () => void;
   canInstallApp?: boolean;
   onInstallApp?: () => void;
   unreadAlertsCount?: number;
@@ -27,6 +29,8 @@ export function Navbar({
   shopLogo = '/images/ain-logo.jpg?v=da4',
   selectedCount,
   isAdmin = false,
+  darkMode = false,
+  onToggleDarkMode,
   canInstallApp = false,
   onInstallApp,
   unreadAlertsCount = 0,
@@ -76,6 +80,18 @@ export function Navbar({
         </nav>
 
         <div className="nav-actions-right">
+          {onToggleDarkMode && (
+            <button
+              type="button"
+              className="nav-admin-btn"
+              onClick={onToggleDarkMode}
+              title={darkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Ban đêm dịu mắt'}
+              aria-label={darkMode ? 'Chế độ Sáng' : 'Chế độ Ban đêm'}
+              style={{ paddingInline: '10px' }}
+            >
+              {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          )}
           {canInstallApp && onInstallApp && (
             <button
               type="button"

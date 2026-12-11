@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calculator, Instagram, MessageCircle, Sparkles } from 'lucide-react';
+import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Sparkles } from 'lucide-react';
 import type { ShopInfo } from '../types';
 import { formatVnd } from '../utils/instagram';
 
@@ -12,6 +12,25 @@ interface KrwCalculatorSectionProps {
 const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
 const STORE_CHOICES = ['Olive Young', 'Daiso Korea', 'Musinsa', 'Lotte Mart', 'ARTBOX', 'Tamburins'];
 
+const KOREA_SALE_CALENDAR = [
+  { month: 'Tháng 3 / 6 / 9 / 12', event: 'Olive Young Big Sale (OlYoung Day)', tip: 'Giảm sâu mask, son tint, serum — chốt sớm trước Chủ nhật' },
+  { month: 'Tháng 9 – 10', event: 'Chuseok (Tết Trung Thu Hàn)', tip: 'Nhiều set quà hộp cao cấp từ Sulwhasoo, Lotte Mart, snack mật ong' },
+  { month: 'Tháng 11', event: 'Black Friday · Musinsa / SPAO', tip: 'Áo khoác, cardigan, phụ kiện giảm 30–60%' },
+  { month: 'Tháng 12 – 01', event: 'Mùa Giáng Sinh & Năm Mới', tip: 'Nến thơm, đồ trang trí, thiệp & phiên bản giới hạn Holiday' },
+];
+
+function detectStoreFromUrl(rawUrl: string): string | null {
+  const low = rawUrl.toLowerCase();
+  if (low.includes('oliveyoung')) return 'Olive Young';
+  if (low.includes('musinsa')) return 'Musinsa';
+  if (low.includes('daiso')) return 'Daiso Korea';
+  if (low.includes('lotte')) return 'Lotte Mart';
+  if (low.includes('artbox')) return 'ARTBOX';
+  if (low.includes('tamburins')) return 'Tamburins';
+  if (low.includes('spao')) return 'SPAO Korea';
+  return null;
+}
+
 export function KrwCalculatorSection({
   shop,
   onSendQuoteToIg,
@@ -21,6 +40,8 @@ export function KrwCalculatorSection({
   const [qty, setQty] = useState<number>(1);
   const [storeName, setStoreName] = useState<string>('Olive Young');
   const [itemName, setItemName] = useState<string>('');
+  const [koreaUrl, setKoreaUrl] = useState<string>('');
+  const [showCalendar, setShowCalendar] = useState<boolean>(false);
 
   const krwRate = Number(shop.krwRate) > 0 ? Number(shop.krwRate) : 19.5;
   const pickFeePercent = Number(shop.pickFeePercent ?? 10);
@@ -48,12 +69,19 @@ export function KrwCalculatorSection({
   function buildQuoteText(): string {
     const label = itemName.trim() || `Món pick tại ${storeName}`;
     return [
-      `Chào ${shop.name} (${shop.handle || '@ain2026_'}), mình vừa nhẩm giá pick đồ Hàn trên web:`,
+      `Chào ${shop.name} (${shop.handle || '@ain2026_'}), mình vừa nhẩm giá mua hộ đồ Hàn trên web:`,
       `- Món cần pick: ${label} (${storeName})`,
+      ...(koreaUrl.trim() ? [`- Link sản phẩm Hàn: ${koreaUrl.trim()}`] : []),
       `- Giá store tham khảo: ${calc.cleanKrw.toLocaleString('ko-KR')} KRW × ${qty} = ${calc.totalKrw.toLocaleString('ko-KR')} KRW`,
       `- Khoảng giá VND ước tính: ~${formatVnd(calc.estMin)} – ${formatVnd(calc.estMax)} (*Giá mang tính chất tham khảo)`,
       `Nhờ shop kiểm tra tồn kho & báo giá chốt bill kèm cân nặng nhé!`,
     ].join('\n');
+  }
+
+  function handleUrlChange(val: string) {
+    setKoreaUrl(val);
+    const detected = detectStoreFromUrl(val);
+    if (detected) setStoreName(detected);
   }
 
   return (
@@ -140,6 +168,20 @@ export function KrwCalculatorSection({
                 placeholder="Ví dụ: Son Romand #25 / Kem chống nắng Round Lab..."
               />
             </label>
+
+            <label className="krw-input-label">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <Link2 size={13} />
+                <span>Dán link sản phẩm Hàn (tùy chọn — tự nhận diện store)</span>
+              </span>
+              <input
+                type="url"
+                className="chat-input"
+                value={koreaUrl}
+                onChange={(e) => handleUrlChange(e.target.value)}
+                placeholder="https://www.oliveyoung.co.kr/... hoặc musinsa.com/..."
+              />
+            </label>
           </div>
 
           <div className="krw-calc-result">
@@ -198,6 +240,32 @@ export function KrwCalculatorSection({
               <span>Chụp bill store tại Hàn · Đóng hàng Thứ 2 hàng tuần · Về sau 7–14 ngày</span>
             </div>
           </div>
+        </div>
+
+        <div className="sale-calendar-box">
+          <button
+            type="button"
+            className="sale-calendar-toggle"
+            onClick={() => setShowCalendar((v) => !v)}
+            aria-expanded={showCalendar}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+              <Calendar size={15} />
+              <strong>Lịch săn Sale lớn tại Hàn Quốc (Korea Sale Calendar)</strong>
+            </span>
+            {showCalendar ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+          {showCalendar && (
+            <div className="sale-calendar-grid">
+              {KOREA_SALE_CALENDAR.map((row) => (
+                <div key={row.event} className="sale-calendar-item">
+                  <span className="sale-calendar-month">{row.month}</span>
+                  <strong>{row.event}</strong>
+                  <p>{row.tip}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>
