@@ -876,8 +876,11 @@ export async function updateCombo(id, input) {
   let comboPriceMin = input?.comboPriceMin != null && Number(input.comboPriceMin) > 0
     ? Math.round(Number(input.comboPriceMin))
     : existing.comboPriceMin;
-  let comboPriceMax = input?.comboPriceMax != null && Number(input.comboPriceMax) > 0
-    ? Math.round(Number(input.comboPriceMax))
+  const hasExplicitMax = Object.prototype.hasOwnProperty.call(input || {}, 'comboPriceMax');
+  let comboPriceMax = hasExplicitMax
+    ? (input.comboPriceMax === '' || input.comboPriceMax === null || Number(input.comboPriceMax) <= 0
+        ? comboPriceMin
+        : Math.round(Number(input.comboPriceMax)))
     : existing.comboPriceMax;
   if (comboPriceMin > comboPriceMax) [comboPriceMin, comboPriceMax] = [comboPriceMax, comboPriceMin];
 
@@ -1464,8 +1467,12 @@ export async function updateProduct(id, input) {
 
   let priceMin =
     input.priceMin != null && Number(input.priceMin) > 0 ? Number(input.priceMin) : existing.priceMin;
-  let priceMax =
-    input.priceMax != null && Number(input.priceMax) > 0 ? Number(input.priceMax) : existing.priceMax;
+  const hasExplicitPriceMax = Object.prototype.hasOwnProperty.call(input || {}, 'priceMax');
+  let priceMax = hasExplicitPriceMax
+    ? (input.priceMax === '' || input.priceMax === null || Number(input.priceMax) <= 0
+        ? priceMin
+        : Number(input.priceMax))
+    : existing.priceMax;
   if (priceMin > priceMax) [priceMin, priceMax] = [priceMax, priceMin];
   const price =
     input.price != null && Number(input.price) > 0

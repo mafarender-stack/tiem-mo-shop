@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Lock } from 'lucide-react';
+import { ArrowUp, Lock, ShieldCheck } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
   CatalogSection,
@@ -610,6 +610,20 @@ export function App() {
       </main>
 
       <footer className="footer">
+        <div className="container">
+          <div className="footer-disclaimer-box" role="note" aria-label="Thông báo miễn trừ trách nhiệm và vai trò trung gian">
+            <div className="footer-disclaimer-title">
+              <ShieldCheck size={16} />
+              <span>Thông báo miễn trừ trách nhiệm &amp; Vai trò trung gian</span>
+            </div>
+            <p className="footer-disclaimer-text">
+              Trang web <strong>{shopData.shop.name} ({shopData.shop.handle || '@ain2026_'})</strong> chỉ cung cấp{' '}
+              <strong>dịch vụ mua hộ (personal shopper) và vận chuyển trung gian</strong> từ Hàn Quốc về Việt Nam theo yêu cầu —{' '}
+              <strong>KHÔNG phải là cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc</strong> của bất kỳ thương hiệu hoặc chuỗi bán lẻ nào hiển thị (Olive Young, Daiso Korea, Musinsa, Lotte Mart, SPAO, ARTBOX...). Tên thương hiệu, logo chuỗi và ảnh minh họa chỉ dùng để chú thích nơi mua hộ tại store kèm ảnh bill gốc.
+            </p>
+          </div>
+        </div>
+
         <div className="container footer-inner">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <img
@@ -647,6 +661,7 @@ export function App() {
 
       <ProductModal
         product={inspectProduct}
+        shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         allProducts={shopData.products}
         isWishlisted={inspectProduct ? wishlistIds.has(inspectProduct.id) : false}

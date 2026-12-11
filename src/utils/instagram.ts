@@ -8,6 +8,39 @@ export function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('vi-VN')}₫`;
 }
 
+export function isFixedPrice(price: number, priceMin?: number, priceMax?: number): boolean {
+  const minVal = priceMin && priceMin > 0 ? Math.round(priceMin) : Math.round(price || 0);
+  const maxVal = priceMax && priceMax > 0 ? Math.round(priceMax) : minVal;
+  return minVal === maxVal;
+}
+
+export function formatPriceRangeOrFixed(
+  price: number,
+  priceMin?: number,
+  priceMax?: number,
+): string {
+  const minVal = priceMin && priceMin > 0 ? Math.round(priceMin) : Math.round(price || 0);
+  const maxVal = priceMax && priceMax > 0 ? Math.round(priceMax) : minVal;
+  const lo = Math.min(minVal, maxVal);
+  const hi = Math.max(minVal, maxVal);
+  if (lo === hi) {
+    return `${lo.toLocaleString('vi-VN')}đ`;
+  }
+  return `~${lo.toLocaleString('vi-VN')}đ – ${hi.toLocaleString('vi-VN')}đ`;
+}
+
+export function getPriceNoteLabel(
+  price: number,
+  priceMin?: number,
+  priceMax?: number,
+  isCombo = false,
+): string {
+  if (isFixedPrice(price, priceMin, priceMax)) {
+    return isCombo ? 'Giá combo cố định' : 'Giá cố định';
+  }
+  return '*Giá mang tính chất tham khảo';
+}
+
 export function cleanHandle(handle?: string): string {
   const cleaned = String(handle || '')
     .trim()
@@ -51,14 +84,23 @@ export function buildInstagramOrderMessage(params: {
   if (items.length > 0) {
     lines.push('');
     let total = 0;
+    let allFixed = true;
     for (const entry of items) {
-      const sub = entry.product.price * entry.quantity;
+      const p = entry.product;
+      const fixed = isFixedPrice(p.price, p.priceMin, p.priceMax);
+      if (!fixed) allFixed = false;
+      const sub = p.price * entry.quantity;
       total += sub;
+      const unitPriceText = formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax);
       lines.push(
-        `- ${entry.product.name} x${entry.quantity} (~${formatVnd(entry.product.price)} / ${entry.product.unit}) = ${formatVnd(sub)}`,
+        `- ${p.name} x${entry.quantity} (${unitPriceText} / ${p.unit}) = ${formatVnd(sub)}`,
       );
     }
-    lines.push(`Tổng tham khảo tạm tính: ~${formatVnd(total)} (*Giá mang tính chất tham khảo)`);
+    lines.push(
+      allFixed
+        ? `Tổng tiền hàng tạm tính: ${formatVnd(total)} (chưa gồm phí ship)`
+        : `Tổng tham khảo tạm tính: ~${formatVnd(total)} (*Giá mang tính chất tham khảo)`,
+    );
   }
 
   if (customMessage && customMessage.trim()) {

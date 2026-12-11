@@ -14,10 +14,17 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Product } from '../types';
-import { copyTextSafely, formatVnd } from '../utils/instagram';
+import {
+  copyTextSafely,
+  formatPriceRangeOrFixed,
+  formatVnd,
+  getPriceNoteLabel,
+  isFixedPrice,
+} from '../utils/instagram';
 
 interface ProductModalProps {
   product: Product | null;
+  shopName?: string;
   shopHandle?: string;
   allProducts?: Product[];
   isWishlisted?: boolean;
@@ -32,6 +39,7 @@ interface ProductModalProps {
 
 export function ProductModal({
   product,
+  shopName = 'AIN',
   shopHandle = '@ain2026_',
   allProducts = [],
   isWishlisted = false,
@@ -248,11 +256,20 @@ export function ProductModal({
               {product.name}
             </h3>
 
-            <div className="product-price-row" style={{ marginBottom: '12px' }}>
-              <span className="product-price" style={{ fontSize: '23px' }}>
-                {formatVnd(product.price)}
+            <div className="product-price-block" style={{ marginBottom: '12px' }}>
+              <div className="product-price-row">
+                <span className="product-price" style={{ fontSize: '23px' }}>
+                  {formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax)}
+                </span>
+                <span className="product-unit">/ {product.unit}</span>
+              </div>
+              <span
+                className={`product-price-note ${
+                  isFixedPrice(product.price, product.priceMin, product.priceMax) ? 'is-fixed' : ''
+                }`}
+              >
+                {getPriceNoteLabel(product.price, product.priceMin, product.priceMax)}
               </span>
-              <span className="product-unit">/ {product.unit}</span>
             </div>
 
             <p style={{ margin: '0 0 14px', color: 'var(--ink-muted)', fontSize: '14px' }}>
@@ -290,7 +307,7 @@ export function ProductModal({
             </div>
 
             <div className="zalo-disclaimer">
-              Đặt hàng trực tiếp qua Instagram {shopHandle}, không cần thanh toán trên web. Shop sẽ gửi ảnh bill store Hàn Quốc và báo giá rõ ràng nha.
+              <strong>Lưu ý trung gian:</strong> {shopName} chỉ cung cấp <strong>dịch vụ mua hộ &amp; vận chuyển trung gian</strong> từ Hàn Quốc (không phải cửa hàng phân phối chính thức của thương hiệu). Đơn chốt trực tiếp qua Instagram {shopHandle}, không thanh toán trên web, có ảnh bill mua lẻ tại store Hàn.
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>

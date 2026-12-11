@@ -40,7 +40,7 @@ export function HowToBuyAndFaq({
   const FAQ_ITEMS = [
     {
       q: '1. Giá của sản phẩm có được công khai không?',
-      a: `Có ạ! Toàn bộ sản phẩm trưng bày trên web đều ghi rõ khoảng giá VND tham khảo. Với các món pick theo yêu cầu từ Hàn Quốc (mỹ phẩm, đồ ăn vặt, quần áo, phụ kiện...), ${shopName} luôn gửi ảnh sản phẩm và báo giá trọn gói minh bạch trước khi chốt đơn.`,
+      a: `Có ạ! Mọi sản phẩm trưng bày trên web đều ghi rõ Giá cố định (nếu đã niêm yết sẵn) hoặc Khoảng giá VND tham khảo (nếu giá store Hàn biến động theo đợt/tỷ giá). Với các món pick theo yêu cầu, ${shopName} luôn gửi ảnh tại store và báo giá mua hộ + vận chuyển trọn gói trước khi chốt đơn.`,
     },
     {
       q: '2. Gửi hàng về thì bao lâu nhận được? Phí ship phải trả là bao nhiêu?',
@@ -52,7 +52,11 @@ export function HowToBuyAndFaq({
     },
     {
       q: '4. Có thể lấy bill của store được không?',
-      a: `Hoàn toàn được ạ! ${shopName} cam kết hàng chính hãng 100%, hỗ trợ gửi ảnh bill store từ Hàn Quốc cho khách kiểm tra khi nhận hàng.`,
+      a: `Hoàn toàn được ạ! ${shopName} cam kết mua hộ trực tiếp tại store chính hãng và hỗ trợ gửi ảnh bill mua lẻ tại Hàn Quốc để khách đối chiếu khi nhận hàng.`,
+    },
+    {
+      q: `5. ${shopName} có phải cửa hàng phân phối chính thức của các thương hiệu Hàn Quốc không?`,
+      a: `Không ạ! Trang web ${shopName} chỉ cung cấp dịch vụ mua hộ (personal shopper) và vận chuyển trung gian từ Hàn Quốc về Việt Nam theo yêu cầu của khách hàng — chúng tôi KHÔNG phải cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc của các thương hiệu/hệ thống bán lẻ được nhắc tên.`,
     },
   ];
 

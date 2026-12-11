@@ -256,7 +256,8 @@ export function AdminStoryStudio({
         'comboPriceMax' in activeItem
           ? activeItem.comboPriceMax
           : activeItem.priceMax || activeItem.price;
-      const priceStr = `~${formatVnd(pMin)} – ${formatVnd(pMax)}`;
+      const isFixed = Math.round(pMin || 0) === Math.round(pMax || pMin || 0);
+      const priceStr = isFixed ? formatVnd(pMin) : `~${formatVnd(pMin)} – ${formatVnd(pMax)}`;
 
       ctx.save();
       ctx.font = '700 44px "Be Vietnam Pro", sans-serif';
@@ -271,7 +272,13 @@ export function AdminStoryStudio({
       cursorY += 108;
       ctx.fillStyle = theme.textSub;
       ctx.font = '500 24px "Be Vietnam Pro", sans-serif';
-      ctx.fillText('*Giá mang tính chất tham khảo · Chính hãng Hàn 100%', W / 2, cursorY);
+      ctx.fillText(
+        isFixed
+          ? 'Giá cố định · Dịch vụ mua hộ chuẩn Hàn 100%'
+          : '*Giá mang tính chất tham khảo · Dịch vụ mua hộ chuẩn Hàn',
+        W / 2,
+        cursorY,
+      );
 
       cursorY += 46;
       ctx.font = '500 26px "Be Vietnam Pro", sans-serif';

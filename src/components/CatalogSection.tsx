@@ -5,12 +5,14 @@ import {
   ChevronRight,
   Clock,
   Heart,
+  Info,
   Instagram,
   Plus,
   Search,
   Store,
 } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
+import { formatPriceRangeOrFixed, getPriceNoteLabel, isFixedPrice } from '../utils/instagram';
 import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 
 const PAGE_SIZE = 3;
@@ -62,14 +64,8 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
   { id: 'over400', label: 'Trên 400k' },
 ];
 
-function formatPriceShort(amount: number): string {
-  return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
-}
-
 function formatPriceRange(product: Product): string {
-  const minVal = product.priceMin ?? Math.max(10000, Math.round((product.price * 0.9) / 5000) * 5000);
-  const maxVal = product.priceMax ?? Math.round((product.price * 1.15) / 5000) * 5000;
-  return `~${formatPriceShort(minVal)} – ${formatPriceShort(maxVal)}`;
+  return formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax);
 }
 
 export function CatalogSection({
@@ -221,6 +217,15 @@ export function CatalogSection({
           </div>
         </div>
 
+        <div className="intermediary-notice-bar" role="note" aria-label="Thông báo dịch vụ mua hộ trung gian">
+          <Info size={16} style={{ flexShrink: 0, color: 'var(--ain-burgundy)' }} />
+          <span>
+            <strong>Vai trò trung gian &amp; Miễn trừ trách nhiệm:</strong> Website chỉ cung cấp{' '}
+            <strong>dịch vụ mua hộ và vận chuyển trung gian</strong> từ Hàn Quốc theo yêu cầu —{' '}
+            <strong>không phải là cửa hàng phân phối chính thức</strong> hay đại lý ủy quyền của các thương hiệu hiển thị.
+          </span>
+        </div>
+
         {products.length === 0 ? (
           <div
             style={{
@@ -288,14 +293,20 @@ export function CatalogSection({
                         <span className="product-price-range">{formatPriceRange(product)}</span>
                         <span className="product-unit">/ {product.unit}</span>
                       </div>
-                      <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                      <span
+                        className={`product-price-note ${
+                          isFixedPrice(product.price, product.priceMin, product.priceMax) ? 'is-fixed' : ''
+                        }`}
+                      >
+                        {getPriceNoteLabel(product.price, product.priceMin, product.priceMax)}
+                      </span>
                     </div>
 
                     {storeIds.length > 0 && (
-                      <div className="product-stores-row" aria-label="Chuỗi cửa hàng phân phối">
+                      <div className="product-stores-row" aria-label="Nơi mua hộ tại Hàn Quốc">
                         <span className="stores-label">
                           <Store size={12} />
-                          <span>Nơi mua:</span>
+                          <span>Mua hộ tại:</span>
                         </span>
                         {storeIds.map((sid) => {
                           const meta = getStoreMeta(sid);

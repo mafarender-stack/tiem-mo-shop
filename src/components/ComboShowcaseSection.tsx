@@ -1,6 +1,11 @@
 import { Gift, Instagram, MessageCircle, Sparkles } from 'lucide-react';
 import type { GiftCombo } from '../types';
-import { formatVnd } from '../utils/instagram';
+import {
+  formatPriceRangeOrFixed,
+  formatVnd,
+  getPriceNoteLabel,
+  isFixedPrice,
+} from '../utils/instagram';
 
 interface ComboShowcaseSectionProps {
   combos: GiftCombo[];
@@ -73,14 +78,22 @@ export function ComboShowcaseSection({
                   <div className="combo-price-block">
                     <div>
                       <div className="combo-price-range">
-                        ~{formatVnd(combo.comboPriceMin)} – {formatVnd(combo.comboPriceMax)}
+                        {formatPriceRangeOrFixed(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)}
                       </div>
                       {combo.originalPrice > combo.comboPriceMax && (
                         <span className="combo-orig-price">
                           Lẻ tham khảo: {formatVnd(combo.originalPrice)}
                         </span>
                       )}
-                      <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                      <span
+                        className={`product-price-note ${
+                          isFixedPrice(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)
+                            ? 'is-fixed'
+                            : ''
+                        }`}
+                      >
+                        {getPriceNoteLabel(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax, true)}
+                      </span>
                     </div>
 
                     <div className="combo-actions">

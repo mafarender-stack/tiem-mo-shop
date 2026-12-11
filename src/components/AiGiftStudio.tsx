@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import { Check, ClipboardList, Copy, Instagram, ShieldCheck, ShoppingBag, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product } from '../types';
 import { tryBrowserKeylessAiRecommendJson } from '../utils/browserFreeAi';
-import { copyTextSafely, formatVnd } from '../utils/instagram';
+import {
+  copyTextSafely,
+  formatPriceRangeOrFixed,
+  formatVnd,
+  isFixedPrice,
+} from '../utils/instagram';
 
 interface AiGiftStudioProps {
   shopName?: string;
@@ -435,8 +440,7 @@ export function AiGiftStudio({
                               )}
                             </div>
                             <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
-                              ~{formatPriceShort(p.priceMin || p.price)} –{' '}
-                              {formatPriceShort(p.priceMax || p.price)} / {p.unit}
+                              {formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)} / {p.unit}
                             </div>
                             {p.isCustomPick && p.customStoreName && (
                               <div style={{ fontSize: '11.5px', color: 'var(--ain-burgundy)', marginTop: '2px' }}>
@@ -473,7 +477,17 @@ export function AiGiftStudio({
                         <div style={{ fontWeight: 700, fontSize: '15.5px' }}>
                           Tổng tạm tính: {formatPriceShort(result.totalPrice)}
                         </div>
-                        <span className="product-price-note">*Giá mang tính chất tham khảo</span>
+                        <span
+                          className={`product-price-note ${
+                            result.products.every((p) => isFixedPrice(p.price, p.priceMin, p.priceMax))
+                              ? 'is-fixed'
+                              : ''
+                          }`}
+                        >
+                          {result.products.every((p) => isFixedPrice(p.price, p.priceMin, p.priceMax))
+                            ? 'Giá cố định (chưa gồm phí ship)'
+                            : '*Giá mang tính chất tham khảo'}
+                        </span>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                         {isResultAdmin ? (

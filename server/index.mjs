@@ -184,6 +184,20 @@ function formatVnd(amount) {
   return `${Number(amount || 0).toLocaleString('vi-VN')}₫`;
 }
 
+function isServerFixedPrice(price, priceMin, priceMax) {
+  const min = Number(priceMin) > 0 ? Number(priceMin) : Number(price || 0);
+  const max = Number(priceMax) > 0 ? Number(priceMax) : min;
+  return min === max;
+}
+
+function formatServerPriceRangeOrFixed(price, priceMin, priceMax) {
+  const min = Number(priceMin) > 0 ? Number(priceMin) : Number(price || 0);
+  const max = Number(priceMax) > 0 ? Number(priceMax) : min;
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  return lo === hi ? formatVnd(lo) : `~${formatVnd(lo)}–${formatVnd(hi)}`;
+}
+
 function cleanAiProse(text) {
   return String(text || '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -237,7 +251,7 @@ function buildCompactCatalogBlock(products) {
   return products
     .map(
       (p) =>
-        `- [${p.id}] ${p.name} | ${p.category} | ~${formatVnd(p.priceMin || p.price)}–${formatVnd(p.priceMax || p.price)}`,
+        `- [${p.id}] ${p.name} | ${p.category} | ${formatServerPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)}`,
     )
     .join('\n');
 }
@@ -2348,8 +2362,10 @@ app.post('/api/ai/recommend', async (req, res) => {
       const adminCopyDraft = picked.length > 0
         ? [
             `✨ Gợi ý combo nhà ${data.shop.name} (${igHandle}) cho ${friendlyTarget} (${budget}):`,
-            ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`),
-            `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
+            ...picked.map((p) => `- ${p.name} (${formatServerPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)})`),
+            totalMin === totalMax
+              ? `Tổng tiền hàng: ${formatVnd(totalMin)} (Giá cố định)`
+              : `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
             ...(giftNote ? [`💬 ${giftNote}`] : []),
           ].join('\n')
         : reply;
@@ -2607,8 +2623,10 @@ app.post('/api/ai/recommend', async (req, res) => {
       ? [
           `Chào ${data.shop.name} (${igHandle}), mình muốn hỏi đặt ${isCustomPick ? 'pick đồ Hàn ' : ''}cho ${friendlyTarget} (${budget}):`,
           ...(userDesc ? [`Yêu cầu riêng: ${userDesc}`] : []),
-          ...picked.map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)}${p.customStoreName ? `, tại ${p.customStoreName}` : ''})`),
-          `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
+          ...picked.map((p) => `- ${p.name} (${formatServerPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)}${p.customStoreName ? `, tại ${p.customStoreName}` : ''})`),
+          totalMin === totalMax
+            ? `Tổng tiền hàng: ${formatVnd(totalMin)} (Giá cố định)`
+            : `Tổng tham khảo: ~${formatVnd(totalMin)} – ${formatVnd(totalMax)} (*Giá mang tính chất tham khảo)`,
           ...(giftNote ? [`Lời nhắn / thiệp: "${giftNote}"`] : []),
         ].join('\n')
       : [
@@ -2667,13 +2685,20 @@ function renderHtmlWithOg(rawHtml, req, bundle) {
     ? (bundle?.products || []).find((p) => p.id === queryProdId)
     : null;
 
+  const matchedPriceLabel = matchedProduct
+    ? formatServerPriceRangeOrFixed(matchedProduct.price, matchedProduct.priceMin, matchedProduct.priceMax)
+    : '';
+  const matchedIsFixed = matchedProduct
+    ? isServerFixedPrice(matchedProduct.price, matchedProduct.priceMin, matchedProduct.priceMax)
+    : false;
+
   const pageTitle = matchedProduct
-    ? `${matchedProduct.name} (~${formatVnd(matchedProduct.priceMin || matchedProduct.price)}–${formatVnd(matchedProduct.priceMax || matchedProduct.price)}) · ${shopName} (${igHandle})`
-    : `${shopName} (${igHandle}) — From Korea, with love · Seoul Studio Select Shop`;
+    ? `${matchedProduct.name} (${matchedPriceLabel}) · ${shopName} (${igHandle})`
+    : `${shopName} (${igHandle}) — From Korea, with love · Dịch vụ mua hộ Hàn Quốc`;
 
   const pageDesc = matchedProduct
-    ? `${matchedProduct.shortDesc || matchedProduct.description || matchedProduct.name} · Giá tham khảo ~${formatVnd(matchedProduct.priceMin || matchedProduct.price)} – ${formatVnd(matchedProduct.priceMax || matchedProduct.price)} (*Giá mang tính chất tham khảo). Chốt đơn qua Instagram ${igHandle}.`
-    : `${shopName} (${igHandle}) — ${shop.tagline || 'Pick đồ Hàn Quốc chính hãng 100% có bill store.'}`;
+    ? `${matchedProduct.shortDesc || matchedProduct.description || matchedProduct.name} · ${matchedIsFixed ? 'Giá cố định' : 'Giá tham khảo'}: ${matchedPriceLabel}. Website chỉ cung cấp dịch vụ mua hộ, vận chuyển trung gian qua Instagram ${igHandle}.`
+    : `${shopName} (${igHandle}) — Dịch vụ mua hộ & vận chuyển trung gian đồ Hàn Quốc theo yêu cầu (không phải cửa hàng phân phối chính thức của thương hiệu). ${shop.tagline || ''}`;
 
   const rawImg = matchedProduct ? matchedProduct.image : (shop.heroImage || shop.logoImage || '/images/hero-boutique.jpg');
   const ogImage = toAbsolutePublicUrl(rawImg, origin);

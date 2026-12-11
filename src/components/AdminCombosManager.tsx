@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Edit3, Eye, EyeOff, Gift, Plus, Trash2 } from 'lucide-react';
 import type { GiftCombo, Product } from '../types';
-import { formatVnd } from '../utils/instagram';
+import { formatPriceRangeOrFixed, formatVnd } from '../utils/instagram';
 
 interface AdminCombosManagerProps {
   products: Product[];
@@ -73,7 +73,11 @@ export function AdminCombosManager({
     setBadge(combo.badge || 'Set quà ưu đãi');
     setSelectedIds(combo.productIds || []);
     setPriceMin(String(combo.comboPriceMin || ''));
-    setPriceMax(String(combo.comboPriceMax || ''));
+    setPriceMax(
+      combo.comboPriceMax && combo.comboPriceMax !== combo.comboPriceMin
+        ? String(combo.comboPriceMax)
+        : '',
+    );
     setImageUrl(combo.imageUrl || '');
     setShowForm(true);
   }
@@ -110,7 +114,7 @@ export function AdminCombosManager({
         productIds: selectedIds,
         originalPrice: selectedOriginalPrice,
         comboPriceMin: Number(priceMin || 0),
-        comboPriceMax: Number(priceMax || priceMin || 0),
+        comboPriceMax: priceMax.trim() === '' ? '' : Number(priceMax),
         imageUrl: imageUrl.trim(),
       };
       const url = editingId ? `/api/admin/combos/${editingId}` : '/api/admin/combos';
@@ -268,7 +272,7 @@ export function AdminCombosManager({
             <input
               type="number"
               className="chat-input"
-              placeholder="Giá Combo từ (VND) *"
+              placeholder="Giá Combo cố định hoặc từ (VND) *"
               value={priceMin}
               onChange={(e) => setPriceMin(e.target.value)}
               required
@@ -276,7 +280,7 @@ export function AdminCombosManager({
             <input
               type="number"
               className="chat-input"
-              placeholder="Giá Combo đến (VND)"
+              placeholder="Giá Combo đến (bỏ trống nếu cố định)"
               value={priceMax}
               onChange={(e) => setPriceMax(e.target.value)}
             />
@@ -324,7 +328,7 @@ export function AdminCombosManager({
                   {!c.isActive && <span className="admin-hidden-badge">Đang ẩn</span>}
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                  ~{formatVnd(c.comboPriceMin)} – {formatVnd(c.comboPriceMax)} · {c.products.length} món
+                  {formatPriceRangeOrFixed(c.comboPriceMin, c.comboPriceMin, c.comboPriceMax)} · {c.products.length} món
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

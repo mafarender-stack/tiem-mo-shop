@@ -36,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CategoryItem, GiftCombo, Product, ShopInfo, StoreId } from '../types';
-import { formatVnd } from '../utils/instagram';
+import { formatPriceRangeOrFixed, formatVnd, getPriceNoteLabel } from '../utils/instagram';
 import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
@@ -1201,8 +1201,10 @@ export function OwnerSettingsModal({
     setEditingProductId(p.id);
     setFormName(p.name);
     setFormCategory(p.category || 'other');
-    setFormPriceMin(String(p.priceMin || p.price));
-    setFormPriceMax(String(p.priceMax || p.price));
+    const minP = p.priceMin || p.price;
+    const maxP = p.priceMax || p.price;
+    setFormPriceMin(String(minP));
+    setFormPriceMax(maxP && maxP !== minP ? String(maxP) : '');
     setFormUnit(p.unit || 'món');
     setFormBadge(p.badge || '');
     const existingGallery =
@@ -1339,7 +1341,7 @@ export function OwnerSettingsModal({
         name: formName.trim(),
         category: formCategory,
         priceMin: Number(formPriceMin || 0),
-        priceMax: Number(formPriceMax || formPriceMin || 0),
+        priceMax: formPriceMax.trim() === '' ? '' : Number(formPriceMax),
         unit: formUnit.trim() || 'món',
         badge: formBadge.trim(),
         image: finalImages[0],
@@ -2422,7 +2424,7 @@ export function OwnerSettingsModal({
                       <input
                         type="number"
                         className="chat-input"
-                        placeholder="Giá thấp nhất (VND) *"
+                        placeholder="Giá cố định hoặc thấp nhất (VND) *"
                         value={formPriceMin}
                         onChange={(e) => setFormPriceMin(e.target.value)}
                         required
@@ -2430,7 +2432,7 @@ export function OwnerSettingsModal({
                       <input
                         type="number"
                         className="chat-input"
-                        placeholder="Giá cao nhất (VND)"
+                        placeholder="Giá cao nhất (bỏ trống nếu cố định)"
                         value={formPriceMax}
                         onChange={(e) => setFormPriceMax(e.target.value)}
                       />
@@ -2449,6 +2451,23 @@ export function OwnerSettingsModal({
                         onChange={(e) => setFormBadge(e.target.value)}
                       />
                     </div>
+
+                    {Number(formPriceMin) > 0 && (
+                      <div style={{ fontSize: '12px', color: '#13613c', fontWeight: 600 }}>
+                        Hiển thị trên web:{' '}
+                        {formatPriceRangeOrFixed(
+                          Number(formPriceMin),
+                          Number(formPriceMin),
+                          formPriceMax.trim() === '' ? Number(formPriceMin) : Number(formPriceMax),
+                        )}{' '}
+                        / {formUnit.trim() || 'món'} ·{' '}
+                        {getPriceNoteLabel(
+                          Number(formPriceMin),
+                          Number(formPriceMin),
+                          formPriceMax.trim() === '' ? Number(formPriceMin) : Number(formPriceMax),
+                        )}
+                      </div>
+                    )}
 
                     <div>
                       <div style={{ fontSize: '12px', fontWeight: 600, marginBottom: '5px', color: 'var(--ink-muted)' }}>
@@ -2562,7 +2581,7 @@ export function OwnerSettingsModal({
                             {isHidden && <span className="admin-hidden-badge">Đang tạm ẩn</span>}
                           </div>
                           <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                            ~{formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)} / {p.unit}
+                            {formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)} / {p.unit}
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>

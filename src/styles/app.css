@@ -4126,3 +4126,49 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Fixed Price Styling & Intermediary Disclaimer Notices ─────────────── */
+.product-price-note.is-fixed {
+  font-style: normal;
+  font-weight: 600;
+  color: #13613c;
+}
+
+.intermediary-notice-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: #fff8f9;
+  border: 1px solid rgba(143, 21, 38, 0.18);
+  font-size: 12.8px;
+  line-height: 1.5;
+  color: var(--ink-cocoa);
+}
+
+.footer-disclaimer-box {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fff9fa;
+  border: 1px solid rgba(143, 21, 38, 0.18);
+}
+
+.footer-disclaimer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ain-burgundy);
+  margin-bottom: 5px;
+}
+
+.footer-disclaimer-text {
+  margin: 0;
+  font-size: 12.4px;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
