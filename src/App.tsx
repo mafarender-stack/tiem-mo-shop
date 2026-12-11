@@ -7,17 +7,21 @@ import {
   type SortOption,
   type StoreFilter,
 } from './components/CatalogSection';
+import { ComboShowcaseSection } from './components/ComboShowcaseSection';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
+import { KrwCalculatorSection } from './components/KrwCalculatorSection';
 import { Navbar } from './components/Navbar';
-import { OwnerSettingsModal } from './components/OwnerSettingsModal';
+import { OwnerSettingsModal, type AdminTab } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
+import { PromoCutoffBar } from './components/PromoCutoffBar';
 import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
 import { TrustHighlightsSection } from './components/TrustHighlightsSection';
 import type {
   AiStatusResponse,
+  GiftCombo,
   InquiryItem,
   Product,
   SeasonId,
@@ -57,6 +61,7 @@ export function App() {
     shop: DEFAULT_SHOP,
     categories: [],
     products: [],
+    combos: [],
   });
   const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
 
@@ -92,11 +97,13 @@ export function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatTab, setChatTab] = useState<ChatTab>('live');
   const [draftNote, setDraftNote] = useState('');
+  const [livePrefillText, setLivePrefillText] = useState('');
   const [orderPrefillText, setOrderPrefillText] = useState('');
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<'chat' | 'notifications' | 'products' | 'system' | 'settings'>('products');
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('products');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState<Event | null>(null);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
   const lastSeenAlertIdRef = useRef<number>(0);
@@ -130,12 +137,21 @@ export function App() {
   useEffect(() => {
     reloadCatalog();
 
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+
     const params = new URLSearchParams(window.location.search);
     const adminTabParam = params.get('adminTab');
     if (
       adminTabParam === 'chat' ||
       adminTabParam === 'notifications' ||
       adminTabParam === 'products' ||
+      adminTabParam === 'combos' ||
+      adminTabParam === 'story' ||
+      adminTabParam === 'sales' ||
       adminTabParam === 'system' ||
       adminTabParam === 'settings'
     ) {
@@ -167,6 +183,10 @@ export function App() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    };
   }, []);
 
   async function refreshAdminAlerts(silent = false) {
@@ -220,7 +240,8 @@ export function App() {
 
   useEffect(() => {
     if (shopData.products.length === 0) return;
-    const spParam = new URLSearchParams(window.location.search).get('sp');
+    const qs = new URLSearchParams(window.location.search);
+    const spParam = qs.get('sp') || qs.get('product');
     if (spParam) {
       const found = shopData.products.find((p) => p.id === spParam);
       if (found) handleInspectProduct(found);
@@ -422,6 +443,55 @@ export function App() {
     }
   }
 
+  async function handleInstallApp() {
+    const evt = installPromptEvent as (Event & { prompt?: () => Promise<void>; userChoice?: Promise<{ outcome: string }> }) | null;
+    if (!evt?.prompt) return;
+    try {
+      await evt.prompt();
+      await evt.userChoice;
+    } catch {
+      // ignore cancelled prompt
+    } finally {
+      setInstallPromptEvent(null);
+    }
+  }
+
+  function handleSendComboOfferToIg(combo: GiftCombo) {
+    const igHandle = shopData.shop.handle || `@${shopData.shop.instagramHandle || 'ain2026_'}`;
+    const itemNames = combo.products.map((p) => p.name);
+    const matchedProds = combo.products
+      .map((cp) => shopData.products.find((p) => p.id === cp.id))
+      .filter((p): p is Product => Boolean(p));
+    if (matchedProds.length > 0) {
+      setInquiryItems(matchedProds.map((p) => ({ product: p, quantity: 1 })));
+    }
+    const msg = [
+      `Chào ${shopData.shop.name} (${igHandle}), mình muốn đặt "${combo.name}":`,
+      ...(itemNames.length > 0 ? [`- Gồm: ${itemNames.join(' + ')}`] : []),
+      `- Giá combo tham khảo: ~${combo.comboPriceMin.toLocaleString('vi-VN')}đ – ${combo.comboPriceMax.toLocaleString('vi-VN')}đ (*Giá mang tính chất tham khảo)`,
+      `Nhờ shop kiểm tra mẫu & xác nhận chốt đơn giúp mình nha!`,
+    ].join('\n');
+    setDraftNote(msg);
+    setChatTab('zalo');
+    setChatOpen(true);
+    showToast(`Đã chuẩn bị combo "${combo.name}" trong khung gửi Instagram!`);
+  }
+
+  function handleAskLiveFromSection(prefillMessage: string) {
+    setLivePrefillText(prefillMessage);
+    setDraftNote(prefillMessage);
+    setChatTab(isAdmin ? 'zalo' : 'live');
+    setChatOpen(true);
+    showToast('Đã mở khung chat cùng nội dung câu hỏi!');
+  }
+
+  function handleSendQuoteTextToIg(quoteMessage: string) {
+    setDraftNote(quoteMessage);
+    setChatTab('zalo');
+    setChatOpen(true);
+    showToast('Đã đưa báo giá ước tính sang khung gửi Instagram!');
+  }
+
   return (
     <>
       <SeasonalCanvas season={resolvedSeason} enabled={true} />
@@ -432,6 +502,8 @@ export function App() {
         shopLogo={shopData.shop.logoImage}
         selectedCount={inquiryItems.length}
         isAdmin={isAdmin}
+        canInstallApp={Boolean(installPromptEvent)}
+        onInstallApp={handleInstallApp}
         unreadAlertsCount={unreadAlertsCount}
         unreadTickerItems={unreadTickerItems}
         onOpenAdmin={() => {
@@ -447,6 +519,8 @@ export function App() {
           setChatOpen(true);
         }}
       />
+
+      <PromoCutoffBar shop={shopData.shop} />
 
       <main>
         <Hero
@@ -484,6 +558,23 @@ export function App() {
           onQuickZalo={(p) => handleQuickZalo(p, 1)}
           onTogglePick={togglePickProduct}
           onToggleWishlist={handleToggleWishlist}
+        />
+
+        <ComboShowcaseSection
+          combos={shopData.combos || []}
+          shopHandle={shopData.shop.handle}
+          onOrderComboIg={handleSendComboOfferToIg}
+          onAskComboLive={(c) =>
+            handleAskLiveFromSection(
+              `Shop ơi, combo "${c.name}" còn đủ món để pick đợt tới không ạ?`,
+            )
+          }
+        />
+
+        <KrwCalculatorSection
+          shop={shopData.shop}
+          onSendQuoteToIg={handleSendQuoteTextToIg}
+          onAskQuoteInChat={handleAskLiveFromSection}
         />
 
         <AiGiftStudio
@@ -580,6 +671,7 @@ export function App() {
         inquiryItems={inquiryItems}
         aiCartItems={aiVisibleCartItems}
         draftNote={draftNote}
+        livePrefillText={livePrefillText}
         onOpenChange={setChatOpen}
         onTabChange={setChatTab}
         onDraftNoteChange={setDraftNote}
@@ -614,6 +706,7 @@ export function App() {
         initialTab={adminInitialTab}
         shop={shopData.shop}
         products={shopData.products}
+        combos={shopData.combos || []}
         categories={shopData.categories}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {

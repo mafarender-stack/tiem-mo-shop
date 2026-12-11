@@ -9,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 import {
   authenticateAdmin,
   changeAdminPassword,
+  createCombo,
   createConfirmedSale,
   createProduct,
+  deleteCombo,
   deleteConfirmedSale,
   deleteProduct,
   getAdminSession,
@@ -22,9 +24,11 @@ import {
   getUploadedImage,
   initDb,
   listAllProductsAdmin,
+  listCombosAdmin,
   listConfirmedSales,
   revokeAdminSession,
   saveUploadedImage,
+  updateCombo,
   updateProduct,
   updateShopSettings,
 } from './db.mjs';
@@ -1242,6 +1246,50 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/admin/combos', requireAdmin, async (_req, res) => {
+  try {
+    const combos = await listCombosAdmin();
+    res.json({ ok: true, combos });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tải được danh sách Combo.' });
+  }
+});
+
+app.post('/api/admin/combos', requireAdmin, async (req, res) => {
+  try {
+    const combo = await createCombo(req.body || {});
+    invalidateShopCache();
+    res.status(201).json({ ok: true, combo });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không tạo được Combo.',
+    });
+  }
+});
+
+app.put('/api/admin/combos/:id', requireAdmin, async (req, res) => {
+  try {
+    const combo = await updateCombo(req.params.id, req.body || {});
+    invalidateShopCache();
+    res.json({ ok: true, combo });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không cập nhật được Combo.';
+    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ ok: false, error: msg });
+  }
+});
+
+app.delete('/api/admin/combos/:id', requireAdmin, async (req, res) => {
+  try {
+    await deleteCombo(req.params.id);
+    invalidateShopCache();
+    res.json({ ok: true, id: req.params.id });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không xoá được Combo.';
+    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ ok: false, error: msg });
+  }
+});
+
 function resolvePublicOrigin(req) {
   const configured = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
   if (/^https?:\/\//i.test(configured)) return configured.replace(/\/+$/, '');
@@ -1591,6 +1639,131 @@ app.delete('/api/admin/sales/:id', requireAdmin, async (req, res) => {
       ok: false,
       error: err instanceof Error ? err.message : 'Không xoá được bản ghi thống kê.',
     });
+  }
+});
+
+app.get('/api/admin/sales/analytics', requireAdmin, async (_req, res) => {
+  try {
+    const { sales, summary } = await listConfirmedSales();
+    const totalOrders = summary.totalOrders;
+    const totalRevenue = summary.totalRevenue;
+    const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+
+    const dateMap = new Map();
+    const deliveryMap = new Map();
+    const itemMap = new Map();
+
+    for (const s of sales) {
+      const dateKey = String(s.confirmedAt || '').slice(0, 10) || 'unknown';
+      const dEntry = dateMap.get(dateKey) || { date: dateKey, count: 0, revenue: 0 };
+      dEntry.count += 1;
+      dEntry.revenue += Number(s.totalAmount || 0);
+      dateMap.set(dateKey, dEntry);
+
+      const method = String(s.deliveryMethod || '').trim() || 'Chưa phân loại';
+      const mEntry = deliveryMap.get(method) || { method, count: 0 };
+      mEntry.count += 1;
+      deliveryMap.set(method, mEntry);
+
+      const parts = String(s.productSummary || '')
+        .split(/\s*[+,|]\s*/)
+        .map((x) => x.replace(/^\d+\s*x\s+/i, '').trim())
+        .filter(Boolean);
+      for (const itemName of parts) {
+        const prev = itemMap.get(itemName) || { name: itemName, count: 0 };
+        prev.count += 1;
+        itemMap.set(itemName, prev);
+      }
+    }
+
+    const byDate = Array.from(dateMap.values())
+      .filter((x) => x.date !== 'unknown')
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-14);
+
+    const byDelivery = Array.from(deliveryMap.values()).sort((a, b) => b.count - a.count);
+    const topItems = Array.from(itemMap.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    res.json({
+      ok: true,
+      anonymousOnly: true,
+      totalOrders,
+      totalItems: summary.totalItems,
+      totalRevenue,
+      avgOrderValue,
+      byDate,
+      byProvince: (summary.byProvince || []).slice(0, 8),
+      byDelivery,
+      topItems,
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không tính được thống kê phân tích.' });
+  }
+});
+
+app.get('/api/admin/backup-export', requireAdmin, async (_req, res) => {
+  try {
+    const [bundle, products, combos, salesRes, dbStatus] = await Promise.all([
+      getShopBundle(),
+      listAllProductsAdmin(),
+      listCombosAdmin(),
+      listConfirmedSales(),
+      getDbStatus(),
+    ]);
+    const s = bundle.shop || {};
+    const safeShop = {
+      name: s.name,
+      handle: s.handle,
+      instagramHandle: s.instagramHandle,
+      instagramUrl: s.instagramUrl,
+      logoImage: s.logoImage,
+      avatarImage: s.avatarImage,
+      heroImage: s.heroImage,
+      heroImagePosition: s.heroImagePosition,
+      tagline: s.tagline,
+      zaloDisplay: s.zaloDisplay,
+      hours: s.hours,
+      hoursWeekday: s.hoursWeekday,
+      hoursWeekend: s.hoursWeekend,
+      location: s.location,
+      contactNote: s.contactNote,
+      greeting: s.greeting,
+      krwRate: s.krwRate,
+      pickFeePercent: s.pickFeePercent,
+      pickFixedFee: s.pickFixedFee,
+      promoBannerEnabled: s.promoBannerEnabled,
+      promoBannerText: s.promoBannerText,
+      cutoffEnabled: s.cutoffEnabled,
+      cutoffWeekday: s.cutoffWeekday,
+      cutoffHour: s.cutoffHour,
+      cutoffLabel: s.cutoffLabel,
+      quickReplies: s.quickReplies,
+    };
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      version: '2.0',
+      dbEngine: dbStatus.engine,
+      zeroUserDataCompliant: true,
+      shop: safeShop,
+      categories: bundle.categories,
+      products,
+      combos,
+      statsSummary: {
+        confirmedSalesCount: salesRes.summary.totalOrders,
+        totalRevenue: salesRes.summary.totalRevenue,
+      },
+    };
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="ain-korea-backup-${dateTag}.json"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(JSON.stringify(payload, null, 2));
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không xuất được bản sao lưu JSON.' });
   }
 });
 
@@ -2468,20 +2641,127 @@ app.post('/api/ai/recommend', async (req, res) => {
   }
 });
 
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function toAbsolutePublicUrl(rawPath, origin) {
+  const clean = String(rawPath || '').trim();
+  if (!clean) return `${origin}/images/ain-logo.jpg?v=da4`;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `${origin}${clean.startsWith('/') ? '' : '/'}${clean}`;
+}
+
+function renderHtmlWithOg(rawHtml, req, bundle) {
+  const origin = resolvePublicOrigin(req);
+  const shop = bundle?.shop || {};
+  const shopName = shop.name || 'AIN';
+  const igHandle = shop.handle || `@${shop.instagramHandle || 'ain2026_'}`;
+
+  const queryProdId = String(req.query?.sp || req.query?.product || '').trim();
+  const matchedProduct = queryProdId
+    ? (bundle?.products || []).find((p) => p.id === queryProdId)
+    : null;
+
+  const pageTitle = matchedProduct
+    ? `${matchedProduct.name} (~${formatVnd(matchedProduct.priceMin || matchedProduct.price)}–${formatVnd(matchedProduct.priceMax || matchedProduct.price)}) · ${shopName} (${igHandle})`
+    : `${shopName} (${igHandle}) — From Korea, with love · Seoul Studio Select Shop`;
+
+  const pageDesc = matchedProduct
+    ? `${matchedProduct.shortDesc || matchedProduct.description || matchedProduct.name} · Giá tham khảo ~${formatVnd(matchedProduct.priceMin || matchedProduct.price)} – ${formatVnd(matchedProduct.priceMax || matchedProduct.price)} (*Giá mang tính chất tham khảo). Chốt đơn qua Instagram ${igHandle}.`
+    : `${shopName} (${igHandle}) — ${shop.tagline || 'Pick đồ Hàn Quốc chính hãng 100% có bill store.'}`;
+
+  const rawImg = matchedProduct ? matchedProduct.image : (shop.heroImage || shop.logoImage || '/images/hero-boutique.jpg');
+  const ogImage = toAbsolutePublicUrl(rawImg, origin);
+  const ogUrl = matchedProduct
+    ? `${origin}/?sp=${encodeURIComponent(matchedProduct.id)}`
+    : `${origin}/`;
+
+  const safeTitle = escapeHtmlAttr(pageTitle);
+  const safeDesc = escapeHtmlAttr(pageDesc);
+  const safeImg = escapeHtmlAttr(ogImage);
+  const safeUrl = escapeHtmlAttr(ogUrl);
+
+  let html = String(rawHtml || '');
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${safeDesc}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:title" content="${safeTitle}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:description" content="${safeDesc}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image" content="${safeImg}" />`,
+  );
+
+  const extraMeta = [
+    `<meta property="og:url" content="${safeUrl}" />`,
+    `<meta name="twitter:title" content="${safeTitle}" />`,
+    `<meta name="twitter:description" content="${safeDesc}" />`,
+    `<meta name="twitter:image" content="${safeImg}" />`,
+  ].join('\n    ');
+
+  if (!/property="og:url"/i.test(html)) {
+    html = html.replace('</head>', `  ${extraMeta}\n  </head>`);
+  }
+  return html;
+}
+
 if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+  const sendRenderedHtml = async (req, res) => {
+    try {
+      const [{ bundle }, rawHtml] = await Promise.all([
+        getCachedShopBundle(getShopBundle),
+        fs.promises.readFile(path.join(DIST_DIR, 'index.html'), 'utf-8'),
+      ]);
+      const rendered = renderHtmlWithOg(rawHtml, req, bundle);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.send(rendered);
+    } catch {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
+    }
+  };
+
+  app.get(['/', '/index.html'], sendRenderedHtml);
+
+  app.get('/manifest.webmanifest', (_req, res) => {
+    const manifestPath = fs.existsSync(path.join(DIST_DIR, 'manifest.webmanifest'))
+      ? path.join(DIST_DIR, 'manifest.webmanifest')
+      : path.join(DIST_DIR, 'manifest.json');
+    if (fs.existsSync(manifestPath)) {
+      res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(manifestPath);
+    }
+    res.status(404).end();
+  });
+
   app.use(
     express.static(DIST_DIR, {
       setHeaders: (res, filePath) => {
-        if (/\.(html|js|css|mp3)$/i.test(filePath)) {
+        if (/\.(html|js|css|mp3|json|webmanifest)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
       },
     }),
   );
+
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.sendFile(path.join(DIST_DIR, 'index.html'));
+    return sendRenderedHtml(req, res);
   });
 }
 

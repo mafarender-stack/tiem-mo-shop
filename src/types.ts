@@ -18,6 +18,43 @@ export interface ShopInfo {
   contactNote?: string;
   greeting: string;
   externalOrderUrl?: string;
+  krwRate?: number;
+  pickFeePercent?: number;
+  pickFixedFee?: number;
+  promoBannerEnabled?: boolean;
+  promoBannerText?: string;
+  cutoffEnabled?: boolean;
+  cutoffWeekday?: number;
+  cutoffHour?: number;
+  cutoffLabel?: string;
+  quickReplies?: string[];
+}
+
+export interface ComboProductSummary {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  priceMin?: number;
+  priceMax?: number;
+  image: string;
+  unit?: string;
+}
+
+export interface GiftCombo {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  productIds: string[];
+  products: ComboProductSummary[];
+  originalPrice: number;
+  comboPriceMin: number;
+  comboPriceMax: number;
+  badge: string;
+  imageUrl: string;
+  isActive: boolean;
+  sortOrder?: number;
 }
 
 export interface CustomerOrder {
@@ -70,6 +107,7 @@ export interface ShopData {
   shop: ShopInfo;
   categories: CategoryItem[];
   products: Product[];
+  combos?: GiftCombo[];
 }
 
 export interface InquiryItem {

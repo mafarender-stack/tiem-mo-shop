@@ -224,6 +224,22 @@ async function ensureSchemaAndSeed() {
       confirmed_by TEXT NOT NULL DEFAULT 'admin',
       confirmed_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS gift_combos (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      tagline TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      product_ids_json TEXT NOT NULL DEFAULT '[]',
+      original_price INTEGER NOT NULL DEFAULT 0,
+      combo_price_min INTEGER NOT NULL DEFAULT 0,
+      combo_price_max INTEGER NOT NULL DEFAULT 0,
+      badge TEXT NOT NULL DEFAULT 'Set quà ưu đãi',
+      image_url TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
   ];
 
   await execBatch(ddl);
@@ -327,6 +343,24 @@ async function ensureSchemaAndSeed() {
     await exec('ALTER TABLE shop_settings ADD COLUMN hero_image_position TEXT');
   } catch {
     // Column already exists on fresh DB or previously migrated DB
+  }
+  for (const colSql of [
+    'ALTER TABLE shop_settings ADD COLUMN krw_rate REAL',
+    'ALTER TABLE shop_settings ADD COLUMN pick_fee_percent REAL',
+    'ALTER TABLE shop_settings ADD COLUMN pick_fixed_fee INTEGER',
+    'ALTER TABLE shop_settings ADD COLUMN promo_banner_enabled INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE shop_settings ADD COLUMN promo_banner_text TEXT',
+    'ALTER TABLE shop_settings ADD COLUMN cutoff_enabled INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE shop_settings ADD COLUMN cutoff_weekday INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE shop_settings ADD COLUMN cutoff_hour INTEGER NOT NULL DEFAULT 21',
+    'ALTER TABLE shop_settings ADD COLUMN cutoff_label TEXT',
+    'ALTER TABLE shop_settings ADD COLUMN quick_replies_json TEXT',
+  ]) {
+    try {
+      await exec(colSql);
+    } catch {
+      // Column already exists on fresh DB or previously migrated DB
+    }
   }
 
   const seed = readSeedJson();
@@ -448,6 +482,84 @@ async function ensureSchemaAndSeed() {
       [defaultUser, hashPassword(defaultPass), 'Chủ shop AIN', now, now],
     );
   }
+
+  // Seed 2 curated default Gift Combos once when empty
+  const comboCountRow = await queryOne('SELECT COUNT(*) AS cnt FROM gift_combos');
+  if (Number(comboCountRow?.cnt || 0) === 0) {
+    const prodList = await queryAll(
+      'SELECT id, name, category, price, price_min, price_max, image FROM products WHERE is_active = 1 ORDER BY sort_order ASC',
+    );
+    if (prodList.length >= 2) {
+      const snackItem = prodList.find((p) => p.category === 'snack') || prodList[0];
+      const beautyItem = prodList.find((p) => p.category === 'cosmetic' && p.id !== snackItem.id) || prodList[1];
+      const decorItem = prodList.find((p) => p.category === 'decor' && p.id !== snackItem.id && p.id !== beautyItem.id) || prodList[Math.min(2, prodList.length - 1)];
+      const souvItem = prodList.find((p) => ['souvenir', 'fashion'].includes(String(p.category)) && p.id !== decorItem.id) || prodList[prodList.length - 1];
+
+      const orig1 = Number(snackItem.price || 0) + Number(beautyItem.price || 0);
+      const min1 = Math.max(50000, Math.round((orig1 * 0.88) / 5000) * 5000);
+      const max1 = Math.max(min1, Math.round((orig1 * 0.96) / 5000) * 5000);
+
+      const combosToSeed = [
+        {
+          id: 'combo-sweet-beauty-han',
+          name: 'Set Ăn Vặt & Skincare Chuẩn Hàn',
+          tagline: 'Vừa nhâm nhi đồ Hàn vừa dưỡng xinh nhẹ nhàng — hợp tặng bạn gái hoặc tự thưởng',
+          description: `Gồm ${snackItem.name} kết hợp cùng ${beautyItem.name}, gói sẵn hộp nơ kèm thiệp viết tay nhà AIN.`,
+          productIds: [snackItem.id, beautyItem.id],
+          originalPrice: orig1,
+          comboPriceMin: min1,
+          comboPriceMax: max1,
+          badge: 'Best Seller Combo',
+          imageUrl: String(beautyItem.image || snackItem.image || '/images/prod-gift-box.jpg'),
+          sortOrder: 0,
+        },
+      ];
+
+      if (decorItem && souvItem && decorItem.id !== souvItem.id) {
+        const orig2 = Number(decorItem.price || 0) + Number(souvItem.price || 0);
+        const min2 = Math.max(50000, Math.round((orig2 * 0.88) / 5000) * 5000);
+        const max2 = Math.max(min2, Math.round((orig2 * 0.96) / 5000) * 5000);
+        combosToSeed.push({
+          id: 'combo-desk-cozy-seoul',
+          name: 'Combo Góc Bàn Học Xinh Xắn Seoul',
+          tagline: 'Tông kem pastel ấm áp, tặng bạn thân hay decor góc học tập cực cưng',
+          description: `Phối sẵn ${decorItem.name} cùng ${souvItem.name}, có bill store Hàn chính hãng 100%.`,
+          productIds: [decorItem.id, souvItem.id],
+          originalPrice: orig2,
+          comboPriceMin: min2,
+          comboPriceMax: max2,
+          badge: 'Tiết kiệm ~10%',
+          imageUrl: String(decorItem.image || souvItem.image || '/images/prod-gift-box.jpg'),
+          sortOrder: 1,
+        });
+      }
+
+      await execBatch(
+        combosToSeed.map((c) => ({
+          sql: `INSERT OR IGNORE INTO gift_combos (
+            id, name, tagline, description, product_ids_json,
+            original_price, combo_price_min, combo_price_max,
+            badge, image_url, is_active, sort_order, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+          args: [
+            c.id,
+            c.name,
+            c.tagline,
+            c.description,
+            JSON.stringify(c.productIds),
+            c.originalPrice,
+            c.comboPriceMin,
+            c.comboPriceMax,
+            c.badge,
+            c.imageUrl,
+            c.sortOrder,
+            now,
+            now,
+          ],
+        })),
+      );
+    }
+  }
 }
 
 function hashPassword(password) {
@@ -477,6 +589,27 @@ export async function initDb() {
   return initPromise;
 }
 
+const DEFAULT_QUICK_REPLIES = [
+  'Còn nhận pick nha bạn ơi! Bạn nhắn sang IG @ain2026_ để shop gửi ảnh thật & chốt bill nhé.',
+  'Hàng pick trực tiếp tại Hàn, đợt thứ 2 về sau 7–14 ngày ạ!',
+  'Bạn thích mẫu nào hoặc ngân sách bao nhiêu để shop tư vấn thêm nha?',
+];
+
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeQuickReplies(raw, fallback = DEFAULT_QUICK_REPLIES) {
+  if (!Array.isArray(raw)) return fallback;
+  const out = raw
+    .map((x) => String(x || '').trim().slice(0, 180))
+    .filter(Boolean)
+    .slice(0, 10);
+  return out.length > 0 ? out : fallback;
+}
+
 function rowToShop(row) {
   const envName = String(process.env.SHOP_NAME || '').trim();
   const envIg = String(process.env.SHOP_INSTAGRAM_HANDLE || '')
@@ -487,6 +620,13 @@ function rowToShop(row) {
   const igHandle =
     String(row.instagram_handle || '').trim() ||
     (envIg.length >= 2 && envIg !== 'rookie_club26' ? envIg : 'ain2026_');
+
+  const parsedReplies = sanitizeQuickReplies(
+    typeof row.quick_replies_json === 'string'
+      ? safeJsonParse(row.quick_replies_json, DEFAULT_QUICK_REPLIES)
+      : row.quick_replies_json,
+    DEFAULT_QUICK_REPLIES,
+  );
 
   const shop = {
     name: String(row.name || '').trim() || envName || 'AIN',
@@ -513,6 +653,18 @@ function rowToShop(row) {
     contactNote: String(row.contact_note || '').trim(),
     greeting: String(row.greeting || ''),
     externalOrderUrl: String(row.external_order_url || '').trim(),
+    krwRate: clampNum(row.krw_rate, 5, 100, 19.5),
+    pickFeePercent: clampNum(row.pick_fee_percent, 0, 50, 10),
+    pickFixedFee: Math.round(clampNum(row.pick_fixed_fee, 0, 500000, 25000)),
+    promoBannerEnabled: Number(row.promo_banner_enabled || 0) === 1,
+    promoBannerText:
+      String(row.promo_banner_text || '').trim() ||
+      'Olive Young & Daiso Korea đang nhiều mẫu xinh — chốt đơn pick Thứ 2 hàng tuần!',
+    cutoffEnabled: row.cutoff_enabled == null ? true : Number(row.cutoff_enabled) === 1,
+    cutoffWeekday: Math.round(clampNum(row.cutoff_weekday, 0, 6, 1)),
+    cutoffHour: Math.round(clampNum(row.cutoff_hour, 0, 23, 21)),
+    cutoffLabel: String(row.cutoff_label || '').trim() || 'Đợt pick Hàn kế tiếp',
+    quickReplies: parsedReplies,
   };
   return shop;
 }
@@ -564,19 +716,208 @@ function rowToProduct(row) {
   };
 }
 
+function hydrateComboRow(row, productMap) {
+  const productIds = safeJsonParse(row.product_ids_json, []);
+  const cleanIds = Array.isArray(productIds) ? productIds.map((x) => String(x)) : [];
+  const matchedProducts = cleanIds
+    .map((pid) => productMap.get(pid))
+    .filter(Boolean)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      price: p.price,
+      priceMin: p.priceMin,
+      priceMax: p.priceMax,
+      image: p.image,
+      unit: p.unit,
+    }));
+
+  const computedOrig = matchedProducts.reduce((s, p) => s + Number(p.price || 0), 0);
+  const originalPrice = Number(row.original_price || 0) > 0 ? Number(row.original_price) : computedOrig;
+  const minP = Number(row.combo_price_min || 0) > 0 ? Number(row.combo_price_min) : Math.max(0, Math.round(originalPrice * 0.9));
+  const maxP = Number(row.combo_price_max || 0) >= minP ? Number(row.combo_price_max) : minP;
+  const fallbackImg = matchedProducts[0]?.image || '/images/prod-gift-box.jpg';
+
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    tagline: String(row.tagline || ''),
+    description: String(row.description || ''),
+    productIds: cleanIds,
+    products: matchedProducts,
+    originalPrice,
+    comboPriceMin: minP,
+    comboPriceMax: maxP,
+    badge: String(row.badge || '').trim() || 'Set quà ưu đãi',
+    imageUrl: String(row.image_url || '').trim() || fallbackImg,
+    isActive: Number(row.is_active ?? 1) === 1,
+    sortOrder: Number(row.sort_order || 0),
+  };
+}
+
 export async function getShopBundle() {
   await initDb();
-  const [shopRow, catRows, prodRows] = await Promise.all([
+  const [shopRow, catRows, prodRows, comboRows] = await Promise.all([
     queryOne('SELECT * FROM shop_settings WHERE id = 1'),
     queryAll('SELECT id, label FROM categories ORDER BY sort_order ASC'),
     queryAll('SELECT * FROM products WHERE is_active = 1 ORDER BY sort_order ASC, created_at ASC'),
+    queryAll('SELECT * FROM gift_combos WHERE is_active = 1 ORDER BY sort_order ASC, created_at DESC'),
   ]);
+
+  const products = prodRows.map(rowToProduct);
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+  const combos = comboRows.map((c) => hydrateComboRow(c, prodMap));
 
   return {
     shop: rowToShop(shopRow || {}),
     categories: catRows.map((c) => ({ id: String(c.id), label: String(c.label) })),
-    products: prodRows.map(rowToProduct),
+    products,
+    combos,
   };
+}
+
+export async function listCombosAdmin() {
+  await initDb();
+  const [prodRows, comboRows] = await Promise.all([
+    queryAll('SELECT * FROM products ORDER BY sort_order ASC'),
+    queryAll('SELECT * FROM gift_combos ORDER BY is_active DESC, sort_order ASC, created_at DESC'),
+  ]);
+  const prodMap = new Map(prodRows.map(rowToProduct).map((p) => [p.id, p]));
+  return comboRows.map((c) => hydrateComboRow(c, prodMap));
+}
+
+export async function createCombo(input) {
+  await initDb();
+  const name = String(input?.name || '').trim().slice(0, 90);
+  if (!name) throw new Error('Vui lòng nhập tên Combo / Set quà.');
+
+  const allProds = await listAllProductsAdmin();
+  const prodMap = new Map(allProds.map((p) => [p.id, p]));
+  const rawIds = Array.isArray(input?.productIds) ? input.productIds : [];
+  const productIds = rawIds.map((x) => String(x || '').trim()).filter((id) => prodMap.has(id)).slice(0, 6);
+
+  const computedOrig = productIds.reduce((s, id) => s + Number(prodMap.get(id)?.price || 0), 0);
+  const originalPrice = Number(input?.originalPrice) > 0 ? Math.round(Number(input.originalPrice)) : computedOrig;
+
+  let comboPriceMin = Math.round(Number(input?.comboPriceMin || 0));
+  let comboPriceMax = Math.round(Number(input?.comboPriceMax || 0));
+  if (comboPriceMin <= 0 && comboPriceMax > 0) comboPriceMin = comboPriceMax;
+  if (comboPriceMax <= 0 && comboPriceMin > 0) comboPriceMax = comboPriceMin;
+  if (comboPriceMin <= 0 && comboPriceMax <= 0) {
+    throw new Error('Vui lòng nhập giá tham khảo cho Combo (> 0).');
+  }
+  if (comboPriceMin > comboPriceMax) [comboPriceMin, comboPriceMax] = [comboPriceMax, comboPriceMin];
+
+  let id = toSlug(`combo-${name}`);
+  const dup = await queryOne('SELECT id FROM gift_combos WHERE id = ?', [id]);
+  if (dup) id = `${id}-${Date.now().toString().slice(-4)}`;
+
+  const maxSortRow = await queryOne('SELECT COALESCE(MAX(sort_order), -1) AS m FROM gift_combos');
+  const sortOrder = Number(maxSortRow?.m ?? -1) + 1;
+  const now = new Date().toISOString();
+  const tagline = String(input?.tagline || '').trim().slice(0, 160);
+  const description = String(input?.description || '').trim().slice(0, 420);
+  const badge = String(input?.badge || 'Set quà ưu đãi').trim().slice(0, 40) || 'Set quà ưu đãi';
+  const fallbackImg = productIds.length > 0 ? prodMap.get(productIds[0])?.image : '/images/prod-gift-box.jpg';
+  const imageUrl = String(input?.imageUrl || '').trim().slice(0, 500) || fallbackImg || '/images/prod-gift-box.jpg';
+  const isActive = input?.isActive === false ? 0 : 1;
+
+  await exec(
+    `INSERT INTO gift_combos (
+      id, name, tagline, description, product_ids_json,
+      original_price, combo_price_min, combo_price_max,
+      badge, image_url, is_active, sort_order, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      name,
+      tagline,
+      description,
+      JSON.stringify(productIds),
+      originalPrice,
+      comboPriceMin,
+      comboPriceMax,
+      badge,
+      imageUrl,
+      isActive,
+      sortOrder,
+      now,
+      now,
+    ],
+  );
+
+  const created = await queryOne('SELECT * FROM gift_combos WHERE id = ?', [id]);
+  return hydrateComboRow(created, prodMap);
+}
+
+export async function updateCombo(id, input) {
+  await initDb();
+  const existingRow = await queryOne('SELECT * FROM gift_combos WHERE id = ?', [String(id || '')]);
+  if (!existingRow) throw new Error('Không tìm thấy Combo để cập nhật.');
+
+  const allProds = await listAllProductsAdmin();
+  const prodMap = new Map(allProds.map((p) => [p.id, p]));
+  const existing = hydrateComboRow(existingRow, prodMap);
+
+  const name = typeof input?.name === 'string' && input.name.trim() ? input.name.trim().slice(0, 90) : existing.name;
+  const tagline = typeof input?.tagline === 'string' ? input.tagline.trim().slice(0, 160) : existing.tagline;
+  const description = typeof input?.description === 'string' ? input.description.trim().slice(0, 420) : existing.description;
+  const productIds = Array.isArray(input?.productIds)
+    ? input.productIds.map((x) => String(x || '').trim()).filter((pid) => prodMap.has(pid)).slice(0, 6)
+    : existing.productIds;
+  const computedOrig = productIds.reduce((s, pid) => s + Number(prodMap.get(pid)?.price || 0), 0);
+  const originalPrice = input?.originalPrice != null && Number(input.originalPrice) >= 0
+    ? Math.round(Number(input.originalPrice))
+    : computedOrig > 0
+      ? computedOrig
+      : existing.originalPrice;
+
+  let comboPriceMin = input?.comboPriceMin != null && Number(input.comboPriceMin) > 0
+    ? Math.round(Number(input.comboPriceMin))
+    : existing.comboPriceMin;
+  let comboPriceMax = input?.comboPriceMax != null && Number(input.comboPriceMax) > 0
+    ? Math.round(Number(input.comboPriceMax))
+    : existing.comboPriceMax;
+  if (comboPriceMin > comboPriceMax) [comboPriceMin, comboPriceMax] = [comboPriceMax, comboPriceMin];
+
+  const badge = typeof input?.badge === 'string' ? input.badge.trim().slice(0, 40) || 'Set quà ưu đãi' : existing.badge;
+  const imageUrl = typeof input?.imageUrl === 'string' && input.imageUrl.trim()
+    ? input.imageUrl.trim().slice(0, 500)
+    : existing.imageUrl;
+  const isActive = typeof input?.isActive === 'boolean' ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0;
+
+  await exec(
+    `UPDATE gift_combos
+     SET name = ?, tagline = ?, description = ?, product_ids_json = ?,
+         original_price = ?, combo_price_min = ?, combo_price_max = ?,
+         badge = ?, image_url = ?, is_active = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      name,
+      tagline,
+      description,
+      JSON.stringify(productIds),
+      originalPrice,
+      comboPriceMin,
+      comboPriceMax,
+      badge,
+      imageUrl,
+      isActive,
+      new Date().toISOString(),
+      existing.id,
+    ],
+  );
+
+  const updated = await queryOne('SELECT * FROM gift_combos WHERE id = ?', [existing.id]);
+  return hydrateComboRow(updated, prodMap);
+}
+
+export async function deleteCombo(id) {
+  await initDb();
+  const res = await exec('DELETE FROM gift_combos WHERE id = ?', [String(id || '')]);
+  if (res.changes === 0) throw new Error('Không tìm thấy Combo để xoá.');
+  return { deletedId: String(id || '') };
 }
 
 function sanitizeBrandImageUrl(val, fallback) {
@@ -672,6 +1013,37 @@ export async function updateShopSettings(payload) {
     }
     next.externalOrderUrl = trimmedExt;
   }
+  if (payload.krwRate != null) {
+    next.krwRate = Number(clampNum(payload.krwRate, 5, 100, next.krwRate).toFixed(2));
+  }
+  if (payload.pickFeePercent != null) {
+    next.pickFeePercent = Number(clampNum(payload.pickFeePercent, 0, 50, next.pickFeePercent).toFixed(1));
+  }
+  if (payload.pickFixedFee != null) {
+    next.pickFixedFee = Math.round(clampNum(payload.pickFixedFee, 0, 500000, next.pickFixedFee));
+  }
+  if (typeof payload.promoBannerEnabled === 'boolean') {
+    next.promoBannerEnabled = payload.promoBannerEnabled;
+  }
+  if (typeof payload.promoBannerText === 'string') {
+    const cleanBanner = payload.promoBannerText.trim().slice(0, 220);
+    if (cleanBanner) next.promoBannerText = cleanBanner;
+  }
+  if (typeof payload.cutoffEnabled === 'boolean') {
+    next.cutoffEnabled = payload.cutoffEnabled;
+  }
+  if (payload.cutoffWeekday != null) {
+    next.cutoffWeekday = Math.round(clampNum(payload.cutoffWeekday, 0, 6, next.cutoffWeekday));
+  }
+  if (payload.cutoffHour != null) {
+    next.cutoffHour = Math.round(clampNum(payload.cutoffHour, 0, 23, next.cutoffHour));
+  }
+  if (typeof payload.cutoffLabel === 'string' && payload.cutoffLabel.trim()) {
+    next.cutoffLabel = payload.cutoffLabel.trim().slice(0, 80);
+  }
+  if (Array.isArray(payload.quickReplies)) {
+    next.quickReplies = sanitizeQuickReplies(payload.quickReplies, next.quickReplies);
+  }
 
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   let nextEmailAlertsEnabled =
@@ -726,7 +1098,11 @@ export async function updateShopSettings(payload) {
          tagline = ?, zalo_display = ?, hours = ?,
          location = ?, contact_note = ?, greeting = ?, external_order_url = ?,
          email_alerts_enabled = ?, notify_email = ?, smtp_user = ?, smtp_pass = ?,
-         resend_api_key = ?, brevo_api_key = ?, updated_at = ?
+         resend_api_key = ?, brevo_api_key = ?,
+         krw_rate = ?, pick_fee_percent = ?, pick_fixed_fee = ?,
+         promo_banner_enabled = ?, promo_banner_text = ?,
+         cutoff_enabled = ?, cutoff_weekday = ?, cutoff_hour = ?, cutoff_label = ?,
+         quick_replies_json = ?, updated_at = ?
      WHERE id = 1`,
     [
       next.name,
@@ -751,6 +1127,16 @@ export async function updateShopSettings(payload) {
       nextSmtpPass,
       nextResendApiKey,
       nextBrevoApiKey,
+      next.krwRate,
+      next.pickFeePercent,
+      next.pickFixedFee,
+      next.promoBannerEnabled ? 1 : 0,
+      next.promoBannerText,
+      next.cutoffEnabled ? 1 : 0,
+      next.cutoffWeekday,
+      next.cutoffHour,
+      next.cutoffLabel,
+      JSON.stringify(sanitizeQuickReplies(next.quickReplies, DEFAULT_QUICK_REPLIES)),
       new Date().toISOString(),
     ],
   );

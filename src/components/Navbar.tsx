@@ -1,4 +1,4 @@
-import { Bell, Instagram, Lock } from 'lucide-react';
+import { Bell, Download, Instagram, Lock } from 'lucide-react';
 
 interface UnreadTickerItem {
   id: number;
@@ -12,6 +12,8 @@ interface NavbarProps {
   shopLogo?: string;
   selectedCount: number;
   isAdmin?: boolean;
+  canInstallApp?: boolean;
+  onInstallApp?: () => void;
   unreadAlertsCount?: number;
   unreadTickerItems?: UnreadTickerItem[];
   onOpenAdmin: () => void;
@@ -25,6 +27,8 @@ export function Navbar({
   shopLogo = '/images/ain-logo.jpg?v=da4',
   selectedCount,
   isAdmin = false,
+  canInstallApp = false,
+  onInstallApp,
   unreadAlertsCount = 0,
   unreadTickerItems = [],
   onOpenAdmin,
@@ -65,13 +69,24 @@ export function Navbar({
 
         <nav className="nav-links" aria-label="Điều hướng chính">
           <a href="#san-pham">Đồ xinh</a>
+          <a href="#combo-qua">Combo</a>
+          <a href="#tinh-gia-han">Tính giá Hàn</a>
           <a href="#goi-y-ai">AI chọn quà</a>
           <a href="#dat-hang-nhanh">Đặt qua IG</a>
-          <a href="#cach-mua">Cách mua</a>
-          <a href="#hoi-dap">Q&amp;A</a>
         </nav>
 
         <div className="nav-actions-right">
+          {canInstallApp && onInstallApp && (
+            <button
+              type="button"
+              className="nav-admin-btn"
+              onClick={onInstallApp}
+              title="Cài AIN Shop thành App trên điện thoại / máy tính"
+            >
+              <Download size={14} />
+              <span className="nav-admin-label">Cài App</span>
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"

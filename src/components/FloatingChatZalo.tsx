@@ -64,6 +64,7 @@ interface FloatingChatZaloProps {
   inquiryItems: InquiryItem[];
   aiCartItems?: InquiryItem[];
   draftNote: string;
+  livePrefillText?: string;
   onOpenChange: (open: boolean) => void;
   onTabChange: (tab: ChatTab) => void;
   onDraftNoteChange: (val: string) => void;
@@ -128,6 +129,7 @@ export function FloatingChatZalo({
   inquiryItems,
   aiCartItems,
   draftNote,
+  livePrefillText,
   onOpenChange,
   onTabChange,
   onDraftNoteChange,
@@ -172,6 +174,12 @@ export function FloatingChatZalo({
   useEffect(() => {
     setAiMessages([buildWelcomeAiMessage(isAdmin, shop.name, shop.handle || '@ain2026_')]);
   }, [isAdmin, shop.name, shop.handle]);
+
+  useEffect(() => {
+    if (livePrefillText && livePrefillText.trim()) {
+      setLiveInput(livePrefillText.trim());
+    }
+  }, [livePrefillText]);
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
   const igProfileHref =
@@ -630,7 +638,10 @@ export function FloatingChatZalo({
                   {activeRoom ? (
                     <>
                       <div className="quick-msg-chips">
-                        {OWNER_QUICK_REPLY_CHIPS.map((chip) => (
+                        {(shop.quickReplies && shop.quickReplies.length > 0
+                          ? shop.quickReplies
+                          : OWNER_QUICK_REPLY_CHIPS
+                        ).map((chip) => (
                           <button
                             key={chip}
                             type="button"

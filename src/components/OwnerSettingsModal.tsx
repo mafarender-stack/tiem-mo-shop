@@ -3,6 +3,7 @@ import {
   Activity,
   Bell,
   BellRing,
+  Calculator,
   Check,
   Copy,
   Crop,
@@ -11,6 +12,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Gift,
   ImagePlus,
   Instagram,
   KeyRound,
@@ -28,15 +30,19 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
-import type { CategoryItem, Product, ShopInfo, StoreId } from '../types';
+import type { CategoryItem, GiftCombo, Product, ShopInfo, StoreId } from '../types';
 import { formatVnd } from '../utils/instagram';
 import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { AdminCombosManager } from './AdminCombosManager';
+import { AdminStoryStudio } from './AdminStoryStudio';
 
 interface DbStatusInfo {
   ok: boolean;
@@ -58,7 +64,21 @@ interface AdminUser {
   displayName: string;
 }
 
-export type AdminTab = 'chat' | 'notifications' | 'products' | 'sales' | 'system' | 'settings';
+export type AdminTab =
+  | 'chat'
+  | 'notifications'
+  | 'products'
+  | 'combos'
+  | 'story'
+  | 'sales'
+  | 'system'
+  | 'settings';
+
+const DEFAULT_OWNER_QUICK_REPLIES = [
+  'Còn nhận pick nha bạn ơi! Bạn nhắn sang IG @ain2026_ để shop gửi ảnh thật & chốt bill nhé.',
+  'Hàng pick trực tiếp tại Hàn, đợt thứ 2 về sau 7–14 ngày ạ!',
+  'Bạn thích mẫu nào hoặc ngân sách bao nhiêu để shop tư vấn thêm nha?',
+];
 
 interface LiveChatMessageItem {
   id: string;
@@ -170,6 +190,7 @@ interface OwnerSettingsModalProps {
   initialTab?: AdminTab;
   shop: ShopInfo;
   products: Product[];
+  combos?: GiftCombo[];
   categories: CategoryItem[];
   onClose: () => void;
   onSaved: (updated: ShopInfo) => void;
@@ -371,6 +392,7 @@ export function OwnerSettingsModal({
   initialTab,
   shop,
   products,
+  combos = [],
   categories,
   onClose,
   onSaved,
@@ -435,6 +457,23 @@ export function OwnerSettingsModal({
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestFeedback, setEmailTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
+  const [krwRateInput, setKrwRateInput] = useState(String(shop.krwRate ?? 19.5));
+  const [pickFeePercentInput, setPickFeePercentInput] = useState(String(shop.pickFeePercent ?? 10));
+  const [pickFixedFeeInput, setPickFixedFeeInput] = useState(String(shop.pickFixedFee ?? 25000));
+  const [promoBannerEnabled, setPromoBannerEnabled] = useState(Boolean(shop.promoBannerEnabled));
+  const [promoBannerText, setPromoBannerText] = useState(
+    shop.promoBannerText || 'Olive Young & Daiso Korea đang nhiều mẫu xinh — chốt đơn pick Thứ 2 hàng tuần!',
+  );
+  const [cutoffEnabled, setCutoffEnabled] = useState(shop.cutoffEnabled !== false);
+  const [cutoffWeekday, setCutoffWeekday] = useState(Number(shop.cutoffWeekday ?? 1));
+  const [cutoffHour, setCutoffHour] = useState(Number(shop.cutoffHour ?? 21));
+  const [cutoffLabel, setCutoffLabel] = useState(shop.cutoffLabel || 'Đợt pick Hàn kế tiếp');
+  const [quickRepliesText, setQuickRepliesText] = useState(() =>
+    (shop.quickReplies && shop.quickReplies.length > 0
+      ? shop.quickReplies
+      : DEFAULT_OWNER_QUICK_REPLIES
+    ).join('\n'),
+  );
   const [saving, setSaving] = useState(false);
 
   const [newUsernameInput, setNewUsernameInput] = useState('');
@@ -673,6 +712,23 @@ export function OwnerSettingsModal({
     setContactNote(shop.contactNote || '');
     setGreeting(shop.greeting || '');
     setExternalOrderUrl(shop.externalOrderUrl || '');
+    setKrwRateInput(String(shop.krwRate ?? 19.5));
+    setPickFeePercentInput(String(shop.pickFeePercent ?? 10));
+    setPickFixedFeeInput(String(shop.pickFixedFee ?? 25000));
+    setPromoBannerEnabled(Boolean(shop.promoBannerEnabled));
+    setPromoBannerText(
+      shop.promoBannerText || 'Olive Young & Daiso Korea đang nhiều mẫu xinh — chốt đơn pick Thứ 2 hàng tuần!',
+    );
+    setCutoffEnabled(shop.cutoffEnabled !== false);
+    setCutoffWeekday(Number(shop.cutoffWeekday ?? 1));
+    setCutoffHour(Number(shop.cutoffHour ?? 21));
+    setCutoffLabel(shop.cutoffLabel || 'Đợt pick Hàn kế tiếp');
+    setQuickRepliesText(
+      (shop.quickReplies && shop.quickReplies.length > 0
+        ? shop.quickReplies
+        : DEFAULT_OWNER_QUICK_REPLIES
+      ).join('\n'),
+    );
     setError('');
   }, [shop]);
 
@@ -1570,6 +1626,19 @@ export function OwnerSettingsModal({
           contactNote,
           greeting,
           externalOrderUrl,
+          krwRate: Number(krwRateInput || 19.5),
+          pickFeePercent: Number(pickFeePercentInput || 10),
+          pickFixedFee: Number(pickFixedFeeInput || 25000),
+          promoBannerEnabled,
+          promoBannerText,
+          cutoffEnabled,
+          cutoffWeekday,
+          cutoffHour,
+          cutoffLabel,
+          quickReplies: quickRepliesText
+            .split('\n')
+            .map((x) => x.trim())
+            .filter(Boolean),
           emailAlertsEnabled,
           notifyEmail,
           smtpUser,
@@ -1844,6 +1913,26 @@ export function OwnerSettingsModal({
               <button
                 type="button"
                 role="tab"
+                aria-selected={tab === 'combos'}
+                className={`admin-tab-btn ${tab === 'combos' ? 'active' : ''}`}
+                onClick={() => setTab('combos')}
+              >
+                <Gift size={14} />
+                <span>Combo Quà ({combos.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'story'}
+                className={`admin-tab-btn ${tab === 'story' ? 'active' : ''}`}
+                onClick={() => setTab('story')}
+              >
+                <Sparkles size={14} />
+                <span>Tạo Story IG</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={tab === 'sales'}
                 className={`admin-tab-btn ${tab === 'sales' ? 'active' : ''}`}
                 onClick={() => {
@@ -1979,11 +2068,10 @@ export function OwnerSettingsModal({
                             </div>
 
                             <div className="quick-chips" style={{ padding: '0 2px' }}>
-                              {[
-                                'Còn nhận pick nha bạn ơi! Bạn nhắn sang IG @ain2026_ để shop gửi ảnh thật & chốt bill nhé.',
-                                'Hàng pick trực tiếp tại Hàn, đợt thứ 2 về sau 7–14 ngày ạ!',
-                                'Bạn thích mẫu nào hoặc ngân sách bao nhiêu để shop tư vấn thêm nha?',
-                              ].map((preset) => (
+                              {(shop.quickReplies && shop.quickReplies.length > 0
+                                ? shop.quickReplies
+                                : DEFAULT_OWNER_QUICK_REPLIES
+                              ).map((preset) => (
                                 <button
                                   key={preset}
                                   type="button"
@@ -2513,6 +2601,23 @@ export function OwnerSettingsModal({
               </div>
             )}
 
+            {tab === 'combos' && (
+              <AdminCombosManager
+                products={displayProducts}
+                onCatalogRefresh={onCatalogRefresh}
+                onToast={onToast}
+              />
+            )}
+
+            {tab === 'story' && (
+              <AdminStoryStudio
+                shop={shop}
+                products={displayProducts}
+                combos={combos}
+                onToast={onToast}
+              />
+            )}
+
             {tab === 'sales' && (
               <div className="admin-orders-pane" style={{ maxHeight: '460px', overflowY: 'auto', paddingRight: '4px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div className="sys-safety-banner">
@@ -2521,6 +2626,8 @@ export function OwnerSettingsModal({
                     <strong>Nguyên tắc 0% dữ liệu cá nhân &amp; Chỉ ghi khi ĐÃ MUA:</strong> Tuyệt đối không thu thập người chưa mua. Cloud chỉ lưu <strong>thống kê ẩn danh theo Tỉnh/Thành phố &amp; sản phẩm</strong> sau khi nhân viên tick xác nhận đã mua. Địa chỉ giao chi tiết chỉ nằm trên máy nhân viên để xuất file Excel.
                   </div>
                 </div>
+
+                <AdminAnalyticsPanel refreshTrigger={sales.length} />
 
                 <div className="channel-status-strip" style={{ marginBottom: 0 }}>
                   <div className="channel-status-pill">
@@ -3606,9 +3713,181 @@ export function OwnerSettingsModal({
                     </div>
                   </div>
 
-                  <button type="submit" className="btn-primary" disabled={saving || uploadingLogo || uploadingAvatar} style={{ alignSelf: 'flex-start' }}>
-                    {saving ? 'Đang lưu vào DB...' : 'Lưu toàn bộ cài đặt shop'}
-                  </button>
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Calculator size={15} />
+                          <span>Tỷ giá KRW &amp; Phí công Pick đồ Hàn (Máy tính giá cho khách)</span>
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Tự động tính khoảng giá VND tham khảo khi khách nhập tiền Won trên mục Máy tính giá Pick đồ Hàn.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="admin-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Tỷ giá (VND / 1 KRW)
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="5"
+                          max="100"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={krwRateInput}
+                          onChange={(e) => setKrwRateInput(e.target.value)}
+                        />
+                      </label>
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Phí công (%)
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="50"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={pickFeePercentInput}
+                          onChange={(e) => setPickFeePercentInput(e.target.value)}
+                        />
+                      </label>
+                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        Phụ phí cố định / món (VND)
+                        <input
+                          type="number"
+                          step="1000"
+                          min="0"
+                          className="chat-input"
+                          style={{ marginTop: '4px' }}
+                          value={pickFixedFeeInput}
+                          onChange={(e) => setPickFixedFeeInput(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Sparkles size={15} />
+                          <span>Banner Sale tự chỉnh &amp; Đếm ngược chốt đợt pick hàng tuần</span>
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Hiển thị thanh nhấn tinh tế ngay dưới menu đầu trang để khách tranh thủ chốt trước giờ đóng đợt.
+                        </p>
+                      </div>
+                    </div>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={promoBannerEnabled}
+                        onChange={(e) => setPromoBannerEnabled(e.target.checked)}
+                      />
+                      <span>Bật dòng thông báo ưu đãi / sale (vd: Olive Young Big Sale...)</span>
+                    </label>
+                    {promoBannerEnabled && (
+                      <input
+                        type="text"
+                        className="chat-input"
+                        value={promoBannerText}
+                        onChange={(e) => setPromoBannerText(e.target.value)}
+                        placeholder="Nhập nội dung thông báo sale nổi bật..."
+                      />
+                    )}
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={cutoffEnabled}
+                        onChange={(e) => setCutoffEnabled(e.target.checked)}
+                      />
+                      <span>Bật đồng hồ đếm ngược chốt đợt pick Hàn (giờ Việt Nam)</span>
+                    </label>
+
+                    {cutoffEnabled && (
+                      <div className="admin-form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                        <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                          Nhãn hiển thị
+                          <input
+                            type="text"
+                            className="chat-input"
+                            style={{ marginTop: '4px' }}
+                            value={cutoffLabel}
+                            onChange={(e) => setCutoffLabel(e.target.value)}
+                          />
+                        </label>
+                        <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                          Thứ chốt đơn
+                          <select
+                            className="catalog-select"
+                            style={{ marginTop: '4px' }}
+                            value={cutoffWeekday}
+                            onChange={(e) => setCutoffWeekday(Number(e.target.value))}
+                          >
+                            <option value={1}>Thứ 2</option>
+                            <option value={2}>Thứ 3</option>
+                            <option value={3}>Thứ 4</option>
+                            <option value={4}>Thứ 5</option>
+                            <option value={5}>Thứ 6</option>
+                            <option value={6}>Thứ 7</option>
+                            <option value={0}>Chủ nhật</option>
+                          </select>
+                        </label>
+                        <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                          Giờ chốt (0–23h)
+                          <input
+                            type="number"
+                            min={0}
+                            max={23}
+                            className="chat-input"
+                            style={{ marginTop: '4px' }}
+                            value={cutoffHour}
+                            onChange={(e) => setCutoffHour(Math.max(0, Math.min(23, Number(e.target.value) || 0)))}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <MessageCircle size={15} />
+                          <span>Câu trả lời nhanh tùy chỉnh (Quick Replies khi Chat Shop)</span>
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Mỗi dòng là 1 nút bấm trả lời nhanh cho Chủ shop (tối đa 10 câu).
+                        </p>
+                      </div>
+                    </div>
+                    <textarea
+                      className="studio-textarea"
+                      style={{ minHeight: '78px' }}
+                      value={quickRepliesText}
+                      onChange={(e) => setQuickRepliesText(e.target.value)}
+                      placeholder="Mỗi dòng 1 câu trả lời nhanh..."
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                    <button type="submit" className="btn-primary" disabled={saving || uploadingLogo || uploadingAvatar}>
+                      {saving ? 'Đang lưu vào DB...' : 'Lưu toàn bộ cài đặt shop'}
+                    </button>
+                    <a
+                      href="/api/admin/backup-export"
+                      download
+                      className="btn-pick-card"
+                      style={{ padding: '10px 14px', fontSize: '13px', textDecoration: 'none' }}
+                      onClick={() => onToast('Đang tải file sao lưu JSON kho hàng (0% PII)...')}
+                    >
+                      <Download size={14} />
+                      <span>Tải sao lưu kho JSON (1 chạm)</span>
+                    </a>
+                  </div>
                 </form>
 
                 <form onSubmit={handleChangePassword} className="admin-pwd-card">

@@ -1,0 +1,205 @@
+import { useMemo, useState } from 'react';
+import { Calculator, Instagram, MessageCircle, Sparkles } from 'lucide-react';
+import type { ShopInfo } from '../types';
+import { formatVnd } from '../utils/instagram';
+
+interface KrwCalculatorSectionProps {
+  shop: ShopInfo;
+  onSendQuoteToIg: (quoteMessage: string) => void;
+  onAskQuoteInChat: (quoteSummary: string) => void;
+}
+
+const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
+const STORE_CHOICES = ['Olive Young', 'Daiso Korea', 'Musinsa', 'Lotte Mart', 'ARTBOX', 'Tamburins'];
+
+export function KrwCalculatorSection({
+  shop,
+  onSendQuoteToIg,
+  onAskQuoteInChat,
+}: KrwCalculatorSectionProps) {
+  const [krwAmount, setKrwAmount] = useState<string>('25000');
+  const [qty, setQty] = useState<number>(1);
+  const [storeName, setStoreName] = useState<string>('Olive Young');
+  const [itemName, setItemName] = useState<string>('');
+
+  const krwRate = Number(shop.krwRate) > 0 ? Number(shop.krwRate) : 19.5;
+  const pickFeePercent = Number(shop.pickFeePercent ?? 10);
+  const pickFixedFee = Number(shop.pickFixedFee ?? 25000);
+
+  const calc = useMemo(() => {
+    const cleanKrw = Math.max(0, Number(String(krwAmount).replace(/[^\d.]/g, '')) || 0);
+    const totalKrw = cleanKrw * qty;
+    const baseVnd = totalKrw * krwRate;
+    const serviceFee = baseVnd * (pickFeePercent / 100) + (totalKrw > 0 ? pickFixedFee * qty : 0);
+    const estTotal = Math.round((baseVnd + serviceFee) / 1000) * 1000;
+    const estMin = Math.max(0, Math.round((estTotal * 0.95) / 5000) * 5000);
+    const estMax = Math.max(estMin, Math.round((estTotal * 1.07) / 5000) * 5000);
+    return {
+      cleanKrw,
+      totalKrw,
+      baseVnd: Math.round(baseVnd),
+      serviceFee: Math.round(serviceFee),
+      estTotal,
+      estMin,
+      estMax,
+    };
+  }, [krwAmount, qty, krwRate, pickFeePercent, pickFixedFee]);
+
+  function buildQuoteText(): string {
+    const label = itemName.trim() || `Món pick tại ${storeName}`;
+    return [
+      `Chào ${shop.name} (${shop.handle || '@ain2026_'}), mình vừa nhẩm giá pick đồ Hàn trên web:`,
+      `- Món cần pick: ${label} (${storeName})`,
+      `- Giá store tham khảo: ${calc.cleanKrw.toLocaleString('ko-KR')} KRW × ${qty} = ${calc.totalKrw.toLocaleString('ko-KR')} KRW`,
+      `- Khoảng giá VND ước tính: ~${formatVnd(calc.estMin)} – ${formatVnd(calc.estMax)} (*Giá mang tính chất tham khảo)`,
+      `Nhờ shop kiểm tra tồn kho & báo giá chốt bill kèm cân nặng nhé!`,
+    ].join('\n');
+  }
+
+  return (
+    <section id="tinh-gia-han" className="section">
+      <div className="container">
+        <div className="section-head">
+          <div>
+            <div className="section-kicker-pill">
+              <Calculator size={13} />
+              <span>Công cụ nhẩm giá Pick đồ Hàn tự động</span>
+            </div>
+            <h2 className="section-title">Máy tính giá Order / Pick đồ Hàn (KRW → VND)</h2>
+            <p className="section-desc">
+              Thấy món xinh trên Olive Young, Musinsa hay Daiso Hàn? Nhập giá tiền Won để xem ngay khoảng giá VND tham khảo trước khi nhắn chốt với {shop.handle || '@ain2026_'}.
+            </p>
+          </div>
+        </div>
+
+        <div className="krw-calc-card">
+          <div className="krw-calc-form">
+            <div>
+              <span className="studio-field-label">Chọn store chính hãng tại Hàn</span>
+              <div className="studio-chips">
+                {STORE_CHOICES.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`studio-chip ${storeName === st ? 'active' : ''}`}
+                    onClick={() => setStoreName(st)}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="krw-inputs-row">
+              <label className="krw-input-label">
+                <span>Giá trên tag / web Hàn (KRW)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  className="chat-input"
+                  value={krwAmount}
+                  onChange={(e) => setKrwAmount(e.target.value)}
+                  placeholder="Ví dụ: 25000"
+                />
+              </label>
+
+              <label className="krw-input-label" style={{ maxWidth: '130px' }}>
+                <span>Số lượng</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  className="chat-input"
+                  value={qty}
+                  onChange={(e) => setQty(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+                />
+              </label>
+            </div>
+
+            <div className="quick-msg-chips">
+              {KRW_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="quick-msg-chip"
+                  onClick={() => setKrwAmount(String(preset))}
+                >
+                  ₩{preset.toLocaleString('en-US')}
+                </button>
+              ))}
+            </div>
+
+            <label className="krw-input-label">
+              <span>Tên món hoặc mô tả ngắn (tùy chọn — giúp shop check nhanh hơn)</span>
+              <input
+                type="text"
+                className="chat-input"
+                value={itemName}
+                onChange={(e) => setItemName(e.target.value)}
+                placeholder="Ví dụ: Son Romand #25 / Kem chống nắng Round Lab..."
+              />
+            </label>
+          </div>
+
+          <div className="krw-calc-result">
+            <div className="krw-result-top">
+              <span className="krw-result-kicker">Ước tính về tay tham khảo</span>
+              <div className="krw-result-range">
+                {calc.totalKrw > 0
+                  ? `~${formatVnd(calc.estMin)} – ${formatVnd(calc.estMax)}`
+                  : 'Nhập giá Won để tính'}
+              </div>
+              <span className="product-price-note">*Giá mang tính chất tham khảo (chưa gồm cân nặng đặc biệt nếu hàng cồng kềnh)</span>
+            </div>
+
+            <div className="krw-breakdown">
+              <div>
+                <span>Tỷ giá áp dụng:</span>
+                <strong>1 KRW = {krwRate.toLocaleString('vi-VN')}đ</strong>
+              </div>
+              <div>
+                <span>Tiền hàng quy đổi ({calc.totalKrw.toLocaleString('en-US')} KRW):</span>
+                <strong>{formatVnd(calc.baseVnd)}</strong>
+              </div>
+              <div>
+                <span>Công pick &amp; xử lý bill ({pickFeePercent}% + {formatVnd(pickFixedFee)}/món):</span>
+                <strong>{formatVnd(calc.serviceFee)}</strong>
+              </div>
+            </div>
+
+            <div className="krw-result-actions">
+              <button
+                type="button"
+                className="btn-pick-card"
+                disabled={calc.totalKrw <= 0}
+                onClick={() =>
+                  onAskQuoteInChat(
+                    `Mình muốn hỏi pick ${itemName.trim() || storeName} giá ${calc.totalKrw.toLocaleString('en-US')} KRW (tạm tính ~${formatVnd(calc.estMin)}–${formatVnd(calc.estMax)}), shop check giúp mình nha!`,
+                  )
+                }
+              >
+                <MessageCircle size={15} />
+                <span>Hỏi qua Chat Shop</span>
+              </button>
+              <button
+                type="button"
+                className="btn-zalo-card"
+                disabled={calc.totalKrw <= 0}
+                onClick={() => onSendQuoteToIg(buildQuoteText())}
+              >
+                <Instagram size={15} />
+                <span>Gửi báo giá sang Instagram</span>
+              </button>
+            </div>
+
+            <div className="krw-trust-mini">
+              <Sparkles size={13} />
+              <span>Chụp bill store tại Hàn · Đóng hàng Thứ 2 hàng tuần · Về sau 7–14 ngày</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
