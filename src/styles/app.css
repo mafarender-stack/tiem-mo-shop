@@ -5158,3 +5158,45 @@ html[data-theme='dark'] .ecard-modal-grid .story-preview-wrap {
   color: #ffd788;
   border-color: rgba(255, 215, 136, 0.34);
 }
+
+/* Expanded Store Directory Drawer inside KRW Calculator */
+.krw-store-drawer {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.krw-store-drawer-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.krw-store-drawer-top > .chat-input {
+  flex: 1 1 220px;
+}
+
+.krw-store-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.krw-store-group-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ain-burgundy);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme='dark'] .krw-store-drawer {
+  background: var(--surface-cream);
+  border-color: var(--border-warm);
+}

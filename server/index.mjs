@@ -1,5 +1,7 @@
 import QRCode from 'qrcode';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
@@ -1085,18 +1087,122 @@ const KR_STORE_ALLOWLIST = [
   { domains: ['hera.com'], name: 'HERA' },
   { domains: ['sulwhasoo.com'], name: 'Sulwhasoo' },
   { domains: ['mlb-korea.com'], name: 'MLB Korea' },
-  { domains: ['anua.us'], name: 'Anua' },
+  { domains: ['anua.us', 'anua.com'], name: 'Anua' },
   { domains: ['roundlab.com'], name: 'Round Lab' },
   { domains: ['beautyofjoseon.com'], name: 'Beauty of Joseon' },
-  { domains: ['skin1004.com'], name: 'SKIN1004' },
+  { domains: ['skin1004.com', 'skin1004korea.com'], name: 'SKIN1004' },
   { domains: ['cosrx.com'], name: 'COSRX' },
   { domains: ['romand.us'], name: 'Rom&nd' },
   { domains: ['torriden.us'], name: 'Torriden' },
   { domains: ['tirtir.us'], name: 'TIRTIR' },
   { domains: ['mixsoon.us'], name: 'mixsoon' },
   { domains: ['numbuzin.com'], name: 'numbuzin' },
-  { domains: ['medicube.us'], name: 'medicube' },
+  { domains: ['medicube.us', 'medicube.kr'], name: 'medicube' },
+  { domains: ['biodance.com'], name: 'Biodance' },
+  { domains: ['standoil.kr'], name: 'Stand Oil' },
+  { domains: ['marithe-francois-girbaud.kr'], name: 'Marithé' },
+  { domains: ['carlynbag.com'], name: 'CARLYN' },
+  { domains: ['covernat.net'], name: 'Covernat' },
+  { domains: ['thisisneverthat.com'], name: 'thisisneverthat' },
+  { domains: ['adererror.com'], name: 'ADER ERROR' },
+  { domains: ['medihealus.com'], name: 'Mediheal' },
 ];
+
+function isPrivateOrReservedIpv4(ip) {
+  const parts = String(ip || '').split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isPrivateOrReservedIp(ip) {
+  const clean = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  const ver = net.isIP(clean);
+  if (ver === 4) return isPrivateOrReservedIpv4(clean);
+  if (ver === 6) {
+    if (clean === '::1' || clean === '::') return true;
+    if (clean.startsWith('::ffff:')) {
+      return isPrivateOrReservedIpv4(clean.slice(7));
+    }
+    const firstHextet = clean.split(':')[0] || '0';
+    const v = parseInt(firstHextet, 16);
+    if (!Number.isNaN(v)) {
+      if ((v & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+      if ((v & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+      if ((v & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    }
+    return false;
+  }
+  return true;
+}
+
+async function assertSafePublicUrl(urlObj) {
+  if (!urlObj || urlObj.protocol !== 'https:') {
+    throw new Error('Chỉ hỗ trợ link HTTPS công khai (https://...).');
+  }
+  if (urlObj.port && urlObj.port !== '443') {
+    throw new Error('Không hỗ trợ cổng kết nối tùy chỉnh.');
+  }
+  const host = String(urlObj.hostname || '').toLowerCase().replace(/\.$/, '');
+  if (
+    !host ||
+    !host.includes('.') ||
+    net.isIP(host) !== 0 ||
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.lan') ||
+    host.endsWith('.home')
+  ) {
+    throw new Error('Tên miền không hợp lệ hoặc thuộc mạng nội bộ.');
+  }
+  let records = [];
+  try {
+    records = await dns.lookup(host, { all: true });
+  } catch {
+    throw new Error('Không tìm thấy tên miền trang web này.');
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error('Không phân giải được địa chỉ trang web này.');
+  }
+  for (const rec of records) {
+    if (isPrivateOrReservedIp(rec.address)) {
+      throw new Error('Không cho phép truy cập địa chỉ nội bộ.');
+    }
+  }
+}
+
+async function safeFetchPublic(urlStr, opts = {}, maxRedirects = 3) {
+  let current = new URL(urlStr);
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    await assertSafePublicUrl(current);
+    const resp = await fetch(current.toString(), {
+      ...opts,
+      redirect: 'manual',
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) return resp;
+      current = new URL(loc, current);
+      continue;
+    }
+    return resp;
+  }
+  throw new Error('Link chuyển hướng quá nhiều lần.');
+}
+
+function formatFallbackStoreName(hostname) {
+  const clean = String(hostname || '').toLowerCase().replace(/^(?:www|m|global|shop)\./, '');
+  const base = clean.split('.')[0] || clean;
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : 'Shop Hàn';
+}
 
 function matchAllowedKoreanStore(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/^www\./, '');
@@ -1370,7 +1476,7 @@ async function fetchShopifyProductJson(parsedUrl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const resp = await fetch(`${parsedUrl.origin}${cleanPath}.json`, {
+    const resp = await safeFetchPublic(`${parsedUrl.origin}${cleanPath}.json`, {
       signal: controller.signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
@@ -1382,11 +1488,13 @@ async function fetchShopifyProductJson(parsedUrl) {
     if (!prod || typeof prod !== 'object') return null;
     const rawPrice = Number(prod.variants?.[0]?.price || 0);
     const img = String(prod.image?.src || prod.images?.[0]?.src || '').trim();
+    const hostLow = parsedUrl.hostname.toLowerCase();
     return {
       title: decodeHtmlEntities(prod.title || '').slice(0, 140),
+      vendor: decodeHtmlEntities(prod.vendor || '').slice(0, 60),
       imageUrl: /^https?:\/\//i.test(img) ? img : '',
       priceAmount: Number.isFinite(rawPrice) && rawPrice > 0 ? Number(rawPrice.toFixed(2)) : 0,
-      priceCurrency: 'USD',
+      priceCurrency: hostLow.endsWith('.kr') ? 'KRW' : 'USD',
     };
   } catch {
     return null;
@@ -1406,16 +1514,16 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   } catch {
     return res.status(400).json({ ok: false, error: 'Định dạng URL chưa đúng (cần bắt đầu bằng https://).' });
   }
-  if (parsedUrl.protocol !== 'https:') {
-    return res.status(400).json({ ok: false, error: 'Chỉ hỗ trợ link HTTPS chính thức của các store Hàn Quốc.' });
-  }
-  const storeName = matchAllowedKoreanStore(parsedUrl.hostname);
-  if (!storeName) {
+  try {
+    await assertSafePublicUrl(parsedUrl);
+  } catch (err) {
     return res.status(400).json({
       ok: false,
-      error: 'Link chưa thuộc danh sách store Hàn được hỗ trợ tự nhận diện (Olive Young, Daiso, Musinsa, Lotte, ARTBOX, Tamburins, Naver, Coupang...).',
+      error: err instanceof Error ? err.message : 'Chỉ hỗ trợ link HTTPS công khai hợp lệ.',
     });
   }
+  const knownStoreName = matchAllowedKoreanStore(parsedUrl.hostname);
+  let storeName = knownStoreName || formatFallbackStoreName(parsedUrl.hostname);
 
   const productCode = extractProductCodeAndSlug(parsedUrl);
   let title = '';
@@ -1439,7 +1547,7 @@ app.post('/api/krw/inspect-url', async (req, res) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
-      const resp = await fetch(parsedUrl.toString(), {
+      const resp = await safeFetchPublic(parsedUrl.toString(), {
         signal: controller.signal,
         headers: {
           'User-Agent':
@@ -1492,6 +1600,9 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   }
 
   if (shopifyDetail) {
+    if (!knownStoreName && shopifyDetail.vendor) {
+      storeName = shopifyDetail.vendor;
+    }
     if (!title && shopifyDetail.title) {
       title = shopifyDetail.title;
       fetchedMeta = true;
@@ -1504,6 +1615,13 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   }
 
   if (html) {
+    if (!knownStoreName) {
+      const siteNameMatch =
+        html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{2,60})["']/i) ||
+        html.match(/<meta[^>]+content=["']([^"']{2,60})["'][^>]+property=["']og:site_name["']/i);
+      const parsedSite = siteNameMatch ? decodeHtmlEntities(siteNameMatch[1]) : '';
+      if (parsedSite && !isGarbagePageTitle(parsedSite)) storeName = parsedSite;
+    }
     const ldProd = extractJsonLdProduct(html);
     if (!title && ldProd.name) {
       title = ldProd.name;

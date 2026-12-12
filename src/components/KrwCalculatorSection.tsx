@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Search, Sparkles } from 'lucide-react';
+import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Search, Sparkles, Store, X } from 'lucide-react';
 import type { ShopInfo } from '../types';
 import { formatVnd } from '../utils/instagram';
 
@@ -50,6 +50,71 @@ function formatOrigBadge(info: UrlInspectResult): string {
 
 const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
 const STORE_CHOICES = ['Olive Young', 'Daiso Korea', 'Musinsa', 'Lotte Mart', 'ARTBOX', 'Tamburins'];
+
+const KOREA_STORE_GROUPS: Array<{ group: string; stores: string[] }> = [
+  {
+    group: 'Mỹ phẩm & Skincare',
+    stores: [
+      'Olive Young',
+      'Anua',
+      'Round Lab',
+      'Torriden',
+      'Rom&nd',
+      'fwee Korea',
+      'hince',
+      'dasique',
+      'CLIO',
+      'Innisfree',
+      'Laneige',
+      'Beauty of Joseon',
+      'SKIN1004',
+      'COSRX',
+      'TIRTIR',
+      'Biodance',
+      'medicube',
+      'Amore Mall',
+      'CHICOR',
+      'Mediheal',
+    ],
+  },
+  {
+    group: 'Thời trang & Phụ kiện',
+    stores: [
+      'Musinsa',
+      'Mardi Mercredi',
+      'Matin Kim',
+      'EMIS Korea',
+      'SPAO Korea',
+      '29CM',
+      'W Concept',
+      'Gentle Monster',
+      'MLB Korea',
+      'Stand Oil',
+      'Marithé',
+      'CARLYN',
+      'Covernat',
+    ],
+  },
+  {
+    group: 'Sàn TMĐT & Siêu thị',
+    stores: [
+      'Daiso Korea',
+      'Lotte Mart',
+      'Lotte ON',
+      'Coupang',
+      'Naver Store',
+      'Gmarket',
+      'SSG.COM',
+      '11st Korea',
+      'Market Kurly',
+      'KREAM',
+    ],
+  },
+  {
+    group: 'K-Pop, Quà & Lifestyle',
+    stores: ['ARTBOX', 'Tamburins', 'Weverse Shop', 'Ktown4u', 'Kakao Friends', 'LINE Friends', 'StyleKorean'],
+  },
+];
 
 const KOREA_SALE_CALENDAR = [
   { month: 'Tháng 3 / 6 / 9 / 12', event: 'Olive Young Big Sale (OlYoung Day)', tip: 'Giảm sâu mask, son tint, serum — chốt sớm trước Chủ nhật' },
@@ -106,7 +171,24 @@ export function KrwCalculatorSection({
   const [inspectInfo, setInspectInfo] = useState<UrlInspectResult | null>(null);
   const [inspectErr, setInspectErr] = useState<string>('');
   const [showCalendar, setShowCalendar] = useState<boolean>(false);
+  const [showStorePicker, setShowStorePicker] = useState<boolean>(false);
+  const [storeSearch, setStoreSearch] = useState<string>('');
+  const [customStoreInput, setCustomStoreInput] = useState<string>('');
   const lastInspectedRef = useRef<string>('');
+
+  const filteredStoreGroups = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    if (!q) return KOREA_STORE_GROUPS;
+    return KOREA_STORE_GROUPS.map((g) => ({
+      ...g,
+      stores: g.stores.filter((st) => st.toLowerCase().includes(q)),
+    })).filter((g) => g.stores.length > 0);
+  }, [storeSearch]);
+
+  const totalCatalogStores = useMemo(
+    () => KOREA_STORE_GROUPS.reduce((sum, g) => sum + g.stores.length, 0),
+    [],
+  );
 
   const krwRate = Number(shop.krwRate) > 0 ? Number(shop.krwRate) : 19.5;
   const pickFeePercent = Number(shop.pickFeePercent ?? 10);
@@ -218,7 +300,7 @@ export function KrwCalculatorSection({
         <div className="krw-calc-card">
           <div className="krw-calc-form">
             <div>
-              <span className="studio-field-label">Chọn store chính hãng tại Hàn</span>
+              <span className="studio-field-label">Chọn store chính hãng tại Hàn (hoặc bấm Shop khác)</span>
               <div className="studio-chips">
                 {STORE_CHOICES.map((st) => (
                   <button
@@ -233,7 +315,89 @@ export function KrwCalculatorSection({
                 {!STORE_CHOICES.includes(storeName) && storeName && (
                   <span className="studio-chip active">{storeName}</span>
                 )}
+                <button
+                  type="button"
+                  className={`studio-chip ${showStorePicker ? 'active' : ''}`}
+                  onClick={() => setShowStorePicker((v) => !v)}
+                  aria-expanded={showStorePicker}
+                >
+                  <Store size={12} style={{ marginRight: '4px', verticalAlign: '-1px' }} />
+                  <span>{showStorePicker ? 'Thu gọn danh sách' : `+ Shop khác (${totalCatalogStores}+ hãng)`}</span>
+                </button>
               </div>
+
+              {showStorePicker && (
+                <div className="krw-store-drawer">
+                  <div className="krw-store-drawer-top">
+                    <input
+                      type="text"
+                      className="chat-input"
+                      placeholder="Tìm nhanh trong 40+ shop Hàn (vd: Anua, Mardi, Coupang...)"
+                      value={storeSearch}
+                      onChange={(e) => setStoreSearch(e.target.value)}
+                    />
+                    <div style={{ display: 'flex', gap: '6px', flex: '1 1 220px' }}>
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Hoặc tự gõ tên shop khác..."
+                        value={customStoreInput}
+                        onChange={(e) => setCustomStoreInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 11px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                        disabled={!customStoreInput.trim()}
+                        onClick={() => {
+                          const v = customStoreInput.trim();
+                          if (!v) return;
+                          setStoreName(v);
+                          setCustomStoreInput('');
+                          setShowStorePicker(false);
+                        }}
+                      >
+                        Chọn
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '7px 9px' }}
+                      aria-label="Đóng danh sách shop"
+                      onClick={() => setShowStorePicker(false)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  {filteredStoreGroups.map((g) => (
+                    <div key={g.group} className="krw-store-group">
+                      <div className="krw-store-group-title">{g.group}</div>
+                      <div className="studio-chips">
+                        {g.stores.map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            className={`studio-chip ${storeName === st ? 'active' : ''}`}
+                            onClick={() => {
+                              setStoreName(st);
+                              setShowStorePicker(false);
+                            }}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {filteredStoreGroups.length === 0 && (
+                    <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                      Không thấy shop khớp "{storeSearch}" — bạn có thể gõ thẳng vào ô "Hoặc tự gõ tên shop khác..." ở trên nhé!
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="krw-inputs-row">
@@ -305,7 +469,7 @@ export function KrwCalculatorSection({
                   onBlur={() => {
                     if (koreaUrl.trim()) inspectKoreanUrl(koreaUrl);
                   }}
-                  placeholder="https://www.oliveyoung.co.kr/... hoặc musinsa.com/..."
+                  placeholder="Dán bất kỳ link shop Hàn / quốc tế nào (Olive Young, Anua, Musinsa, Daiso, Mardi...)"
                 />
                 <button
                   type="button"
