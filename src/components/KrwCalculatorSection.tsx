@@ -29,7 +29,7 @@ interface UrlInspectResult {
 
 function cleanProductTitleSuffix(raw: string): string {
   return String(raw || '')
-    .replace(/\s*\|\s*(?:OLIVE YOUNG Global|OLIVE YOUNG|MUSINSA|DAISO KOREA|29CM|ARTBOX|TAMBURINS|W CONCEPT).*$/i, '')
+    .replace(/\s*(?:\||-)\s*(?:OLIVE YOUNG Global|OLIVE YOUNG|MUSINSA|DAISO KOREA|MARDI MERCREDI|29CM|ARTBOX|TAMBURINS|W CONCEPT).*$/i, '')
     .trim();
 }
 
@@ -160,12 +160,16 @@ export function KrwCalculatorSection({
       if (data.storeName) setStoreName(data.storeName);
       if (data.priceKrw && Number(data.priceKrw) > 0) {
         setKrwAmount(String(data.priceKrw));
+      } else {
+        setKrwAmount('');
       }
       const cleanTitle = cleanProductTitleSuffix(data.title || '');
       if (cleanTitle) {
         setItemName(cleanTitle);
-      } else if (!itemName.trim() && data.productCode) {
+      } else if (data.productCode) {
         setItemName(`${data.storeName} (${data.productCode})`);
+      } else {
+        setItemName('');
       }
     } catch {
       setInspectErr('Không kết nối được máy chủ nhận diện link lúc này.');

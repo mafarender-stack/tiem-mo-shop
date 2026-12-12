@@ -1113,6 +1113,42 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
+function isGarbagePageTitle(t) {
+  const clean = String(t || '').trim();
+  if (clean.length < 3) return true;
+  return /^(?:카페24|cafe24|한국어 쇼핑몰|쇼핑몰|just a moment|access denied|attention required|robot|captcha|blocked|403|404|error)/i.test(
+    clean,
+  );
+}
+
+function extractReadableSlugTitle(parsedUrl) {
+  const ignore = new Set(['product', 'products', 'detail', 'item', 'items', 'goods', 'kr', 'en', 'vn', 'us', 'jp', 'shop']);
+  const segs = parsedUrl.pathname.split('/').filter(Boolean);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    let raw = '';
+    try {
+      raw = decodeURIComponent(segs[i]);
+    } catch {
+      raw = segs[i];
+    }
+    const low = raw.toLowerCase();
+    if (ignore.has(low) || /^\d+$/.test(raw) || raw.length < 5) continue;
+    const words = raw
+      .replace(/\.html?$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/[a-zA-Z가-힣]{3,}/.test(words)) {
+      return words
+        .split(' ')
+        .map((w) => (/^[a-z]/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+        .join(' ')
+        .slice(0, 140);
+    }
+  }
+  return '';
+}
+
 function extractProductCodeAndSlug(parsedUrl) {
   let code = '';
   const candidateKeys = ['prdtNo', 'goodsNo', 'itemId', 'productNo', 'goodsCode', 'goods_no', 'product_no'];
@@ -1323,9 +1359,8 @@ app.post('/api/krw/inspect-url', async (req, res) => {
         signal: controller.signal,
         headers: {
           'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          Accept: 'text/html,application/xhtml+xml',
-          'Accept-Language': 'ko-KR,ko;q=0.9,vi;q=0.8,en;q=0.7',
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+          'Accept-Language': 'ko-KR,ko;q=0.9',
         },
       });
       if (!resp.ok) return null;
@@ -1377,33 +1412,64 @@ app.post('/api/krw/inspect-url', async (req, res) => {
         html.match(/<title[^>]*>([^<]{2,200})<\/title>/i);
       if (ogTitleMatch) {
         const cleanTitle = decodeHtmlEntities(ogTitleMatch[1]);
-        if (cleanTitle && !/just a moment|access denied|attention required|robot|captcha/i.test(cleanTitle)) {
+        if (!isGarbagePageTitle(cleanTitle)) {
           title = cleanTitle.slice(0, 140);
           fetchedMeta = true;
         }
       }
     }
+    if (!title) {
+      const cafe24NameMatch = html.match(/product_name\s*=\s*['"]([^'"]{3,160})['"]/i);
+      if (cafe24NameMatch) {
+        const cleanName = decodeHtmlEntities(cafe24NameMatch[1]);
+        if (!isGarbagePageTitle(cleanName)) {
+          title = cleanName.slice(0, 140);
+          fetchedMeta = true;
+        }
+      }
+    }
     if (!imageUrl) {
-      const ogImgMatch =
-        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{5,400})["']/i) ||
-        html.match(/<meta[^>]+content=["']([^"']{5,400})["'][^>]+property=["']og:image["']/i);
-      if (ogImgMatch && /^https?:\/\//i.test(ogImgMatch[1])) {
-        imageUrl = decodeHtmlEntities(ogImgMatch[1]);
+      const allOgImgs = [
+        ...html.matchAll(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{5,400})["']/gi),
+        ...html.matchAll(/<meta[^>]+content=["']([^"']{5,400})["'][^>]+property=["']og:image["']/gi),
+      ]
+        .map((m) => decodeHtmlEntities(m[1]))
+        .filter((u) => /^https?:\/\//i.test(u));
+      if (allOgImgs.length > 0) {
+        imageUrl = allOgImgs.find((u) => !/meta_logo|\/logo\.png/i.test(u)) || allOgImgs[0];
       }
     }
     if (!originalPrice) {
+      const metaSaleAmt =
+        html.match(/<meta[^>]+property=["']product:sale_price:amount["'][^>]+content=["']([\d,.]+)["']/i) ||
+        html.match(/<meta[^>]+content=["']([\d,.]+)["'][^>]+property=["']product:sale_price:amount["']/i);
+      const metaSaleCurr =
+        html.match(/<meta[^>]+property=["']product:sale_price:currency["'][^>]+content=["']([A-Za-z]{3})["']/i) ||
+        html.match(/<meta[^>]+content=["']([A-Za-z]{3})["'][^>]+property=["']product:sale_price:currency["']/i);
       const metaAmount =
+        metaSaleAmt ||
         html.match(/<meta[^>]+property=["'](?:product|og):price:amount["'][^>]+content=["']([\d,.]+)["']/i) ||
         html.match(/<meta[^>]+content=["']([\d,.]+)["'][^>]+property=["'](?:product|og):price:amount["']/i);
-      const metaCurr =
-        html.match(/<meta[^>]+property=["'](?:product|og):price:currency["'][^>]+content=["']([A-Za-z]{3})["']/i) ||
-        html.match(/<meta[^>]+content=["']([A-Za-z]{3})["'][^>]+property=["'](?:product|og):price:currency["']/i);
+      const metaCurr = metaSaleAmt
+        ? metaSaleCurr
+        : html.match(/<meta[^>]+property=["'](?:product|og):price:currency["'][^>]+content=["']([A-Za-z]{3})["']/i) ||
+          html.match(/<meta[^>]+content=["']([A-Za-z]{3})["'][^>]+property=["'](?:product|og):price:currency["']/i);
       if (metaAmount) {
         const num = Number(String(metaAmount[1]).replace(/,/g, ''));
         const curr = String(metaCurr?.[1] || 'KRW').toUpperCase();
         if (Number.isFinite(num) && num > 0 && isSupportedCurrency(curr)) {
           originalPrice = num;
           originalCurrency = curr;
+        }
+      }
+    }
+    if (!originalPrice) {
+      const cafe24PriceMatch = html.match(/product_(?:sale_)?price\s*=\s*['"]?([\d,]{3,12})['"]?/i);
+      if (cafe24PriceMatch) {
+        const num = Math.round(Number(cafe24PriceMatch[1].replace(/,/g, '')));
+        if (Number.isFinite(num) && num >= 500 && num <= 50_000_000) {
+          originalPrice = num;
+          originalCurrency = 'KRW';
         }
       }
     }
@@ -1431,6 +1497,10 @@ app.post('/api/krw/inspect-url', async (req, res) => {
         }
       }
     }
+  }
+
+  if (!title) {
+    title = extractReadableSlugTitle(parsedUrl);
   }
 
   if (originalPrice > 0) {
