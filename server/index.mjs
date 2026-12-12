@@ -1063,6 +1063,28 @@ const KR_STORE_ALLOWLIST = [
   { domains: ['laneige.com'], name: 'Laneige' },
   { domains: ['romand.co.kr'], name: 'Rom&nd' },
   { domains: ['spao.com'], name: 'SPAO Korea' },
+  { domains: ['amoremall.com'], name: 'Amore Mall' },
+  { domains: ['ssg.com'], name: 'SSG.COM' },
+  { domains: ['11st.co.kr'], name: '11st Korea' },
+  { domains: ['kurly.com'], name: 'Market Kurly' },
+  { domains: ['stylekorean.com'], name: 'StyleKorean' },
+  { domains: ['kakaofriends.com'], name: 'Kakao Friends' },
+  { domains: ['linefriends.com'], name: 'LINE Friends' },
+  { domains: ['mardimercredi.com'], name: 'Mardi Mercredi' },
+  { domains: ['matinkim.com'], name: 'Matin Kim' },
+  { domains: ['emis.kr'], name: 'EMIS Korea' },
+  { domains: ['fwee.kr'], name: 'fwee Korea' },
+  { domains: ['hince.co.kr'], name: 'hince' },
+  { domains: ['dasique.co.kr'], name: 'dasique' },
+  { domains: ['anua.kr'], name: 'Anua Korea' },
+  { domains: ['roundlab.co.kr'], name: 'Round Lab' },
+  { domains: ['torriden.com'], name: 'Torriden' },
+  { domains: ['clio.co.kr', 'clubclio.co.kr'], name: 'CLIO' },
+  { domains: ['etude.com'], name: 'Etude' },
+  { domains: ['espoir.com'], name: 'espoir' },
+  { domains: ['hera.com'], name: 'HERA' },
+  { domains: ['sulwhasoo.com'], name: 'Sulwhasoo' },
+  { domains: ['mlb-korea.com'], name: 'MLB Korea' },
 ];
 
 function matchAllowedKoreanStore(hostname) {
@@ -1124,38 +1146,62 @@ function extractProductCodeAndSlug(parsedUrl) {
   return code;
 }
 
-const usdKrwRateCache = {
-  rate: 1390,
+const DEFAULT_KRW_RATES = {
+  KRW: 1,
+  VND: 18.8,
+  USD: 0.00072,
+  JPY: 0.11,
+  EUR: 0.00068,
+  GBP: 0.00057,
+  SGD: 0.00097,
+  AUD: 0.00112,
+  CAD: 0.00102,
+  TWD: 0.0235,
+  HKD: 0.0056,
+  CNY: 0.0052,
+};
+
+const krwExchangeCache = {
+  rates: { ...DEFAULT_KRW_RATES },
   expiresAt: 0,
 };
 
-async function getCachedUsdToKrwRate() {
+async function getCachedKrwExchangeRates() {
   const now = Date.now();
-  if (usdKrwRateCache.expiresAt > now) {
-    return usdKrwRateCache.rate;
+  if (krwExchangeCache.expiresAt > now) {
+    return krwExchangeCache.rates;
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const resp = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
+    const resp = await fetch('https://open.er-api.com/v6/latest/KRW', { signal: controller.signal });
     if (resp.ok) {
       const json = await resp.json();
-      const krw = Number(json?.rates?.KRW);
-      if (Number.isFinite(krw) && krw > 900 && krw < 2500) {
-        usdKrwRateCache.rate = Number(krw.toFixed(2));
-        usdKrwRateCache.expiresAt = now + 6 * 60 * 60 * 1000;
+      const apiRates = json?.rates;
+      if (apiRates && typeof apiRates === 'object') {
+        const merged = { ...DEFAULT_KRW_RATES };
+        for (const k of Object.keys(DEFAULT_KRW_RATES)) {
+          const val = Number(apiRates[k]);
+          if (Number.isFinite(val) && val > 0) merged[k] = val;
+        }
+        krwExchangeCache.rates = merged;
+        krwExchangeCache.expiresAt = now + 6 * 60 * 60 * 1000;
       }
     }
   } catch {
-    // keep cached fallback rate
+    // keep cached fallback rates
   } finally {
     clearTimeout(timer);
   }
-  return usdKrwRateCache.rate;
+  return krwExchangeCache.rates;
+}
+
+function isSupportedCurrency(curr) {
+  return Object.prototype.hasOwnProperty.call(DEFAULT_KRW_RATES, String(curr || '').toUpperCase());
 }
 
 function extractJsonLdProduct(html) {
-  const out = { name: '', image: '', priceKrw: 0, priceUsd: 0 };
+  const out = { name: '', image: '', priceAmount: 0, priceCurrency: '' };
   const scripts = [...String(html || '').matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   const visitNode = (node) => {
     if (!node || typeof node !== 'object') return;
@@ -1172,13 +1218,15 @@ function extractJsonLdProduct(html) {
         const imgStr = typeof imgVal === 'string' ? imgVal : imgVal?.url;
         if (imgStr && /^https?:\/\//i.test(imgStr)) out.image = String(imgStr);
       }
-      const offerRaw = Array.isArray(node.offers) ? node.offers[0] : node.offers;
-      if (offerRaw && typeof offerRaw === 'object') {
-        const curr = String(offerRaw.priceCurrency || '').toUpperCase();
-        const rawP = Number(String(offerRaw.price ?? offerRaw.lowPrice ?? '').replace(/,/g, ''));
-        if (Number.isFinite(rawP) && rawP > 0) {
-          if (curr === 'KRW' && rawP >= 500 && rawP <= 50_000_000) out.priceKrw = Math.round(rawP);
-          if (curr === 'USD' && rawP < 10_000) out.priceUsd = Number(rawP.toFixed(2));
+      const offerList = Array.isArray(node.offers) ? node.offers : node.offers ? [node.offers] : [];
+      for (const offerRaw of offerList) {
+        if (!offerRaw || typeof offerRaw !== 'object') continue;
+        const curr = String(offerRaw.priceCurrency || '').trim().toUpperCase();
+        const rawP = Number(String(offerRaw.price ?? offerRaw.lowPrice ?? offerRaw.highPrice ?? '').replace(/,/g, ''));
+        if (Number.isFinite(rawP) && rawP > 0 && isSupportedCurrency(curr)) {
+          out.priceAmount = curr === 'KRW' || curr === 'VND' || curr === 'JPY' ? Math.round(rawP) : Number(rawP.toFixed(2));
+          out.priceCurrency = curr;
+          break;
         }
       }
     }
@@ -1255,9 +1303,12 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   let title = '';
   let imageUrl = '';
   let priceKrw = 0;
+  let originalPrice = 0;
+  let originalCurrency = '';
   let priceUsd = 0;
   let originalPriceUsd = 0;
   let discountRate = 0;
+  let priceConverted = false;
   let priceConvertedFromUsd = false;
   let usdToKrwRate = 0;
   let fetchedMeta = false;
@@ -1298,7 +1349,11 @@ app.post('/api/krw/inspect-url', async (req, res) => {
       title = oyDetail.title;
       fetchedMeta = true;
     }
-    if (oyDetail.priceUsd > 0) priceUsd = oyDetail.priceUsd;
+    if (oyDetail.priceUsd > 0) {
+      originalPrice = oyDetail.priceUsd;
+      originalCurrency = 'USD';
+      priceUsd = oyDetail.priceUsd;
+    }
     if (oyDetail.originalPriceUsd > 0) originalPriceUsd = oyDetail.originalPriceUsd;
     if (oyDetail.discountRate > 0) discountRate = oyDetail.discountRate;
   }
@@ -1310,8 +1365,10 @@ app.post('/api/krw/inspect-url', async (req, res) => {
       fetchedMeta = true;
     }
     if (!imageUrl && ldProd.image) imageUrl = ldProd.image;
-    if (!priceKrw && ldProd.priceKrw > 0) priceKrw = ldProd.priceKrw;
-    if (!priceUsd && ldProd.priceUsd > 0) priceUsd = ldProd.priceUsd;
+    if (!originalPrice && ldProd.priceAmount > 0 && ldProd.priceCurrency) {
+      originalPrice = ldProd.priceAmount;
+      originalCurrency = ldProd.priceCurrency;
+    }
 
     if (!title) {
       const ogTitleMatch =
@@ -1334,27 +1391,77 @@ app.post('/api/krw/inspect-url', async (req, res) => {
         imageUrl = decodeHtmlEntities(ogImgMatch[1]);
       }
     }
-    if (!priceKrw) {
-      const krwMeta =
-        html.match(/property=["']product:price:amount["'][^>]+content=["']([\d,.]+)["']/i) ||
-        html.match(/["'](?:salePrice|finalPrice|goodsPrice|dispPrice|prdtSaleAmt)["']\s*:\s*["']?([\d,.]{3,12})["']?/i);
-      if (krwMeta) {
-        const n = Math.round(Number(String(krwMeta[1]).replace(/,/g, '')));
-        if (Number.isFinite(n) && n >= 500 && n <= 50_000_000) priceKrw = n;
+    if (!originalPrice) {
+      const metaAmount =
+        html.match(/<meta[^>]+property=["'](?:product|og):price:amount["'][^>]+content=["']([\d,.]+)["']/i) ||
+        html.match(/<meta[^>]+content=["']([\d,.]+)["'][^>]+property=["'](?:product|og):price:amount["']/i);
+      const metaCurr =
+        html.match(/<meta[^>]+property=["'](?:product|og):price:currency["'][^>]+content=["']([A-Za-z]{3})["']/i) ||
+        html.match(/<meta[^>]+content=["']([A-Za-z]{3})["'][^>]+property=["'](?:product|og):price:currency["']/i);
+      if (metaAmount) {
+        const num = Number(String(metaAmount[1]).replace(/,/g, ''));
+        const curr = String(metaCurr?.[1] || 'KRW').toUpperCase();
+        if (Number.isFinite(num) && num > 0 && isSupportedCurrency(curr)) {
+          originalPrice = num;
+          originalCurrency = curr;
+        }
+      }
+    }
+    if (!originalPrice) {
+      const inlineCurrMatch = html.match(/["']currencyCode["']\s*:\s*["']([A-Z]{3})["']/);
+      const inlinePriceMatch = html.match(
+        /["'](?:maxBenefitPrice|salePrice|finalPrice|goodsPrice|dispPrice|prdtSaleAmt)["']\s*:\s*["']?([\d,.]{2,14})["']?/i,
+      );
+      if (inlinePriceMatch) {
+        const num = Number(String(inlinePriceMatch[1]).replace(/,/g, ''));
+        const curr = String(inlineCurrMatch?.[1] || 'KRW').toUpperCase();
+        if (Number.isFinite(num) && num > 0 && isSupportedCurrency(curr)) {
+          originalPrice = num;
+          originalCurrency = curr;
+        }
+      }
+    }
+    if (!originalPrice) {
+      const textWonMatch = html.match(/(\d{1,3}(?:,\d{3})+)\s*원/);
+      if (textWonMatch) {
+        const num = Math.round(Number(textWonMatch[1].replace(/,/g, '')));
+        if (Number.isFinite(num) && num >= 500 && num <= 50_000_000) {
+          originalPrice = num;
+          originalCurrency = 'KRW';
+        }
       }
     }
   }
 
-  if (priceUsd > 0 && !priceKrw) {
-    usdToKrwRate = await getCachedUsdToKrwRate();
-    priceKrw = Math.max(1000, Math.round((priceUsd * usdToKrwRate) / 500) * 500);
-    priceConvertedFromUsd = true;
+  if (originalPrice > 0) {
+    if (originalCurrency === 'KRW') {
+      priceKrw = Math.round(originalPrice);
+    } else if (isSupportedCurrency(originalCurrency)) {
+      const rates = await getCachedKrwExchangeRates();
+      const ratePerKrw = Number(rates[originalCurrency] || 0);
+      if (ratePerKrw > 0) {
+        priceKrw = Math.max(1000, Math.round(originalPrice / ratePerKrw / 500) * 500);
+        priceConverted = true;
+        if (originalCurrency === 'USD') {
+          priceUsd = originalPrice;
+          priceConvertedFromUsd = true;
+          usdToKrwRate = Number((1 / ratePerKrw).toFixed(2));
+        }
+      }
+    }
   }
+
+  const formatOrigPrice = (amt, curr) => {
+    if (curr === 'VND') return `${Math.round(amt).toLocaleString('vi-VN')}₫`;
+    if (curr === 'USD') return `US$${amt.toFixed(2)}`;
+    if (curr === 'KRW') return `₩${Math.round(amt).toLocaleString('en-US')} KRW`;
+    return `${amt.toLocaleString('en-US')} ${curr}`;
+  };
 
   let note = `Đã nhận diện store ${storeName}`;
   if (productCode) note += ` (mã ${productCode})`;
-  if (priceKrw > 0 && priceConvertedFromUsd) {
-    note += ` · Đã lấy giá US$${priceUsd.toFixed(2)}${discountRate > 0 ? ` (giảm ${discountRate}%)` : ''} quy đổi ≈ ₩${priceKrw.toLocaleString('en-US')} KRW và tự điền vào máy tính!`;
+  if (priceKrw > 0 && priceConverted) {
+    note += ` · Đã lấy giá ${formatOrigPrice(originalPrice, originalCurrency)}${discountRate > 0 ? ` (giảm ${discountRate}%)` : ''} quy đổi ≈ ₩${priceKrw.toLocaleString('en-US')} KRW và tự điền vào máy tính!`;
   } else if (priceKrw > 0) {
     note += ` · Đã lấy giá ₩${priceKrw.toLocaleString('en-US')} KRW và tự điền vào máy tính!`;
   } else if (title) {
@@ -1369,6 +1476,9 @@ app.post('/api/krw/inspect-url', async (req, res) => {
     title,
     productCode,
     priceKrw,
+    originalPrice,
+    originalCurrency,
+    priceConverted,
     priceUsd,
     originalPriceUsd,
     discountRate,

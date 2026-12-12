@@ -14,6 +14,9 @@ interface UrlInspectResult {
   title?: string;
   productCode?: string;
   priceKrw?: number;
+  originalPrice?: number;
+  originalCurrency?: string;
+  priceConverted?: boolean;
   priceUsd?: number;
   originalPriceUsd?: number;
   discountRate?: number;
@@ -26,8 +29,23 @@ interface UrlInspectResult {
 
 function cleanProductTitleSuffix(raw: string): string {
   return String(raw || '')
-    .replace(/\s*\|\s*(?:OLIVE YOUNG Global|OLIVE YOUNG|MUSINSA|DAISO KOREA).*$/i, '')
+    .replace(/\s*\|\s*(?:OLIVE YOUNG Global|OLIVE YOUNG|MUSINSA|DAISO KOREA|29CM|ARTBOX|TAMBURINS|W CONCEPT).*$/i, '')
     .trim();
+}
+
+function formatOrigBadge(info: UrlInspectResult): string {
+  const krwStr = `₩${Number(info.priceKrw).toLocaleString('en-US')} KRW · Đã tự điền giá`;
+  const orig = Number(info.originalPrice || 0);
+  const curr = String(info.originalCurrency || '').toUpperCase();
+  if (info.priceConverted && orig > 0 && curr) {
+    if (curr === 'VND') return `${Math.round(orig).toLocaleString('vi-VN')}₫ ≈ ${krwStr}`;
+    if (curr === 'USD') return `US$${orig.toFixed(2)} ≈ ${krwStr}`;
+    return `${orig.toLocaleString('en-US')} ${curr} ≈ ${krwStr}`;
+  }
+  if (info.priceConvertedFromUsd && info.priceUsd) {
+    return `US$${info.priceUsd.toFixed(2)} ≈ ${krwStr}`;
+  }
+  return krwStr;
 }
 
 const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
@@ -53,9 +71,15 @@ function detectStoreFromUrl(rawUrl: string): string | null {
   if (low.includes('coupang')) return 'Coupang';
   if (low.includes('naver.com')) return 'Naver Store';
   if (low.includes('29cm')) return '29CM';
+  if (low.includes('wconcept')) return 'W Concept';
   if (low.includes('weverse')) return 'Weverse Shop';
   if (low.includes('ktown4u')) return 'Ktown4u';
   if (low.includes('spao')) return 'SPAO Korea';
+  if (low.includes('mardimercredi')) return 'Mardi Mercredi';
+  if (low.includes('matinkim')) return 'Matin Kim';
+  if (low.includes('emis.kr')) return 'EMIS Korea';
+  if (low.includes('fwee.kr')) return 'fwee Korea';
+  if (low.includes('amoremall')) return 'Amore Mall';
   return null;
 }
 
@@ -299,9 +323,7 @@ export function KrwCalculatorSection({
                       </span>
                       {Number(inspectInfo.priceKrw) > 0 && (
                         <span className="krw-price-pill">
-                          {inspectInfo.priceConvertedFromUsd && inspectInfo.priceUsd
-                            ? `US$${inspectInfo.priceUsd.toFixed(2)} ≈ ₩${Number(inspectInfo.priceKrw).toLocaleString('en-US')} KRW · Đã tự điền giá`
-                            : `₩${Number(inspectInfo.priceKrw).toLocaleString('en-US')} KRW · Đã tự điền giá`}
+                          {formatOrigBadge(inspectInfo)}
                         </span>
                       )}
                     </div>
