@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Sparkles } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Search, Sparkles } from 'lucide-react';
 import type { ShopInfo } from '../types';
 import { formatVnd } from '../utils/instagram';
 
@@ -7,6 +7,17 @@ interface KrwCalculatorSectionProps {
   shop: ShopInfo;
   onSendQuoteToIg: (quoteMessage: string) => void;
   onAskQuoteInChat: (quoteSummary: string) => void;
+}
+
+interface UrlInspectResult {
+  storeName: string;
+  title?: string;
+  productCode?: string;
+  priceKrw?: number;
+  priceUsd?: number;
+  imageUrl?: string;
+  fetchedMeta?: boolean;
+  note: string;
 }
 
 const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
@@ -24,9 +35,16 @@ function detectStoreFromUrl(rawUrl: string): string | null {
   if (low.includes('oliveyoung')) return 'Olive Young';
   if (low.includes('musinsa')) return 'Musinsa';
   if (low.includes('daiso')) return 'Daiso Korea';
+  if (low.includes('lotteon')) return 'Lotte ON';
   if (low.includes('lotte')) return 'Lotte Mart';
-  if (low.includes('artbox')) return 'ARTBOX';
+  if (low.includes('artbox') || low.includes('poom.co.kr')) return 'ARTBOX';
   if (low.includes('tamburins')) return 'Tamburins';
+  if (low.includes('gentlemonster')) return 'Gentle Monster';
+  if (low.includes('coupang')) return 'Coupang';
+  if (low.includes('naver.com')) return 'Naver Store';
+  if (low.includes('29cm')) return '29CM';
+  if (low.includes('weverse')) return 'Weverse Shop';
+  if (low.includes('ktown4u')) return 'Ktown4u';
   if (low.includes('spao')) return 'SPAO Korea';
   return null;
 }
@@ -41,7 +59,11 @@ export function KrwCalculatorSection({
   const [storeName, setStoreName] = useState<string>('Olive Young');
   const [itemName, setItemName] = useState<string>('');
   const [koreaUrl, setKoreaUrl] = useState<string>('');
+  const [inspectingUrl, setInspectingUrl] = useState<boolean>(false);
+  const [inspectInfo, setInspectInfo] = useState<UrlInspectResult | null>(null);
+  const [inspectErr, setInspectErr] = useState<string>('');
   const [showCalendar, setShowCalendar] = useState<boolean>(false);
+  const lastInspectedRef = useRef<string>('');
 
   const krwRate = Number(shop.krwRate) > 0 ? Number(shop.krwRate) : 19.5;
   const pickFeePercent = Number(shop.pickFeePercent ?? 10);
@@ -78,8 +100,55 @@ export function KrwCalculatorSection({
     ].join('\n');
   }
 
+  async function inspectKoreanUrl(targetUrl: string, force = false) {
+    const clean = targetUrl.trim();
+    if (!clean || !/^https:\/\//i.test(clean)) {
+      if (force) setInspectErr('Vui lòng dán đúng link sản phẩm Hàn bắt đầu bằng https://');
+      return;
+    }
+    if (!force && lastInspectedRef.current === clean) return;
+    lastInspectedRef.current = clean;
+    setInspectingUrl(true);
+    setInspectErr('');
+    try {
+      const resp = await fetch('/api/krw/inspect-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: clean }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        setInspectInfo(null);
+        setInspectErr(data.error || 'Chưa nhận diện được link store này.');
+        return;
+      }
+      setInspectInfo(data);
+      if (data.storeName) setStoreName(data.storeName);
+      if (data.priceKrw && Number(data.priceKrw) > 0) {
+        setKrwAmount(String(data.priceKrw));
+      }
+      if (!itemName.trim() || force) {
+        if (data.title) {
+          setItemName(data.title);
+        } else if (data.productCode) {
+          setItemName(`${data.storeName} (${data.productCode})`);
+        }
+      }
+    } catch {
+      setInspectErr('Không kết nối được máy chủ nhận diện link lúc này.');
+    } finally {
+      setInspectingUrl(false);
+    }
+  }
+
   function handleUrlChange(val: string) {
     setKoreaUrl(val);
+    setInspectErr('');
+    if (!val.trim()) {
+      setInspectInfo(null);
+      lastInspectedRef.current = '';
+      return;
+    }
     const detected = detectStoreFromUrl(val);
     if (detected) setStoreName(detected);
   }
@@ -115,6 +184,9 @@ export function KrwCalculatorSection({
                     {st}
                   </button>
                 ))}
+                {!STORE_CHOICES.includes(storeName) && storeName && (
+                  <span className="studio-chip active">{storeName}</span>
+                )}
               </div>
             </div>
 
@@ -169,19 +241,64 @@ export function KrwCalculatorSection({
               />
             </label>
 
-            <label className="krw-input-label">
+            <div className="krw-input-label">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <Link2 size={13} />
-                <span>Dán link sản phẩm Hàn (tùy chọn — tự nhận diện store)</span>
+                <span>Dán link sản phẩm Hàn (tự nhận diện store, mã SP &amp; đọc tên/giá nếu web mở)</span>
               </span>
-              <input
-                type="url"
-                className="chat-input"
-                value={koreaUrl}
-                onChange={(e) => handleUrlChange(e.target.value)}
-                placeholder="https://www.oliveyoung.co.kr/... hoặc musinsa.com/..."
-              />
-            </label>
+              <div className="krw-url-row">
+                <input
+                  type="url"
+                  className="chat-input"
+                  value={koreaUrl}
+                  onChange={(e) => handleUrlChange(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text') || '';
+                    if (pasted.trim()) setTimeout(() => inspectKoreanUrl(pasted, true), 40);
+                  }}
+                  onBlur={() => {
+                    if (koreaUrl.trim()) inspectKoreanUrl(koreaUrl);
+                  }}
+                  placeholder="https://www.oliveyoung.co.kr/... hoặc musinsa.com/..."
+                />
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ padding: '8px 12px', fontSize: '12.5px', whiteSpace: 'nowrap' }}
+                  disabled={inspectingUrl || !koreaUrl.trim()}
+                  onClick={() => inspectKoreanUrl(koreaUrl, true)}
+                >
+                  <Search size={13} />
+                  <span>{inspectingUrl ? 'Đang quét...' : 'Nhận diện link'}</span>
+                </button>
+              </div>
+              {inspectErr && (
+                <div style={{ fontSize: '12px', color: 'var(--ain-burgundy)', marginTop: '4px', fontWeight: 500 }}>
+                  {inspectErr}
+                </div>
+              )}
+              {inspectInfo && (
+                <div className="krw-detect-banner">
+                  {inspectInfo.imageUrl && (
+                    <img src={inspectInfo.imageUrl} alt={inspectInfo.title || inspectInfo.storeName} className="krw-detect-thumb" />
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
+                      {inspectInfo.storeName}
+                      {inspectInfo.productCode ? ` · Mã SP: ${inspectInfo.productCode}` : ''}
+                    </div>
+                    {inspectInfo.title && (
+                      <div style={{ fontSize: '12.2px', fontWeight: 600, marginTop: '2px' }}>
+                        {inspectInfo.title}
+                      </div>
+                    )}
+                    <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                      {inspectInfo.note}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="krw-calc-result">

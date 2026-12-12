@@ -2077,9 +2077,10 @@ export function OwnerSettingsModal({
                   setTab('system');
                   fetchSystemStatus();
                 }}
+                title="Kho ảnh bill thật, Cập nhật hàng loạt, Sao lưu/Khôi phục JSON, Phân quyền CTV & Nhật ký"
               >
                 <Activity size={14} />
-                <span>Hệ thống &amp; Bộ đệm</span>
+                <span>Hệ thống &amp; Vận hành</span>
               </button>
               <button
                 type="button"

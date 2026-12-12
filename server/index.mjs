@@ -1041,6 +1041,195 @@ app.get('/api/db/status', async (_req, res) => {
   }
 });
 
+const KR_STORE_ALLOWLIST = [
+  { domains: ['global.oliveyoung.com', 'oliveyoung.co.kr'], name: 'Olive Young' },
+  { domains: ['daisomall.co.kr', 'daiso.co.kr'], name: 'Daiso Korea' },
+  { domains: ['musinsa.com'], name: 'Musinsa' },
+  { domains: ['lottemart.com'], name: 'Lotte Mart' },
+  { domains: ['lotteon.com'], name: 'Lotte ON' },
+  { domains: ['artbox.co.kr', 'poom.co.kr'], name: 'ARTBOX' },
+  { domains: ['tamburins.com'], name: 'Tamburins' },
+  { domains: ['gentlemonster.com'], name: 'Gentle Monster' },
+  { domains: ['brand.naver.com', 'smartstore.naver.com'], name: 'Naver Store' },
+  { domains: ['coupang.com'], name: 'Coupang' },
+  { domains: ['29cm.co.kr'], name: '29CM' },
+  { domains: ['wconcept.co.kr'], name: 'W Concept' },
+  { domains: ['gmarket.co.kr'], name: 'Gmarket' },
+  { domains: ['kream.co.kr'], name: 'KREAM' },
+  { domains: ['weverseshop.io'], name: 'Weverse Shop' },
+  { domains: ['ktown4u.com'], name: 'Ktown4u' },
+  { domains: ['chicor.com'], name: 'CHICOR' },
+  { domains: ['innisfree.com'], name: 'Innisfree' },
+  { domains: ['laneige.com'], name: 'Laneige' },
+  { domains: ['romand.co.kr'], name: 'Rom&nd' },
+  { domains: ['spao.com'], name: 'SPAO Korea' },
+];
+
+function matchAllowedKoreanStore(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^www\./, '');
+  if (!host || /^(\d+\.){3}\d+$/.test(host) || host === 'localhost' || host.endsWith('.local')) {
+    return null;
+  }
+  for (const entry of KR_STORE_ALLOWLIST) {
+    for (const d of entry.domains) {
+      if (host === d || host.endsWith(`.${d}`)) return entry.name;
+    }
+  }
+  return null;
+}
+
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractProductCodeAndSlug(parsedUrl) {
+  let code = '';
+  const candidateKeys = ['prdtNo', 'goodsNo', 'itemId', 'productNo', 'goodsCode', 'goods_no', 'product_no'];
+  const searchList = [parsedUrl.searchParams];
+  const nestedUrlRaw = parsedUrl.searchParams.get('url');
+  if (nestedUrlRaw) {
+    try {
+      const nested = new URL(nestedUrlRaw, parsedUrl.origin);
+      searchList.push(nested.searchParams);
+    } catch {
+      // ignore malformed nested query
+    }
+  }
+  for (const sp of searchList) {
+    for (const key of candidateKeys) {
+      const val = sp.get(key);
+      if (val && /^[A-Za-z0-9_-]{4,40}$/.test(val.trim())) {
+        code = val.trim();
+        break;
+      }
+    }
+    if (code) break;
+  }
+  if (!code) {
+    const segs = parsedUrl.pathname.split('/').filter(Boolean);
+    const tail = segs[segs.length - 1] || '';
+    if (/^[A-Za-z0-9_-]{5,30}$/.test(tail) && /\d/.test(tail)) {
+      code = tail;
+    }
+  }
+  return code;
+}
+
+app.post('/api/krw/inspect-url', async (req, res) => {
+  const rawUrl = String(req.body?.url || '').trim();
+  if (!rawUrl || rawUrl.length > 800) {
+    return res.status(400).json({ ok: false, error: 'Link không hợp lệ hoặc quá dài.' });
+  }
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    return res.status(400).json({ ok: false, error: 'Định dạng URL chưa đúng (cần bắt đầu bằng https://).' });
+  }
+  if (parsedUrl.protocol !== 'https:') {
+    return res.status(400).json({ ok: false, error: 'Chỉ hỗ trợ link HTTPS chính thức của các store Hàn Quốc.' });
+  }
+  const storeName = matchAllowedKoreanStore(parsedUrl.hostname);
+  if (!storeName) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Link chưa thuộc danh sách store Hàn được hỗ trợ tự nhận diện (Olive Young, Daiso, Musinsa, Lotte, ARTBOX, Tamburins, Naver, Coupang...).',
+    });
+  }
+
+  const productCode = extractProductCodeAndSlug(parsedUrl);
+  let title = '';
+  let imageUrl = '';
+  let priceKrw = 0;
+  let priceUsd = 0;
+  let fetchedMeta = false;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch(parsedUrl.toString(), {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'ko-KR,ko;q=0.9,vi;q=0.8,en;q=0.7',
+      },
+    });
+    if (resp.ok) {
+      const contentType = String(resp.headers.get('content-type') || '');
+      if (contentType.includes('text/html')) {
+        const html = (await resp.text()).slice(0, 350_000);
+        const ogTitleMatch =
+          html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{2,200})["']/i) ||
+          html.match(/<meta[^>]+content=["']([^"']{2,200})["'][^>]+property=["']og:title["']/i) ||
+          html.match(/<title[^>]*>([^<]{2,200})<\/title>/i);
+        if (ogTitleMatch) {
+          const cleanTitle = decodeHtmlEntities(ogTitleMatch[1]);
+          if (cleanTitle && !/just a moment|access denied|attention required|robot|captcha/i.test(cleanTitle)) {
+            title = cleanTitle.slice(0, 140);
+            fetchedMeta = true;
+          }
+        }
+        const ogImgMatch =
+          html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{5,400})["']/i) ||
+          html.match(/<meta[^>]+content=["']([^"']{5,400})["'][^>]+property=["']og:image["']/i);
+        if (ogImgMatch && /^https?:\/\//i.test(ogImgMatch[1])) {
+          imageUrl = decodeHtmlEntities(ogImgMatch[1]);
+        }
+        const krwMeta =
+          html.match(/["']priceCurrency["']\s*:\s*["']KRW["'][\s\S]{0,160}?["']price["']\s*:\s*["']?([\d,.]+)["']?/i) ||
+          html.match(/["']price["']\s*:\s*["']?([\d,.]+)["']?[\s\S]{0,160}?["']priceCurrency["']\s*:\s*["']KRW["']/i) ||
+          html.match(/property=["']product:price:amount["'][^>]+content=["']([\d,.]+)["']/i);
+        if (krwMeta) {
+          const n = Math.round(Number(String(krwMeta[1]).replace(/,/g, '')));
+          if (Number.isFinite(n) && n >= 500 && n <= 50_000_000) priceKrw = n;
+        }
+        const usdMeta =
+          html.match(/["']priceCurrency["']\s*:\s*["']USD["'][\s\S]{0,160}?["']price["']\s*:\s*["']?([\d.]+)["']?/i) ||
+          html.match(/["']price["']\s*:\s*["']?([\d.]+)["']?[\s\S]{0,160}?["']priceCurrency["']\s*:\s*["']USD["']/i);
+        if (usdMeta && !priceKrw) {
+          const u = Number(usdMeta[1]);
+          if (Number.isFinite(u) && u > 0 && u < 10_000) priceUsd = Number(u.toFixed(2));
+        }
+      }
+    }
+  } catch {
+    // Web Han blocked automated scraping or timed out — graceful fallback below
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let note = `Đã nhận diện store ${storeName}`;
+  if (productCode) note += ` (mã ${productCode})`;
+  if (priceKrw > 0 && title) {
+    note += ` · Đã lấy tên & giá ₩${priceKrw.toLocaleString('en-US')}.`;
+  } else if (title) {
+    note += ' · Đã lấy tên sản phẩm, bạn nhập giá Won trên web vào ô trên để tính nhé.';
+  } else {
+    note += ' — web Hàn chặn đọc giá/tên tự động từ máy chủ, bạn nhập tên ngắn & giá Won trên web vào ô trên để tính ngay nhé!';
+  }
+
+  return res.json({
+    ok: true,
+    storeName,
+    title,
+    productCode,
+    priceKrw,
+    priceUsd,
+    imageUrl,
+    fetchedMeta,
+    note,
+  });
+});
+
 app.get('/api/shop', async (_req, res) => {
   try {
     const { bundle, cacheStatus } = await getCachedShopBundle(getShopBundle);
