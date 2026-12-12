@@ -5128,3 +5128,21 @@ html[data-theme='dark'] .ecard-modal-grid .story-preview-wrap {
   border-color: var(--border-soft);
   color: var(--ink-cocoa);
 }
+
+.krw-price-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9f9ef;
+  color: #13613c;
+  border: 1px solid rgba(19, 97, 60, 0.24);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+:root[data-theme='dark'] .krw-price-pill {
+  background: #1c3528;
+  color: #8ce5b4;
+  border-color: rgba(140, 229, 180, 0.3);
+}

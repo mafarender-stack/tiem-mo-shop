@@ -1124,6 +1124,111 @@ function extractProductCodeAndSlug(parsedUrl) {
   return code;
 }
 
+const usdKrwRateCache = {
+  rate: 1390,
+  expiresAt: 0,
+};
+
+async function getCachedUsdToKrwRate() {
+  const now = Date.now();
+  if (usdKrwRateCache.expiresAt > now) {
+    return usdKrwRateCache.rate;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const resp = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
+    if (resp.ok) {
+      const json = await resp.json();
+      const krw = Number(json?.rates?.KRW);
+      if (Number.isFinite(krw) && krw > 900 && krw < 2500) {
+        usdKrwRateCache.rate = Number(krw.toFixed(2));
+        usdKrwRateCache.expiresAt = now + 6 * 60 * 60 * 1000;
+      }
+    }
+  } catch {
+    // keep cached fallback rate
+  } finally {
+    clearTimeout(timer);
+  }
+  return usdKrwRateCache.rate;
+}
+
+function extractJsonLdProduct(html) {
+  const out = { name: '', image: '', priceKrw: 0, priceUsd: 0 };
+  const scripts = [...String(html || '').matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  const visitNode = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(visitNode);
+      return;
+    }
+    if (Array.isArray(node['@graph'])) visitNode(node['@graph']);
+    const t = String(node['@type'] || '');
+    if (t === 'Product' || (Array.isArray(node['@type']) && node['@type'].includes('Product'))) {
+      if (!out.name && node.name) out.name = decodeHtmlEntities(String(node.name)).slice(0, 140);
+      if (!out.image && node.image) {
+        const imgVal = Array.isArray(node.image) ? node.image[0] : node.image;
+        const imgStr = typeof imgVal === 'string' ? imgVal : imgVal?.url;
+        if (imgStr && /^https?:\/\//i.test(imgStr)) out.image = String(imgStr);
+      }
+      const offerRaw = Array.isArray(node.offers) ? node.offers[0] : node.offers;
+      if (offerRaw && typeof offerRaw === 'object') {
+        const curr = String(offerRaw.priceCurrency || '').toUpperCase();
+        const rawP = Number(String(offerRaw.price ?? offerRaw.lowPrice ?? '').replace(/,/g, ''));
+        if (Number.isFinite(rawP) && rawP > 0) {
+          if (curr === 'KRW' && rawP >= 500 && rawP <= 50_000_000) out.priceKrw = Math.round(rawP);
+          if (curr === 'USD' && rawP < 10_000) out.priceUsd = Number(rawP.toFixed(2));
+        }
+      }
+    }
+  };
+  for (const m of scripts) {
+    try {
+      visitNode(JSON.parse(m[1].trim()));
+    } catch {
+      // ignore invalid JSON-LD block
+    }
+  }
+  return out;
+}
+
+async function fetchOliveYoungGlobalDetail(prdtNo) {
+  if (!prdtNo) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const resp = await fetch('https://global.oliveyoung.com/product/detail-data', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Referer: `https://global.oliveyoung.com/product/detail?prdtNo=${encodeURIComponent(prdtNo)}`,
+      },
+      body: JSON.stringify({ prdtNo }),
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const p = json?.product;
+    if (!p || typeof p !== 'object') return null;
+    const sale = Number(p.saleAmt || p.minOptnSaleAmt || p.nrmlAmt || 0);
+    const nrml = Number(p.nrmlAmt || p.minOptnNrmlAmt || 0);
+    const disc = Number(p.discountRate || 0);
+    return {
+      title: decodeHtmlEntities(p.prdtName || p.prdtNameEn || p.korPrdtName || '').slice(0, 140),
+      priceUsd: Number.isFinite(sale) && sale > 0 && sale < 10_000 ? Number(sale.toFixed(2)) : 0,
+      originalPriceUsd: Number.isFinite(nrml) && nrml > 0 && nrml < 10_000 ? Number(nrml.toFixed(2)) : 0,
+      discountRate: Number.isFinite(disc) && disc > 0 && disc < 100 ? Math.round(disc) : 0,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post('/api/krw/inspect-url', async (req, res) => {
   const rawUrl = String(req.body?.url || '').trim();
   if (!rawUrl || rawUrl.length > 800) {
@@ -1151,70 +1256,109 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   let imageUrl = '';
   let priceKrw = 0;
   let priceUsd = 0;
+  let originalPriceUsd = 0;
+  let discountRate = 0;
+  let priceConvertedFromUsd = false;
+  let usdToKrwRate = 0;
   let fetchedMeta = false;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const resp = await fetch(parsedUrl.toString(), {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'ko-KR,ko;q=0.9,vi;q=0.8,en;q=0.7',
-      },
-    });
-    if (resp.ok) {
-      const contentType = String(resp.headers.get('content-type') || '');
-      if (contentType.includes('text/html')) {
-        const html = (await resp.text()).slice(0, 350_000);
-        const ogTitleMatch =
-          html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{2,200})["']/i) ||
-          html.match(/<meta[^>]+content=["']([^"']{2,200})["'][^>]+property=["']og:title["']/i) ||
-          html.match(/<title[^>]*>([^<]{2,200})<\/title>/i);
-        if (ogTitleMatch) {
-          const cleanTitle = decodeHtmlEntities(ogTitleMatch[1]);
-          if (cleanTitle && !/just a moment|access denied|attention required|robot|captcha/i.test(cleanTitle)) {
-            title = cleanTitle.slice(0, 140);
-            fetchedMeta = true;
-          }
-        }
-        const ogImgMatch =
-          html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{5,400})["']/i) ||
-          html.match(/<meta[^>]+content=["']([^"']{5,400})["'][^>]+property=["']og:image["']/i);
-        if (ogImgMatch && /^https?:\/\//i.test(ogImgMatch[1])) {
-          imageUrl = decodeHtmlEntities(ogImgMatch[1]);
-        }
-        const krwMeta =
-          html.match(/["']priceCurrency["']\s*:\s*["']KRW["'][\s\S]{0,160}?["']price["']\s*:\s*["']?([\d,.]+)["']?/i) ||
-          html.match(/["']price["']\s*:\s*["']?([\d,.]+)["']?[\s\S]{0,160}?["']priceCurrency["']\s*:\s*["']KRW["']/i) ||
-          html.match(/property=["']product:price:amount["'][^>]+content=["']([\d,.]+)["']/i);
-        if (krwMeta) {
-          const n = Math.round(Number(String(krwMeta[1]).replace(/,/g, '')));
-          if (Number.isFinite(n) && n >= 500 && n <= 50_000_000) priceKrw = n;
-        }
-        const usdMeta =
-          html.match(/["']priceCurrency["']\s*:\s*["']USD["'][\s\S]{0,160}?["']price["']\s*:\s*["']?([\d.]+)["']?/i) ||
-          html.match(/["']price["']\s*:\s*["']?([\d.]+)["']?[\s\S]{0,160}?["']priceCurrency["']\s*:\s*["']USD["']/i);
-        if (usdMeta && !priceKrw) {
-          const u = Number(usdMeta[1]);
-          if (Number.isFinite(u) && u > 0 && u < 10_000) priceUsd = Number(u.toFixed(2));
+  const isGlobalOy = parsedUrl.hostname.toLowerCase().includes('global.oliveyoung.com');
+
+  const htmlFetchPromise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const resp = await fetch(parsedUrl.toString(), {
+        signal: controller.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Language': 'ko-KR,ko;q=0.9,vi;q=0.8,en;q=0.7',
+        },
+      });
+      if (!resp.ok) return null;
+      const ct = String(resp.headers.get('content-type') || '');
+      if (!ct.includes('text/html')) return null;
+      return (await resp.text()).slice(0, 650_000);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  const [oyDetail, html] = await Promise.all([
+    isGlobalOy && productCode ? fetchOliveYoungGlobalDetail(productCode) : Promise.resolve(null),
+    htmlFetchPromise,
+  ]);
+
+  if (oyDetail) {
+    if (oyDetail.title) {
+      title = oyDetail.title;
+      fetchedMeta = true;
+    }
+    if (oyDetail.priceUsd > 0) priceUsd = oyDetail.priceUsd;
+    if (oyDetail.originalPriceUsd > 0) originalPriceUsd = oyDetail.originalPriceUsd;
+    if (oyDetail.discountRate > 0) discountRate = oyDetail.discountRate;
+  }
+
+  if (html) {
+    const ldProd = extractJsonLdProduct(html);
+    if (!title && ldProd.name) {
+      title = ldProd.name;
+      fetchedMeta = true;
+    }
+    if (!imageUrl && ldProd.image) imageUrl = ldProd.image;
+    if (!priceKrw && ldProd.priceKrw > 0) priceKrw = ldProd.priceKrw;
+    if (!priceUsd && ldProd.priceUsd > 0) priceUsd = ldProd.priceUsd;
+
+    if (!title) {
+      const ogTitleMatch =
+        html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{2,200})["']/i) ||
+        html.match(/<meta[^>]+content=["']([^"']{2,200})["'][^>]+property=["']og:title["']/i) ||
+        html.match(/<title[^>]*>([^<]{2,200})<\/title>/i);
+      if (ogTitleMatch) {
+        const cleanTitle = decodeHtmlEntities(ogTitleMatch[1]);
+        if (cleanTitle && !/just a moment|access denied|attention required|robot|captcha/i.test(cleanTitle)) {
+          title = cleanTitle.slice(0, 140);
+          fetchedMeta = true;
         }
       }
     }
-  } catch {
-    // Web Han blocked automated scraping or timed out — graceful fallback below
-  } finally {
-    clearTimeout(timer);
+    if (!imageUrl) {
+      const ogImgMatch =
+        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']{5,400})["']/i) ||
+        html.match(/<meta[^>]+content=["']([^"']{5,400})["'][^>]+property=["']og:image["']/i);
+      if (ogImgMatch && /^https?:\/\//i.test(ogImgMatch[1])) {
+        imageUrl = decodeHtmlEntities(ogImgMatch[1]);
+      }
+    }
+    if (!priceKrw) {
+      const krwMeta =
+        html.match(/property=["']product:price:amount["'][^>]+content=["']([\d,.]+)["']/i) ||
+        html.match(/["'](?:salePrice|finalPrice|goodsPrice|dispPrice|prdtSaleAmt)["']\s*:\s*["']?([\d,.]{3,12})["']?/i);
+      if (krwMeta) {
+        const n = Math.round(Number(String(krwMeta[1]).replace(/,/g, '')));
+        if (Number.isFinite(n) && n >= 500 && n <= 50_000_000) priceKrw = n;
+      }
+    }
+  }
+
+  if (priceUsd > 0 && !priceKrw) {
+    usdToKrwRate = await getCachedUsdToKrwRate();
+    priceKrw = Math.max(1000, Math.round((priceUsd * usdToKrwRate) / 500) * 500);
+    priceConvertedFromUsd = true;
   }
 
   let note = `Đã nhận diện store ${storeName}`;
   if (productCode) note += ` (mã ${productCode})`;
-  if (priceKrw > 0 && title) {
-    note += ` · Đã lấy tên & giá ₩${priceKrw.toLocaleString('en-US')}.`;
+  if (priceKrw > 0 && priceConvertedFromUsd) {
+    note += ` · Đã lấy giá US$${priceUsd.toFixed(2)}${discountRate > 0 ? ` (giảm ${discountRate}%)` : ''} quy đổi ≈ ₩${priceKrw.toLocaleString('en-US')} KRW và tự điền vào máy tính!`;
+  } else if (priceKrw > 0) {
+    note += ` · Đã lấy giá ₩${priceKrw.toLocaleString('en-US')} KRW và tự điền vào máy tính!`;
   } else if (title) {
-    note += ' · Đã lấy tên sản phẩm, bạn nhập giá Won trên web vào ô trên để tính nhé.';
+    note += ' · Đã lấy tên sản phẩm — trang web không công khai giá tĩnh, bạn nhập giá Won trên web vào ô trên để tính nhé.';
   } else {
     note += ' — web Hàn chặn đọc giá/tên tự động từ máy chủ, bạn nhập tên ngắn & giá Won trên web vào ô trên để tính ngay nhé!';
   }
@@ -1226,6 +1370,10 @@ app.post('/api/krw/inspect-url', async (req, res) => {
     productCode,
     priceKrw,
     priceUsd,
+    originalPriceUsd,
+    discountRate,
+    priceConvertedFromUsd,
+    usdToKrwRate,
     imageUrl,
     fetchedMeta,
     note,

@@ -15,9 +15,19 @@ interface UrlInspectResult {
   productCode?: string;
   priceKrw?: number;
   priceUsd?: number;
+  originalPriceUsd?: number;
+  discountRate?: number;
+  priceConvertedFromUsd?: boolean;
+  usdToKrwRate?: number;
   imageUrl?: string;
   fetchedMeta?: boolean;
   note: string;
+}
+
+function cleanProductTitleSuffix(raw: string): string {
+  return String(raw || '')
+    .replace(/\s*\|\s*(?:OLIVE YOUNG Global|OLIVE YOUNG|MUSINSA|DAISO KOREA).*$/i, '')
+    .trim();
 }
 
 const KRW_PRESETS = [5000, 12000, 25000, 45000, 89000];
@@ -127,12 +137,11 @@ export function KrwCalculatorSection({
       if (data.priceKrw && Number(data.priceKrw) > 0) {
         setKrwAmount(String(data.priceKrw));
       }
-      if (!itemName.trim() || force) {
-        if (data.title) {
-          setItemName(data.title);
-        } else if (data.productCode) {
-          setItemName(`${data.storeName} (${data.productCode})`);
-        }
+      const cleanTitle = cleanProductTitleSuffix(data.title || '');
+      if (cleanTitle) {
+        setItemName(cleanTitle);
+      } else if (!itemName.trim() && data.productCode) {
+        setItemName(`${data.storeName} (${data.productCode})`);
       }
     } catch {
       setInspectErr('Không kết nối được máy chủ nhận diện link lúc này.');
@@ -283,12 +292,21 @@ export function KrwCalculatorSection({
                     <img src={inspectInfo.imageUrl} alt={inspectInfo.title || inspectInfo.storeName} className="krw-detect-thumb" />
                   )}
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
-                      {inspectInfo.storeName}
-                      {inspectInfo.productCode ? ` · Mã SP: ${inspectInfo.productCode}` : ''}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontWeight: 700, fontSize: '12.5px', color: 'var(--ain-burgundy)' }}>
+                        {inspectInfo.storeName}
+                        {inspectInfo.productCode ? ` · Mã SP: ${inspectInfo.productCode}` : ''}
+                      </span>
+                      {Number(inspectInfo.priceKrw) > 0 && (
+                        <span className="krw-price-pill">
+                          {inspectInfo.priceConvertedFromUsd && inspectInfo.priceUsd
+                            ? `US$${inspectInfo.priceUsd.toFixed(2)} ≈ ₩${Number(inspectInfo.priceKrw).toLocaleString('en-US')} KRW · Đã tự điền giá`
+                            : `₩${Number(inspectInfo.priceKrw).toLocaleString('en-US')} KRW · Đã tự điền giá`}
+                        </span>
+                      )}
                     </div>
                     {inspectInfo.title && (
-                      <div style={{ fontSize: '12.2px', fontWeight: 600, marginTop: '2px' }}>
+                      <div style={{ fontSize: '12.2px', fontWeight: 600, marginTop: '3px' }}>
                         {inspectInfo.title}
                       </div>
                     )}
