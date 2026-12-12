@@ -184,6 +184,15 @@ function removeLocalDeliveryEntry(saleCode: string) {
   }
 }
 
+function maskPiiForExport(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  return s
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[đã ẩn Email]')
+    .replace(/(?:\+84|84|0)(?:[\s.\-]*\d){8,10}/g, '[đã ẩn SĐT]')
+    .replace(/\b\d{9,12}\b/g, '[đã ẩn số định danh]');
+}
+
 function escapeHtmlCell(val: unknown): string {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -570,6 +579,7 @@ export function OwnerSettingsModal({
   const [saleLocalAddress, setSaleLocalAddress] = useState('');
   const [saleLocalStaffInfo, setSaleLocalStaffInfo] = useState('');
   const [saleConfirmed, setSaleConfirmed] = useState(false);
+  const [exportIncludeLocalNotes, setExportIncludeLocalNotes] = useState(false);
   const [localDeliveryMap, setLocalDeliveryMap] = useState<Record<string, LocalDeliveryDetail>>(() =>
     getLocalDeliveryMap(),
   );
@@ -958,6 +968,16 @@ export function OwnerSettingsModal({
     }
   }
 
+  function handleClearLocalDeliveryNotes() {
+    try {
+      localStorage.removeItem(LOCAL_STAFF_DELIVERY_KEY);
+    } catch {
+      // ignore
+    }
+    setLocalDeliveryMap({});
+    onToast('Đã xoá sạch toàn bộ ghi chú địa chỉ cục bộ trên máy này.');
+  }
+
   function exportSalesFile(format: 'xls' | 'csv') {
     const rowsToExport =
       salesProvinceFilter === 'all'
@@ -969,7 +989,7 @@ export function OwnerSettingsModal({
       return;
     }
 
-    const headers = [
+    const baseHeaders = [
       'STT',
       'Mã đơn ẩn danh',
       'Ngày xác nhận mua',
@@ -978,42 +998,57 @@ export function OwnerSettingsModal({
       'Giá trị tham khảo (VND)',
       'Tỉnh / Thành phố',
       'Hình thức giao',
-      'Khu vực chung (Cloud)',
-      'Nơi giao hàng chi tiết (máy NV)',
-      'Thông tin nội bộ (máy NV)',
+      'Khu vực chung (ẩn danh)',
     ];
+    const headers = exportIncludeLocalNotes
+      ? [
+          ...baseHeaders,
+          'Nơi giao hàng chi tiết (nội bộ máy NV)',
+          'Thông tin nội bộ (máy NV)',
+        ]
+      : baseHeaders;
 
     const dateTag = new Date().toISOString().slice(0, 10);
+    const filePrefix = exportIncludeLocalNotes
+      ? 'AIN-thong-ke-noi-bo'
+      : 'AIN-thong-ke-an-danh';
+
     if (format === 'csv') {
       const lines = [headers.map(escapeCsvCell).join(',')];
       rowsToExport.forEach((s, idx) => {
         const local = localDeliveryMap[s.saleCode] || { localDeliveryAddress: '', localStaffInfo: '' };
-        lines.push(
-          [
-            idx + 1,
-            s.saleCode,
-            new Date(s.confirmedAt).toLocaleString('vi-VN'),
-            s.productSummary,
-            s.totalQuantity,
-            s.totalAmount,
-            s.province,
-            s.deliveryMethod,
-            s.deliveryArea,
-            local.localDeliveryAddress,
-            local.localStaffInfo,
-          ]
-            .map(escapeCsvCell)
-            .join(','),
-        );
+        const baseCols: Array<string | number> = [
+          idx + 1,
+          s.saleCode,
+          new Date(s.confirmedAt).toLocaleString('vi-VN'),
+          s.productSummary,
+          s.totalQuantity,
+          s.totalAmount,
+          s.province,
+          s.deliveryMethod,
+          maskPiiForExport(s.deliveryArea),
+        ];
+        const rowCols = exportIncludeLocalNotes
+          ? [
+              ...baseCols,
+              maskPiiForExport(local.localDeliveryAddress),
+              maskPiiForExport(local.localStaffInfo),
+            ]
+          : baseCols;
+        lines.push(rowCols.map(escapeCsvCell).join(','));
       });
       const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `AIN-thong-ke-da-mua-${dateTag}.csv`;
+      a.download = `${filePrefix}-${dateTag}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      onToast(`Đã xuất ${rowsToExport.length} đơn đã xác nhận ra CSV!`);
+      onToast(
+        exportIncludeLocalNotes
+          ? `Đã xuất ${rowsToExport.length} dòng bản nội bộ (đã tự che SĐT/Email/CCCD) ra CSV!`
+          : `Đã xuất ${rowsToExport.length} đơn 100% ẩn danh ra CSV!`,
+      );
       return;
     }
 
@@ -1022,6 +1057,9 @@ export function OwnerSettingsModal({
     const bodyRows = rowsToExport
       .map((s, idx) => {
         const local = localDeliveryMap[s.saleCode] || { localDeliveryAddress: '', localStaffInfo: '' };
+        const extraCells = exportIncludeLocalNotes
+          ? `<td>${escapeHtmlCell(maskPiiForExport(local.localDeliveryAddress))}</td><td>${escapeHtmlCell(maskPiiForExport(local.localStaffInfo))}</td>`
+          : '';
         return `<tr>
           <td>${idx + 1}</td>
           <td>${escapeHtmlCell(s.saleCode)}</td>
@@ -1031,18 +1069,23 @@ export function OwnerSettingsModal({
           <td>${s.totalAmount}</td>
           <td>${escapeHtmlCell(s.province)}</td>
           <td>${escapeHtmlCell(s.deliveryMethod)}</td>
-          <td>${escapeHtmlCell(s.deliveryArea)}</td>
-          <td>${escapeHtmlCell(local.localDeliveryAddress)}</td>
-          <td>${escapeHtmlCell(local.localStaffInfo)}</td>
+          <td>${escapeHtmlCell(maskPiiForExport(s.deliveryArea))}</td>
+          ${extraCells}
         </tr>`;
       })
       .join('');
+
+    const totalCols = exportIncludeLocalNotes ? 11 : 9;
+    const summaryTailCols = exportIncludeLocalNotes ? 5 : 3;
+    const bannerSubtitle = exportIncludeLocalNotes
+      ? 'BẢN NỘI BỘ CHỦ SHOP — TỰ BẢO MẬT, KHÔNG CHIA SẺ RA NGOÀI (ĐÃ TỰ CHE SĐT/EMAIL/CCCD)'
+      : '100% ẨN DANH — KHÔNG CHỨA DỮ LIỆU CÁ NHÂN (ZERO-PII)';
 
     const html = `<!doctype html>
 <html><head><meta charset="utf-8" /></head><body>
 <table border="1" cellspacing="0" cellpadding="6">
   <thead>
-    <tr><th colspan="11" style="background:#8f1526;color:#ffffff;font-size:14px;">THỐNG KÊ ĐƠN ĐÃ XÁC NHẬN MUA HÀNG — ${escapeHtmlCell(shop.name)} (${escapeHtmlCell(shop.handle || `@${instagramHandle}`)}) · ẨN DANH KHÔNG LƯU SĐT/TÊN KHÁCH</th></tr>
+    <tr><th colspan="${totalCols}" style="background:#8f1526;color:#ffffff;font-size:14px;">THỐNG KÊ ĐƠN ĐÃ XÁC NHẬN MUA HÀNG — ${escapeHtmlCell(shop.name)} (${escapeHtmlCell(shop.handle || `@${instagramHandle}`)}) · ${bannerSubtitle}</th></tr>
     <tr style="background:#fff2f4;font-weight:bold;">${headers.map((h) => `<th>${escapeHtmlCell(h)}</th>`).join('')}</tr>
   </thead>
   <tbody>
@@ -1051,7 +1094,7 @@ export function OwnerSettingsModal({
       <td colspan="4">TỔNG CỘNG (${rowsToExport.length} đơn đã mua)</td>
       <td>${totalQty}</td>
       <td>${totalAmt}</td>
-      <td colspan="5">Xuất ngày ${escapeHtmlCell(new Date().toLocaleString('vi-VN'))}</td>
+      <td colspan="${summaryTailCols}">Xuất ngày ${escapeHtmlCell(new Date().toLocaleString('vi-VN'))}</td>
     </tr>
   </tbody>
 </table>
@@ -1061,10 +1104,14 @@ export function OwnerSettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `AIN-thong-ke-da-mua-${dateTag}.xls`;
+    a.download = `${filePrefix}-${dateTag}.xls`;
     a.click();
     URL.revokeObjectURL(url);
-    onToast(`Đã xuất ${rowsToExport.length} đơn đã xác nhận ra Excel (.xls)!`);
+    onToast(
+      exportIncludeLocalNotes
+        ? `Đã xuất ${rowsToExport.length} dòng bản nội bộ (đã tự che SĐT/Email/CCCD) ra Excel (.xls)!`
+        : `Đã xuất ${rowsToExport.length} đơn 100% ẩn danh ra Excel (.xls)!`,
+    );
   }
 
   async function handleTestAlert() {
@@ -2861,7 +2908,7 @@ export function OwnerSettingsModal({
                 <div className="sys-safety-banner">
                   <ShieldCheck size={18} style={{ flexShrink: 0 }} />
                   <div>
-                    <strong>Nguyên tắc 0% dữ liệu cá nhân &amp; Chỉ ghi khi ĐÃ MUA:</strong> Tuyệt đối không thu thập người chưa mua. Cloud chỉ lưu <strong>thống kê ẩn danh theo Tỉnh/Thành phố &amp; sản phẩm</strong> sau khi nhân viên tick xác nhận đã mua. Địa chỉ giao chi tiết chỉ nằm trên máy nhân viên để xuất file Excel.
+                    <strong>Nguyên tắc 0% dữ liệu cá nhân &amp; Chỉ ghi khi ĐÃ MUA:</strong> Tuyệt đối không thu thập người chưa mua. Mặc định file Excel xuất ra là <strong>100% ẩn danh (chỉ theo Tỉnh/TP &amp; sản phẩm)</strong>, tự động che SĐT/Email/CCCD nếu lỡ nhập, và có nút xoá sạch ghi chú cục bộ trên máy nhân viên.
                   </div>
                 </div>
 
@@ -3111,21 +3158,42 @@ export function OwnerSettingsModal({
                 </form>
 
                 <div className="admin-orders-toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
-                  <select
-                    className="catalog-select"
-                    style={{ maxWidth: '240px' }}
-                    value={salesProvinceFilter}
-                    onChange={(e) => setSalesProvinceFilter(e.target.value)}
-                    aria-label="Lọc thống kê theo tỉnh thành"
-                  >
-                    <option value="all">Tất cả Tỉnh / Thành phố ({sales.length})</option>
-                    {VIETNAM_PROVINCES.map((prov) => (
-                      <option key={prov} value={prov}>
-                        {prov}
-                      </option>
-                    ))}
-                  </select>
-                  <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 260px' }}>
+                    <select
+                      className="catalog-select"
+                      style={{ maxWidth: '260px' }}
+                      value={salesProvinceFilter}
+                      onChange={(e) => setSalesProvinceFilter(e.target.value)}
+                      aria-label="Lọc thống kê theo tỉnh thành"
+                    >
+                      <option value="all">Tất cả Tỉnh / Thành phố ({sales.length})</option>
+                      {VIETNAM_PROVINCES.map((prov) => (
+                        <option key={prov} value={prov}>
+                          {prov}
+                        </option>
+                      ))}
+                    </select>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '12px',
+                        color: 'var(--ink-muted)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={exportIncludeLocalNotes}
+                        onChange={(e) => setExportIncludeLocalNotes(e.target.checked)}
+                      />
+                      <span>
+                        Kèm cột ghi chú cục bộ trên máy này (bản nội bộ — chủ shop tự bảo mật, hệ thống vẫn tự che SĐT/Email/CCCD)
+                      </span>
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
                       className="btn-primary"
@@ -3144,6 +3212,18 @@ export function OwnerSettingsModal({
                       <FileSpreadsheet size={14} />
                       <span>Tải CSV</span>
                     </button>
+                    {Object.keys(localDeliveryMap).length > 0 && (
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '7px 10px', fontSize: '12px', color: '#a1253a' }}
+                        onClick={handleClearLocalDeliveryNotes}
+                        title="Xoá sạch các ghi chú địa chỉ cục bộ đang lưu trên trình duyệt máy này"
+                      >
+                        <Trash2 size={13} />
+                        <span>Xoá ghi chú cục bộ</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn-pick-card"

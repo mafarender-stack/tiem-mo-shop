@@ -169,10 +169,10 @@ export function Navbar({
             type="button"
             className="nav-zalo-btn nav-cart-btn"
             onClick={() => (onOpenCart ? onOpenCart() : onOpenZalo?.())}
-            title="Xem giỏ hàng các món đã chọn"
+            title="Giỏ chọn món tham khảo (không thanh toán / không chốt đơn trên web)"
           >
             <ShoppingBag size={16} />
-            <span>Giỏ hàng</span>
+            <span>Giỏ chọn món</span>
             <span className="nav-count-pill">{cartCount ?? selectedCount}</span>
           </button>
         </div>

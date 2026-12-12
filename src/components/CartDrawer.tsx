@@ -5,6 +5,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   X,
@@ -87,7 +88,7 @@ export function CartDrawer({
       className="cart-drawer-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Giỏ hàng chọn món mua hộ"
+      aria-label="Giỏ chọn món tham khảo — không thanh toán trên web"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -96,7 +97,7 @@ export function CartDrawer({
         <div className="cart-drawer-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ShoppingBag size={18} style={{ color: 'var(--ain-burgundy)' }} />
-            <strong>Giỏ hàng ({totalQty} món)</strong>
+            <strong>Giỏ chọn món ({totalQty} món)</strong>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {items.length > 0 && (
@@ -105,7 +106,7 @@ export function CartDrawer({
                 className="btn-pick-card"
                 style={{ padding: '5px 9px', fontSize: '11.5px' }}
                 onClick={onClearItems}
-                title="Xoá toàn bộ giỏ hàng"
+                title="Xoá toàn bộ danh sách đã chọn"
               >
                 <Trash2 size={12} />
                 <span>Xoá hết</span>
@@ -116,7 +117,7 @@ export function CartDrawer({
               className="modal-close"
               style={{ position: 'static', width: '32px', height: '32px' }}
               onClick={onClose}
-              aria-label="Đóng giỏ hàng"
+              aria-label="Đóng giỏ chọn món"
             >
               <X size={16} />
             </button>
@@ -124,12 +125,34 @@ export function CartDrawer({
         </div>
 
         <div className="cart-drawer-body">
+          <div
+            role="note"
+            style={{
+              marginBottom: '10px',
+              padding: '8px 10px',
+              borderRadius: '10px',
+              background: 'var(--surface-cream)',
+              border: '1px solid var(--border-soft)',
+              fontSize: '11.5px',
+              lineHeight: 1.45,
+              color: 'var(--ink-muted)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '7px',
+            }}
+          >
+            <ShieldCheck size={15} style={{ flexShrink: 0, color: 'var(--ain-burgundy)', marginTop: '1px' }} />
+            <span>
+              Website chỉ trưng bày &amp; gom món hỏi tư vấn — <strong>KHÔNG chốt đơn</strong>, <strong>KHÔNG thanh toán trực tuyến</strong> và <strong>KHÔNG lưu thông tin cá nhân</strong> trên web.
+            </span>
+          </div>
+
           {items.length === 0 ? (
             <div className="cart-empty-box">
               <ShoppingBag size={34} style={{ color: 'var(--ink-soft)', margin: '0 auto 8px' }} />
-              <strong>Giỏ hàng của bạn đang trống</strong>
+              <strong>Giỏ chọn món của bạn đang trống</strong>
               <p>
-                Bấm nút <strong>“+ Giỏ hàng”</strong> trên các sản phẩm để gom nhiều món rồi gửi 1 lần sang Instagram hoặc nhắn shop kiểm tra tồn kho nhé!
+                Bấm nút <strong>“+ Chọn món”</strong> trên các sản phẩm để gom nhiều món rồi gửi hỏi shop qua Instagram hoặc Chat Shop nhé!
               </p>
               <button type="button" className="btn-primary" onClick={onClose}>
                 Khám phá đồ xinh ngay
@@ -208,15 +231,15 @@ export function CartDrawer({
         {items.length > 0 && (
           <div className="cart-drawer-footer">
             <div className="cart-total-row">
-              <span>Tạm tính ({totalQty} món):</span>
+              <span>Ước tính tham khảo ({totalQty} món):</span>
               <strong style={{ fontSize: '17px', color: 'var(--ain-burgundy)' }}>
                 {allFixed ? formatVnd(totalVnd) : `~${formatVnd(totalVnd)}`}
               </strong>
             </div>
             <div style={{ fontSize: '11.2px', color: 'var(--ink-soft)', marginTop: '-4px' }}>
               {allFixed
-                ? 'Giá hàng cố định (chưa gồm phí vận chuyển)'
-                : '*Giá mang tính chất tham khảo — không thanh toán trên web'}
+                ? 'Giá hàng cố định tham khảo (chưa gồm phí vận chuyển · không thanh toán trên web)'
+                : '*Giá mang tính chất tham khảo — không chốt đơn & không thanh toán trên web'}
             </div>
 
             <input
@@ -235,7 +258,7 @@ export function CartDrawer({
               onClick={handleSendCartToIg}
             >
               <Instagram size={15} />
-              <span>Gửi cả giỏ ({totalQty} món) sang Instagram</span>
+              <span>Gửi danh sách ({totalQty} món) hỏi qua Instagram</span>
             </button>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>

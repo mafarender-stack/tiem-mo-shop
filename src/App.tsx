@@ -429,10 +429,10 @@ export function App() {
     setInquiryItems((prev) => {
       const exists = prev.some((i) => i.product.id === product.id);
       if (exists) {
-        showToast(`Đã bỏ "${product.name}" khỏi giỏ hàng`);
+        showToast(`Đã bỏ "${product.name}" khỏi giỏ chọn món`);
         return prev.filter((i) => i.product.id !== product.id);
       }
-      showToast(`Đã thêm "${product.name}" vào giỏ hàng`);
+      showToast(`Đã thêm "${product.name}" vào giỏ chọn món`);
       return [...prev, { product, quantity: 1 }];
     });
   }
@@ -447,7 +447,7 @@ export function App() {
       }
       return [...prev, { product, quantity }];
     });
-    showToast(`Đã thêm ${quantity} x ${product.name} vào giỏ hàng`);
+    showToast(`Đã thêm ${quantity} x ${product.name} vào giỏ chọn món`);
   }
 
   function updateInquiryQty(productId: string, delta: number) {
@@ -885,6 +885,10 @@ export function App() {
               Trang web <strong>{shopData.shop.name} ({shopData.shop.handle || '@ain2026_'})</strong> chỉ cung cấp{' '}
               <strong>dịch vụ mua hộ (personal shopper) và vận chuyển trung gian</strong> từ Hàn Quốc về Việt Nam theo yêu cầu —{' '}
               <strong>KHÔNG phải là cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc</strong> của bất kỳ thương hiệu hoặc chuỗi bán lẻ nào hiển thị (Olive Young, Daiso Korea, Musinsa, Lotte Mart, SPAO, ARTBOX...). Tên thương hiệu, logo chuỗi và ảnh minh họa chỉ dùng để chú thích nơi mua hộ tại store kèm ảnh bill gốc.
+            </p>
+            <p className="footer-disclaimer-text" style={{ marginTop: '8px' }}>
+              <strong>Mô hình trưng bày &amp; tư vấn (không giao dịch trên web):</strong> Website không có chức năng thanh toán trực tuyến và không tạo đơn hàng ràng buộc; giỏ chọn món chỉ giúp khách gom danh sách sản phẩm tham khảo để nhắn hỏi trực tiếp qua Instagram.{' '}
+              <strong>Chính sách bảo vệ dữ liệu Zero-PII:</strong> Không yêu cầu tài khoản khách, không thu thập hay lưu tên, SĐT, email hoặc địa chỉ khách lên cơ sở dữ liệu; tin nhắn hỏi đáp chỉ giữ tạm trên RAM tối đa 2 giờ và tự động che SĐT/Email nếu khách lỡ nhập.
             </p>
           </div>
         </div>

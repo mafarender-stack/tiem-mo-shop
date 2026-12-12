@@ -416,7 +416,7 @@ export function ProductModal({
                 }}
               >
                 <Plus size={15} />
-                <span>Thêm vào giỏ hàng</span>
+                <span>Thêm vào giỏ chọn món</span>
               </button>
 
               {onPrefillOrderForm && (
