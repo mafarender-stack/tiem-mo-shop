@@ -1,4 +1,4 @@
-import { Bell, Download, Instagram, Lock, Moon, Sun } from 'lucide-react';
+import { Bell, Download, Lock, Moon, ShoppingBag, Sun } from 'lucide-react';
 import type { StoreZone } from '../types';
 
 interface UnreadTickerItem {
@@ -24,7 +24,9 @@ interface NavbarProps {
   unreadTickerItems?: UnreadTickerItem[];
   onOpenAdmin: () => void;
   onOpenNotifications?: () => void;
-  onOpenZalo: () => void;
+  cartCount?: number;
+  onOpenCart?: () => void;
+  onOpenZalo?: () => void;
 }
 
 const ZONE_TABS: Array<{ id: StoreZone; label: string }> = [
@@ -52,6 +54,8 @@ export function Navbar({
   unreadTickerItems = [],
   onOpenAdmin,
   onOpenNotifications,
+  cartCount,
+  onOpenCart,
   onOpenZalo,
 }: NavbarProps) {
   return (
@@ -134,6 +138,16 @@ export function Navbar({
               <span className="nav-admin-label">Cài App</span>
             </button>
           )}
+          <button
+            type="button"
+            className="nav-admin-btn"
+            onClick={onOpenAdmin}
+            title="Quản trị shop & Đăng mẫu"
+          >
+            <Lock size={14} />
+            <span className="nav-admin-label">Quản trị</span>
+          </button>
+
           {isAdmin && (
             <button
               type="button"
@@ -153,18 +167,13 @@ export function Navbar({
 
           <button
             type="button"
-            className="nav-admin-btn"
-            onClick={onOpenAdmin}
-            title="Quản trị shop & Đăng mẫu"
+            className="nav-zalo-btn nav-cart-btn"
+            onClick={() => (onOpenCart ? onOpenCart() : onOpenZalo?.())}
+            title="Xem giỏ hàng các món đã chọn"
           >
-            <Lock size={14} />
-            <span className="nav-admin-label">Quản trị</span>
-          </button>
-
-          <button type="button" className="nav-zalo-btn" onClick={onOpenZalo}>
-            <Instagram size={16} />
-            <span>Hỏi qua IG</span>
-            <span className="nav-count-pill">{selectedCount}</span>
+            <ShoppingBag size={16} />
+            <span>Giỏ hàng</span>
+            <span className="nav-count-pill">{cartCount ?? selectedCount}</span>
           </button>
         </div>
       </div>

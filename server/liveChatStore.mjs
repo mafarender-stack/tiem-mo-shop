@@ -64,13 +64,50 @@ function formatAdminRoom(room) {
   return {
     roomId: room.roomId,
     label: room.label,
+    contextNote: room.contextNote || '',
     unreadForAdmin: room.unreadForAdmin,
     unreadForBuyer: room.unreadForBuyer,
-    lastMessageText: last ? last.text : '',
+    lastMessageText: last ? last.text : (room.contextNote || 'Khách vừa quan tâm sản phẩm — có thể nhắn trước!'),
     lastSender: last ? last.sender : 'buyer',
     updatedAt: room.updatedAt,
     messages: room.messages.map(formatMessage),
   };
+}
+
+export function ensureProactiveRoom({ roomId, summaryText = '', productNames = [] }) {
+  pruneExpiredRooms();
+  const cleanRaw = String(roomId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{8,48}$/.test(cleanRaw)) return null;
+  const now = Date.now();
+  const tagText =
+    Array.isArray(productNames) && productNames.length > 0
+      ? `Quan tâm: ${productNames.slice(0, 3).map((n) => String(n).trim().slice(0, 48)).filter(Boolean).join(', ')}`
+      : '';
+  const cleanContext = redactChatPii(summaryText || tagText).text.slice(0, 180);
+
+  let room = rooms.get(cleanRaw);
+  if (!room) {
+    roomSeq += 1;
+    room = {
+      roomId: cleanRaw,
+      label: `Khách #${roomSeq}`,
+      contextNote: cleanContext || 'Khách vừa xem / bấm đặt món trên web',
+      unreadForAdmin: 0,
+      unreadForBuyer: 0,
+      lastEmailNotifiedAt: 0,
+      lastAdminReplyAt: 0,
+      createdAtMs: now,
+      updatedAtMs: now,
+      updatedAt: new Date(now).toISOString(),
+      messages: [],
+    };
+    rooms.set(cleanRaw, room);
+  } else if (cleanContext) {
+    room.contextNote = cleanContext;
+    room.updatedAtMs = now;
+    room.updatedAt = new Date(now).toISOString();
+  }
+  return formatAdminRoom(room);
 }
 
 export function postBuyerMessage({ roomId, text, productNames = [] }) {
@@ -88,6 +125,7 @@ export function postBuyerMessage({ roomId, text, productNames = [] }) {
     room = {
       roomId: resolvedRoomId,
       label: `Khách #${roomSeq}`,
+      contextNote: '',
       unreadForAdmin: 0,
       unreadForBuyer: 0,
       lastEmailNotifiedAt: 0,
@@ -173,9 +211,15 @@ export function listAdminRooms() {
 export function postAdminReply({ roomId, text }) {
   pruneExpiredRooms();
   const cleanId = String(roomId || '').trim();
-  const room = rooms.get(cleanId);
+  let room = rooms.get(cleanId);
   if (!room) {
-    throw new Error('Phiên chat này đã hết hạn hoặc không còn tồn tại trong RAM.');
+    if (/^[a-zA-Z0-9_-]{8,48}$/.test(cleanId)) {
+      ensureProactiveRoom({ roomId: cleanId, summaryText: 'Chủ shop mở chat tư vấn trước' });
+      room = rooms.get(cleanId);
+    }
+  }
+  if (!room) {
+    throw new Error('Phiên chat này đã hết hạn hoặc mã phòng không hợp lệ.');
   }
   const { text: cleanText } = redactChatPii(text);
   if (!cleanText) {

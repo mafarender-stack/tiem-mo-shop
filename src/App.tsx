@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Calculator, ChevronRight, Gift, Heart, Instagram, Lock, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
+import { CartDrawer } from './components/CartDrawer';
 import {
   CatalogSection,
   type BudgetFilter,
@@ -94,7 +95,16 @@ export function App() {
   });
   const [showBackToTop, setShowBackToTop] = useState(false);
 
-  const [inquiryItems, setInquiryItems] = useState<InquiryItem[]>([]);
+  const [inquiryItems, setInquiryItems] = useState<InquiryItem[]>(() => {
+    try {
+      const raw = localStorage.getItem('ain_cart_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => x?.product?.id) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [cartOpen, setCartOpen] = useState(false);
   const [quickOrderItems, setQuickOrderItems] = useState<InquiryItem[]>([]);
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
 
@@ -402,14 +412,27 @@ export function App() {
     return Array.from(merged.values());
   }, [inquiryItems, quickOrderItems]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('ain_cart_v1', JSON.stringify(inquiryItems));
+    } catch {
+      // ignore quota errors
+    }
+  }, [inquiryItems]);
+
+  const cartTotalQty = useMemo(
+    () => inquiryItems.reduce((sum, it) => sum + (Number(it.quantity) || 1), 0),
+    [inquiryItems],
+  );
+
   function togglePickProduct(product: Product) {
     setInquiryItems((prev) => {
       const exists = prev.some((i) => i.product.id === product.id);
       if (exists) {
-        showToast(`Đã bỏ "${product.name}" khỏi danh sách hỏi`);
+        showToast(`Đã bỏ "${product.name}" khỏi giỏ hàng`);
         return prev.filter((i) => i.product.id !== product.id);
       }
-      showToast(`Đã thêm "${product.name}" vào danh sách hỏi qua IG`);
+      showToast(`Đã thêm "${product.name}" vào giỏ hàng`);
       return [...prev, { product, quantity: 1 }];
     });
   }
@@ -424,7 +447,7 @@ export function App() {
       }
       return [...prev, { product, quantity }];
     });
-    showToast(`Đã thêm ${quantity} x ${product.name} vào danh sách hỏi qua IG`);
+    showToast(`Đã thêm ${quantity} x ${product.name} vào giỏ hàng`);
   }
 
   function updateInquiryQty(productId: string, delta: number) {
@@ -605,9 +628,10 @@ export function App() {
           setAdminInitialTab('notifications');
           setSettingsOpen(true);
         }}
+        cartCount={cartTotalQty}
+        onOpenCart={() => setCartOpen(true)}
         onOpenZalo={() => {
-          setChatTab('zalo');
-          setChatOpen(true);
+          setCartOpen(true);
         }}
       />
 
@@ -934,6 +958,26 @@ export function App() {
         onToggleWishlist={handleToggleWishlist}
         onSelectProduct={handleInspectProduct}
         onPrefillOrderForm={handlePrefillQuickOrder}
+        onToast={showToast}
+      />
+
+      <CartDrawer
+        open={cartOpen}
+        shop={shopData.shop}
+        items={inquiryItems}
+        isAdmin={isAdmin}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={updateInquiryQty}
+        onRemoveItem={removeInquiryItem}
+        onClearItems={() => setInquiryItems([])}
+        onInspectProduct={handleInspectProduct}
+        onOpenLiveChat={(prefillSummary) => {
+          setLivePrefillText(prefillSummary);
+          setChatTab('live');
+          setChatOpen(true);
+        }}
+        onGoToQuickOrder={handlePrefillQuickOrder}
+        onPingSent={() => refreshAdminAlerts(false)}
         onToast={showToast}
       />
 

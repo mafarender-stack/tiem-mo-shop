@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
 import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
+import { getOrCreateLiveRoomId, LIVE_ROOM_STORAGE_KEY } from '../utils/liveRoom';
 import {
   buildInstagramOrderMessage,
   buildInstagramProfileUrl,
@@ -40,8 +41,6 @@ interface AdminFloatingRoom {
   lastMessageText: string;
   messages: LiveChatMessage[];
 }
-
-const LIVE_ROOM_STORAGE_KEY = 'ain_live_chat_room_v1';
 
 const QUICK_LIVE_CHIPS = [
   'Shop ơi, mẫu này còn nhận pick không ạ?',
@@ -145,13 +144,7 @@ export function FloatingChatZalo({
 }: FloatingChatZaloProps) {
   const [showQr, setShowQr] = useState(false);
 
-  const [liveRoomId, setLiveRoomId] = useState<string>(() => {
-    try {
-      return sessionStorage.getItem(LIVE_ROOM_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [liveRoomId, setLiveRoomId] = useState<string>(() => getOrCreateLiveRoomId());
   const [liveMessages, setLiveMessages] = useState<LiveChatMessage[]>([]);
   const [liveInput, setLiveInput] = useState('');
   const [liveSending, setLiveSending] = useState(false);
@@ -230,8 +223,8 @@ export function FloatingChatZalo({
         setLiveUnread(isViewingLive ? 0 : Number(res.unreadForBuyer || 0));
         const newestSeller = [...msgs].reverse().find((m) => m.sender === 'seller');
         if (newestSeller && newestSeller.id !== lastSellerMsgIdRef.current) {
-          if (lastSellerMsgIdRef.current && !isViewingLive) {
-            onToast(`💬 Chủ shop ${shop.name} vừa trả lời tin nhắn của bạn!`);
+          if (!isViewingLive && (lastSellerMsgIdRef.current || Number(res.unreadForBuyer || 0) > 0)) {
+            onToast(`💬 Chủ shop ${shop.name} vừa nhắn tin cho bạn!`);
           }
           lastSellerMsgIdRef.current = newestSeller.id;
         }
@@ -241,7 +234,7 @@ export function FloatingChatZalo({
     }
 
     pollLiveMessages();
-    const timer = setInterval(pollLiveMessages, isViewingLive ? 2500 : 8000);
+    const timer = setInterval(pollLiveMessages, isViewingLive ? 2500 : 5000);
     return () => {
       active = false;
       clearInterval(timer);

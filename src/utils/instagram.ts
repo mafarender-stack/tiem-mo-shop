@@ -1,4 +1,5 @@
 import type { InquiryItem } from '../types';
+import { getOrCreateLiveRoomId } from './liveRoom';
 
 export const DEFAULT_INSTAGRAM_HANDLE = 'ain2026_';
 export const DEFAULT_INSTAGRAM_PROFILE_URL =
@@ -154,7 +155,7 @@ export async function openInstagramWithMessage(
 }
 
 export async function sendAnonymousIgPing(
-  source: 'quick_order' | 'chat_ig' | 'product_card',
+  source: 'quick_order' | 'chat_ig' | 'product_card' | 'cart_drawer',
   items: Array<{ product: { id: string; name: string }; quantity: number }>,
 ): Promise<void> {
   try {
@@ -164,12 +165,14 @@ export async function sendAnonymousIgPing(
       .map((i) => `${i.quantity}x ${i.product.name}`)
       .filter(Boolean);
     const itemCount = items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+    const roomId = getOrCreateLiveRoomId();
 
     await fetch('/api/ping-alert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         source,
+        roomId: roomId || undefined,
         productIds,
         productNames,
         itemCount,

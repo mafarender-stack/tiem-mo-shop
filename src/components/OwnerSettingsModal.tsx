@@ -102,6 +102,7 @@ interface LiveChatRoom {
   label: string;
   unreadForAdmin: number;
   lastMessageText: string;
+  contextNote?: string;
   lastSender: 'buyer' | 'seller';
   updatedAt: string;
   messages: LiveChatRoomMessage[];
@@ -114,6 +115,7 @@ interface EphemeralAlertItem {
   source: string;
   title: string;
   body: string;
+  roomId?: string;
   createdAt: string;
   isRead: boolean;
 }
@@ -1113,6 +1115,16 @@ export function OwnerSettingsModal({
     } catch {
       // ignore
     }
+  }
+
+  async function handleStartChatFromAlert(al: EphemeralAlertItem) {
+    if (!al.roomId) return;
+    if (!al.isRead) {
+      handleMarkAlertRead(al.id);
+    }
+    setTab('chat');
+    await loadLiveChats(true);
+    await handleSelectChatRoom(al.roomId);
   }
 
   async function handleSelectChatRoom(roomId: string) {
@@ -2176,10 +2188,40 @@ export function OwnerSettingsModal({
                                 <span style={{ marginLeft: '8px', fontSize: '11.5px', color: 'var(--ink-muted)' }}>
                                   Ẩn danh · Tự che SĐT/Email nếu khách lỡ nhập
                                 </span>
+                                {activeRoom.contextNote && (
+                                  <div
+                                    style={{
+                                      marginTop: '6px',
+                                      fontSize: '12px',
+                                      color: 'var(--ink-body)',
+                                      background: 'var(--bg-milk)',
+                                      padding: '6px 9px',
+                                      borderRadius: '8px',
+                                      border: '1px solid var(--border-soft)',
+                                    }}
+                                  >
+                                    {activeRoom.contextNote}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
                             <div className="admin-chat-messages">
+                              {activeRoom.messages.length === 0 && (
+                                <div
+                                  style={{
+                                    padding: '14px',
+                                    textAlign: 'center',
+                                    fontSize: '12.5px',
+                                    color: 'var(--ink-muted)',
+                                    background: 'var(--bg-milk)',
+                                    borderRadius: '10px',
+                                    border: '1px dashed var(--border-soft)',
+                                  }}
+                                >
+                                  Khách vừa bấm quan tâm sản phẩm — shop có thể gõ tin hoặc bấm gợi ý bên dưới để <strong>nhắn trước cho khách</strong> ngay trên web!
+                                </div>
+                              )}
                               {activeRoom.messages.map((m) => (
                                 <div key={m.id} className={`live-msg-row ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
                                   <div className={`live-msg-bubble ${m.sender === 'seller' ? 'buyer' : 'seller'}`}>
@@ -2254,7 +2296,7 @@ export function OwnerSettingsModal({
                         <span>Chuông báo tín hiệu tức thì (RAM tạm thời · 0% dữ liệu cá nhân)</span>
                       </strong>
                       <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '4px', lineHeight: 1.45 }}>
-                        Khi khách bấm đặt/hỏi sang Instagram, web chỉ báo tín hiệu món quan tâm trong RAM (tự xoá sau 60 phút, không lưu tên/SĐT/lịch sử khách), đồng thời phát chuông Ting Ting &amp; chạy chữ đầu trang.
+                        Khi khách bấm đặt/hỏi từ Giỏ hàng hoặc sản phẩm, web báo tín hiệu ngay trong RAM (tự xoá sau 60 phút, không lưu tên/SĐT khách), phát chuông Ting Ting &amp; cho phép shop bấm <strong>Nhắn cho khách trước</strong>.
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
@@ -2360,11 +2402,13 @@ export function OwnerSettingsModal({
                             >
                               {al.source === 'quick_order'
                                 ? 'Đặt IG'
-                                : al.source === 'product_card'
-                                  ? 'Thẻ món'
-                                  : al.source === 'test'
-                                    ? 'Test'
-                                    : 'Chat IG'}
+                                : al.source === 'cart_drawer'
+                                  ? 'Giỏ hàng'
+                                  : al.source === 'product_card'
+                                    ? 'Thẻ món'
+                                    : al.source === 'test'
+                                      ? 'Test'
+                                      : 'Chat IG'}
                             </span>
                             <strong style={{ fontSize: '13.5px' }}>{al.title}</strong>
                           </div>
@@ -2376,6 +2420,17 @@ export function OwnerSettingsModal({
                           {al.body}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                          {al.roomId && (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                              onClick={() => handleStartChatFromAlert(al)}
+                            >
+                              <MessageCircle size={12} />
+                              <span>Nhắn cho khách trước</span>
+                            </button>
+                          )}
                           <a
                             href="https://www.instagram.com/direct/inbox/"
                             target="_blank"

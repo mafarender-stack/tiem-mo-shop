@@ -46,6 +46,7 @@ import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mj
 import {
   clearAllRooms,
   deleteRoom,
+  ensureProactiveRoom,
   getBuyerRoom,
   getLiveChatStats,
   listAdminRooms,
@@ -144,13 +145,16 @@ function sanitizeAlertLabel(raw) {
     .slice(0, 120);
 }
 
-function pushEphemeralAlert({ source, itemSummary, itemCount }) {
+function pushEphemeralAlert({ source, itemSummary, itemCount, roomId = '' }) {
   pruneEphemeralAlerts();
   const safeCount = Math.max(0, Math.min(99, Number(itemCount) || 0));
   const cleanSummary = sanitizeAlertLabel(itemSummary) || 'Hỏi tư vấn / pick đồ Hàn';
+  const rawRoom = String(roomId || '').trim();
+  const safeRoomId = /^[a-zA-Z0-9_-]{8,48}$/.test(rawRoom) ? rawRoom : '';
 
   let title = 'Tín hiệu khách bấm IG';
   if (source === 'quick_order') title = 'Khách vừa bấm đặt qua IG';
+  else if (source === 'cart_drawer') title = 'Khách vừa thao tác Giỏ hàng / gửi IG';
   else if (source === 'chat_ig') title = 'Khách vừa mở chat gửi IG';
   else if (source === 'live_chat') title = 'Khách nhắn trực tiếp trên web';
   else if (source === 'product_card') title = 'Khách vừa bấm Mua qua IG';
@@ -164,6 +168,7 @@ function pushEphemeralAlert({ source, itemSummary, itemCount }) {
   const entry = {
     id: ephemeralAlertSeq++,
     source: String(source || 'chat_ig'),
+    roomId: safeRoomId,
     title,
     body,
     createdAt: new Date().toISOString(),
@@ -2218,6 +2223,7 @@ app.post('/api/live-chat/message', async (req, res) => {
       source: 'live_chat',
       itemSummary: `${result.room.label}: ${preview}`,
       itemCount: productNames.length,
+      roomId: result.room.roomId,
     });
     if (result.shouldEmailNotify) {
       const replyUrl = `${resolvePublicOrigin(req)}/?adminTab=chat`;
@@ -2319,9 +2325,12 @@ app.post('/api/ping-alert', async (req, res) => {
     }
 
     const rawSource = String(req.body?.source || '').trim();
-    const source = ['quick_order', 'chat_ig', 'product_card'].includes(rawSource)
+    const source = ['quick_order', 'chat_ig', 'product_card', 'cart_drawer'].includes(rawSource)
       ? rawSource
       : 'chat_ig';
+
+    const rawRoomId = String(req.body?.roomId || '').trim();
+    const safeRoomId = /^[a-zA-Z0-9_-]{8,48}$/.test(rawRoomId) ? rawRoomId : '';
 
     const rawIds = Array.isArray(req.body?.productIds)
       ? req.body.productIds.slice(0, 5).map((v) => String(v || '').trim()).filter(Boolean)
@@ -2348,8 +2357,15 @@ app.post('/api/ping-alert', async (req, res) => {
       Math.min(99, Number(req.body?.itemCount) || 0),
     );
 
-    pushEphemeralAlert({ source, itemSummary, itemCount });
-    res.json({ ok: true, ephemeral: true });
+    if (safeRoomId) {
+      ensureProactiveRoom({
+        roomId: safeRoomId,
+        summaryText: itemSummary,
+        productNames: resolvedNames,
+      });
+    }
+    pushEphemeralAlert({ source, itemSummary, itemCount, roomId: safeRoomId });
+    res.json({ ok: true, ephemeral: true, roomId: safeRoomId });
 
     scheduleAsyncZeroPiiEmail({
       ip,
@@ -2400,9 +2416,10 @@ app.get('/api/admin/alerts', requireAdmin, (_req, res) => {
     liveChatUnreadCount: liveStats.unreadForAdmin,
     unreadCount: snap.unreadCount + liveStats.unreadForAdmin,
     tickerItems: snap.recentUnread,
-    alerts: ephemeralAlerts.map(({ id, source, title, body, createdAt, isRead }) => ({
+    alerts: ephemeralAlerts.map(({ id, source, roomId, title, body, createdAt, isRead }) => ({
       id,
       source,
+      roomId: roomId || '',
       title,
       body,
       createdAt,

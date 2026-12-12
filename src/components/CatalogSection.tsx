@@ -412,7 +412,7 @@ export function CatalogSection({
                         aria-pressed={isPicked}
                       >
                         {isPicked ? <Check size={14} /> : <Plus size={14} />}
-                        <span>{isPicked ? 'Đã chọn' : 'Chọn hỏi'}</span>
+                        <span>{isPicked ? 'Trong giỏ' : 'Giỏ hàng'}</span>
                       </button>
 
                       <button
