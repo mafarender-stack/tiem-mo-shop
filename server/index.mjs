@@ -1085,6 +1085,17 @@ const KR_STORE_ALLOWLIST = [
   { domains: ['hera.com'], name: 'HERA' },
   { domains: ['sulwhasoo.com'], name: 'Sulwhasoo' },
   { domains: ['mlb-korea.com'], name: 'MLB Korea' },
+  { domains: ['anua.us'], name: 'Anua' },
+  { domains: ['roundlab.com'], name: 'Round Lab' },
+  { domains: ['beautyofjoseon.com'], name: 'Beauty of Joseon' },
+  { domains: ['skin1004.com'], name: 'SKIN1004' },
+  { domains: ['cosrx.com'], name: 'COSRX' },
+  { domains: ['romand.us'], name: 'Rom&nd' },
+  { domains: ['torriden.us'], name: 'Torriden' },
+  { domains: ['tirtir.us'], name: 'TIRTIR' },
+  { domains: ['mixsoon.us'], name: 'mixsoon' },
+  { domains: ['numbuzin.com'], name: 'numbuzin' },
+  { domains: ['medicube.us'], name: 'medicube' },
 ];
 
 function matchAllowedKoreanStore(hostname) {
@@ -1151,7 +1162,7 @@ function extractReadableSlugTitle(parsedUrl) {
 
 function extractProductCodeAndSlug(parsedUrl) {
   let code = '';
-  const candidateKeys = ['prdtNo', 'goodsNo', 'itemId', 'productNo', 'goodsCode', 'goods_no', 'product_no'];
+  const candidateKeys = ['prdtNo', 'goodsNo', 'pdNo', 'itemId', 'productNo', 'goodsCode', 'goods_no', 'product_no'];
   const searchList = [parsedUrl.searchParams];
   const nestedUrlRaw = parsedUrl.searchParams.get('url');
   if (nestedUrlRaw) {
@@ -1313,6 +1324,77 @@ async function fetchOliveYoungGlobalDetail(prdtNo) {
   }
 }
 
+async function fetchDaisoMallDetail(pdNo) {
+  if (!pdNo) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const resp = await fetch(
+      `https://prdm.daisomall.co.kr/ssn/search/SearchGoods?searchTerm=${encodeURIComponent(pdNo)}&cntPerPage=1&pageNum=1`,
+      {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0' },
+      },
+    );
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const groups = json?.resultSet?.result;
+    let docs = [];
+    if (Array.isArray(groups)) {
+      for (const g of groups) {
+        if (Array.isArray(g?.resultDocuments) && g.resultDocuments.length > 0) {
+          docs = g.resultDocuments;
+          break;
+        }
+      }
+    }
+    const doc = docs.find((d) => String(d.pdNo || '') === String(pdNo)) || docs[0];
+    if (!doc) return null;
+    const priceKrw = Math.round(Number(String(doc.pdPrc || '').replace(/,/g, '')));
+    const imgPath = String(doc.pdImgUrl || '').trim();
+    return {
+      title: decodeHtmlEntities(doc.exhPdNm || doc.pdNm || '').slice(0, 140),
+      priceKrw: Number.isFinite(priceKrw) && priceKrw > 0 ? priceKrw : 0,
+      imageUrl: imgPath ? (imgPath.startsWith('http') ? imgPath : `https://cdn.daisomall.co.kr${imgPath}`) : '',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchShopifyProductJson(parsedUrl) {
+  const cleanPath = parsedUrl.pathname.replace(/\/$/, '');
+  if (!/\/products\/[^/]+$/i.test(cleanPath)) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const resp = await fetch(`${parsedUrl.origin}${cleanPath}.json`, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+      },
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const prod = json?.product;
+    if (!prod || typeof prod !== 'object') return null;
+    const rawPrice = Number(prod.variants?.[0]?.price || 0);
+    const img = String(prod.image?.src || prod.images?.[0]?.src || '').trim();
+    return {
+      title: decodeHtmlEntities(prod.title || '').slice(0, 140),
+      imageUrl: /^https?:\/\//i.test(img) ? img : '',
+      priceAmount: Number.isFinite(rawPrice) && rawPrice > 0 ? Number(rawPrice.toFixed(2)) : 0,
+      priceCurrency: 'USD',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post('/api/krw/inspect-url', async (req, res) => {
   const rawUrl = String(req.body?.url || '').trim();
   if (!rawUrl || rawUrl.length > 800) {
@@ -1350,6 +1432,8 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   let fetchedMeta = false;
 
   const isGlobalOy = parsedUrl.hostname.toLowerCase().includes('global.oliveyoung.com');
+  const isDaisoMall = parsedUrl.hostname.toLowerCase().includes('daisomall.co.kr');
+  const looksShopifyProd = /\/products\/[^/]+\/?$/i.test(parsedUrl.pathname);
 
   const htmlFetchPromise = (async () => {
     const controller = new AbortController();
@@ -1374,8 +1458,10 @@ app.post('/api/krw/inspect-url', async (req, res) => {
     }
   })();
 
-  const [oyDetail, html] = await Promise.all([
+  const [oyDetail, daisoDetail, shopifyDetail, html] = await Promise.all([
     isGlobalOy && productCode ? fetchOliveYoungGlobalDetail(productCode) : Promise.resolve(null),
+    isDaisoMall && productCode ? fetchDaisoMallDetail(productCode) : Promise.resolve(null),
+    looksShopifyProd && !isGlobalOy ? fetchShopifyProductJson(parsedUrl) : Promise.resolve(null),
     htmlFetchPromise,
   ]);
 
@@ -1391,6 +1477,30 @@ app.post('/api/krw/inspect-url', async (req, res) => {
     }
     if (oyDetail.originalPriceUsd > 0) originalPriceUsd = oyDetail.originalPriceUsd;
     if (oyDetail.discountRate > 0) discountRate = oyDetail.discountRate;
+  }
+
+  if (daisoDetail) {
+    if (!title && daisoDetail.title) {
+      title = daisoDetail.title;
+      fetchedMeta = true;
+    }
+    if (!imageUrl && daisoDetail.imageUrl) imageUrl = daisoDetail.imageUrl;
+    if (!originalPrice && daisoDetail.priceKrw > 0) {
+      originalPrice = daisoDetail.priceKrw;
+      originalCurrency = 'KRW';
+    }
+  }
+
+  if (shopifyDetail) {
+    if (!title && shopifyDetail.title) {
+      title = shopifyDetail.title;
+      fetchedMeta = true;
+    }
+    if (!imageUrl && shopifyDetail.imageUrl) imageUrl = shopifyDetail.imageUrl;
+    if (!originalPrice && shopifyDetail.priceAmount > 0) {
+      originalPrice = shopifyDetail.priceAmount;
+      originalCurrency = shopifyDetail.priceCurrency || 'USD';
+    }
   }
 
   if (html) {
@@ -1470,6 +1580,22 @@ app.post('/api/krw/inspect-url', async (req, res) => {
         if (Number.isFinite(num) && num >= 500 && num <= 50_000_000) {
           originalPrice = num;
           originalCurrency = 'KRW';
+        }
+      }
+    }
+    if (!originalPrice) {
+      const itemPropAmt =
+        html.match(/itemprop=["']price["'][^>]+content=["']([\d,.]+)["']/i) ||
+        html.match(/content=["']([\d,.]+)["'][^>]+itemprop=["']price["']/i);
+      const itemPropCurr =
+        html.match(/itemprop=["']priceCurrency["'][^>]+content=["']([A-Za-z]{3})["']/i) ||
+        html.match(/content=["']([A-Za-z]{3})["'][^>]+itemprop=["']priceCurrency["']/i);
+      if (itemPropAmt) {
+        const num = Number(String(itemPropAmt[1]).replace(/,/g, ''));
+        const curr = String(itemPropCurr?.[1] || 'KRW').toUpperCase();
+        if (Number.isFinite(num) && num > 0 && isSupportedCurrency(curr)) {
+          originalPrice = num;
+          originalCurrency = curr;
         }
       }
     }

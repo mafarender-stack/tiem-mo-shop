@@ -80,6 +80,15 @@ function detectStoreFromUrl(rawUrl: string): string | null {
   if (low.includes('emis.kr')) return 'EMIS Korea';
   if (low.includes('fwee.kr')) return 'fwee Korea';
   if (low.includes('amoremall')) return 'Amore Mall';
+  if (low.includes('beautyofjoseon')) return 'Beauty of Joseon';
+  if (low.includes('skin1004')) return 'SKIN1004';
+  if (low.includes('cosrx')) return 'COSRX';
+  if (low.includes('tirtir')) return 'TIRTIR';
+  if (low.includes('mixsoon')) return 'mixsoon';
+  if (low.includes('numbuzin')) return 'numbuzin';
+  if (low.includes('medicube')) return 'medicube';
+  if (low.includes('anua.us') || low.includes('anua.kr')) return 'Anua';
+  if (low.includes('roundlab')) return 'Round Lab';
   return null;
 }
 
@@ -325,9 +334,13 @@ export function KrwCalculatorSection({
                         {inspectInfo.storeName}
                         {inspectInfo.productCode ? ` · Mã SP: ${inspectInfo.productCode}` : ''}
                       </span>
-                      {Number(inspectInfo.priceKrw) > 0 && (
+                      {Number(inspectInfo.priceKrw) > 0 ? (
                         <span className="krw-price-pill">
                           {formatOrigBadge(inspectInfo)}
+                        </span>
+                      ) : (
+                        <span className="krw-price-pill is-manual">
+                          Chưa lấy được giá tự động · Nhập giá Won ở ô trên
                         </span>
                       )}
                     </div>

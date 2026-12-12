@@ -5146,3 +5146,15 @@ html[data-theme='dark'] .ecard-modal-grid .story-preview-wrap {
   color: #8ce5b4;
   border-color: rgba(140, 229, 180, 0.3);
 }
+
+.krw-price-pill.is-manual {
+  background: #fff5e6;
+  color: #8a4f00;
+  border-color: rgba(180, 110, 0, 0.28);
+}
+
+:root[data-theme='dark'] .krw-price-pill.is-manual {
+  background: #382a14;
+  color: #ffd788;
+  border-color: rgba(255, 215, 136, 0.34);
+}
