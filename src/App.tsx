@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Gift, Heart, Instagram, Lock, ShieldCheck, X } from 'lucide-react';
+import { ArrowUp, Calculator, ChevronRight, Gift, Heart, Instagram, Lock, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import {
   CatalogSection,
@@ -29,6 +29,7 @@ import type {
   SeasonId,
   ShopData,
   ShopInfo,
+  StoreZone,
 } from './types';
 import { getAutoSeason } from './utils/seasonalTheme';
 import {
@@ -127,6 +128,22 @@ export function App() {
     }
   });
   const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [activeZone, setActiveZone] = useState<StoreZone>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('khu');
+      if (p === 'combos' || p === 'calculator' || p === 'ai' || p === 'order' || p === 'shop') {
+        return p;
+      }
+      const h = window.location.hash.toLowerCase();
+      if (h === '#combo-qua') return 'combos';
+      if (h === '#tinh-gia-han') return 'calculator';
+      if (h === '#goi-y-ai') return 'ai';
+      if (h === '#dat-hang-nhanh' || h === '#cach-mua' || h === '#hoi-dap') return 'order';
+    } catch {
+      // ignore
+    }
+    return 'shop';
+  });
   const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
   const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
   const lastSeenAlertIdRef = useRef<number>(0);
@@ -465,14 +482,34 @@ export function App() {
     showToast('Đã mở khung gửi yêu cầu pick đồ Hàn qua Instagram!');
   }
 
+  function navigateToZone(zone: StoreZone, targetSectionId?: string) {
+    setActiveZone(zone);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (zone === 'shop') params.delete('khu');
+      else params.set('khu', zone);
+      const qs = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+    } catch {
+      // ignore
+    }
+    requestAnimationFrame(() => {
+      if (targetSectionId) {
+        const target = document.getElementById(targetSectionId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
   function handlePrefillQuickOrder(productSummary: string) {
     if (productSummary.trim()) {
       setOrderPrefillText(productSummary.trim());
     }
-    const el = document.getElementById('dat-hang-nhanh');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    navigateToZone('order');
   }
 
   async function handleInstallApp() {
@@ -549,9 +586,12 @@ export function App() {
         shopName={shopData.shop.name}
         shopHandle={shopData.shop.handle}
         shopLogo={shopData.shop.logoImage}
+        activeZone={activeZone}
+        combosCount={(shopData.combos || []).length}
         selectedCount={inquiryItems.length}
         isAdmin={isAdmin}
         darkMode={darkMode}
+        onSelectZone={(z) => navigateToZone(z)}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         canInstallApp={Boolean(installPromptEvent)}
         onInstallApp={handleInstallApp}
@@ -574,163 +614,240 @@ export function App() {
       <PromoCutoffBar shop={shopData.shop} />
 
       <main>
-        <Hero
-          shop={shopData.shop}
-          resolvedSeason={resolvedSeason}
-          onOpenAiChat={() => {
-            setChatTab('ai');
-            setChatOpen(true);
-          }}
-          onOpenCustomPick={handleOpenCustomPick}
-        />
+        <div key={activeZone} className="zone-stage">
+          {activeZone === 'shop' && (
+            <>
+              <Hero
+                shop={shopData.shop}
+                resolvedSeason={resolvedSeason}
+                onExploreCatalog={() => navigateToZone('shop', 'san-pham')}
+                onOpenAiChat={() => navigateToZone('ai')}
+                onOpenCustomPick={handleOpenCustomPick}
+              />
 
-        {sharedWishProducts.length > 0 && (
-          <section className="container" style={{ marginTop: '14px' }}>
-            <div className="shared-wish-banner" role="region" aria-label="Danh sách gợi ý quà được chia sẻ">
-              <div className="shared-wish-head">
-                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', color: 'var(--ain-burgundy)' }}>
-                  <Gift size={16} />
-                  <span>Gợi ý quà từ bạn bè ({sharedWishProducts.length} món được chọn sẵn):</span>
-                </strong>
-                <button
-                  type="button"
-                  className="btn-pick-card"
-                  style={{ padding: '4px 8px', fontSize: '12px' }}
-                  onClick={() => setSharedWishIds([])}
-                  aria-label="Đóng danh sách chia sẻ"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-              <div className="shared-wish-chips">
-                {sharedWishProducts.map((wp) => (
-                  <button
-                    key={wp.id}
-                    type="button"
-                    className="shared-wish-item"
-                    onClick={() => handleInspectProduct(wp)}
-                  >
-                    <img src={wp.image} alt={wp.name} />
-                    <span>{wp.name}</span>
+              {sharedWishProducts.length > 0 && (
+                <section className="container" style={{ marginTop: '14px' }}>
+                  <div className="shared-wish-banner" role="region" aria-label="Danh sách gợi ý quà được chia sẻ">
+                    <div className="shared-wish-head">
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', color: 'var(--ain-burgundy)' }}>
+                        <Gift size={16} />
+                        <span>Gợi ý quà từ bạn bè ({sharedWishProducts.length} món được chọn sẵn):</span>
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '4px 8px', fontSize: '12px' }}
+                        onClick={() => setSharedWishIds([])}
+                        aria-label="Đóng danh sách chia sẻ"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                    <div className="shared-wish-chips">
+                      {sharedWishProducts.map((wp) => (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          className="shared-wish-item"
+                          onClick={() => handleInspectProduct(wp)}
+                        >
+                          <img src={wp.image} alt={wp.name} />
+                          <span>{wp.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-zalo-card"
+                      style={{ alignSelf: 'flex-start', padding: '8px 14px', fontSize: '13px' }}
+                      onClick={() =>
+                        handleSendComboToZalo(
+                          sharedWishProducts,
+                          `Mình muốn đặt theo danh sách Wishlist được chia sẻ (${sharedWishProducts.length} món)!`,
+                        )
+                      }
+                    >
+                      <Instagram size={15} />
+                      <span>Đặt cả danh sách quà này qua Instagram</span>
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              <CatalogSection
+                shopHandle={shopData.shop.handle}
+                categories={shopData.categories}
+                products={filteredProducts}
+                allProducts={shopData.products}
+                recentProducts={recentProducts}
+                activeCategory={activeCategory}
+                budgetFilter={budgetFilter}
+                storeFilter={storeFilter}
+                sortBy={sortBy}
+                wishlistOnly={wishlistOnly}
+                wishlistCount={wishlistList.length}
+                searchQuery={searchQuery}
+                pickedIds={pickedIds}
+                wishlistIds={wishlistIds}
+                onCategoryChange={setActiveCategory}
+                onBudgetChange={setBudgetFilter}
+                onStoreFilterChange={setStoreFilter}
+                onSortChange={setSortBy}
+                onWishlistOnlyToggle={() => setWishlistOnly((v) => !v)}
+                onSearchChange={setSearchQuery}
+                onInspectProduct={handleInspectProduct}
+                onQuickZalo={(p) => handleQuickZalo(p, 1)}
+                onTogglePick={togglePickProduct}
+                onToggleWishlist={handleToggleWishlist}
+                onShareWishlist={handleShareWishlist}
+              />
+
+              <section className="container zone-shortcuts-strip" aria-label="Khám phá thêm phân khu chức năng">
+                <div className="zone-shortcuts-head">
+                  <strong>Khám phá các khu tiện ích riêng</strong>
+                  <span>Tách gọn từng mục để bạn xem nhanh, không phải cuộn dài</span>
+                </div>
+                <div className="zone-shortcuts-grid">
+                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('combos')}>
+                    <Gift size={18} />
+                    <div>
+                      <strong>Combo Quà &amp; Ảnh Bill Thật</strong>
+                      <span>{(shopData.combos || []).length} set phối sẵn · Ảnh thực tế từ store</span>
+                    </div>
+                    <ChevronRight size={15} />
                   </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="btn-zalo-card"
-                style={{ alignSelf: 'flex-start', padding: '8px 14px', fontSize: '13px' }}
-                onClick={() =>
-                  handleSendComboToZalo(
-                    sharedWishProducts,
-                    `Mình muốn đặt theo danh sách Wishlist được chia sẻ (${sharedWishProducts.length} món)!`,
+                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('calculator')}>
+                    <Calculator size={18} />
+                    <div>
+                      <strong>Máy Tính Giá Hàn &amp; Quét Link</strong>
+                      <span>Ước tính KRW → VND · Lịch săn Sale Hàn</span>
+                    </div>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('ai')}>
+                    <Sparkles size={18} />
+                    <div>
+                      <strong>AI Chọn Quà &amp; Viết Thiệp E-Card</strong>
+                      <span>Gợi ý theo ngân sách · 9 mẫu thiệp Hàn</span>
+                    </div>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('order')}>
+                    <Instagram size={18} />
+                    <div>
+                      <strong>Đặt Qua IG · Quy Trình &amp; Hỏi Đáp</strong>
+                      <span>Tạo tin nhắn chốt đơn · Cam kết minh bạch</span>
+                    </div>
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+
+          {activeZone === 'combos' && (
+            <>
+              <ComboShowcaseSection
+                combos={shopData.combos || []}
+                shopHandle={shopData.shop.handle}
+                onOrderComboIg={handleSendComboOfferToIg}
+                onAskComboLive={(c) =>
+                  handleAskLiveFromSection(
+                    `Shop ơi, combo "${c.name}" còn đủ món để pick đợt tới không ạ?`,
                   )
                 }
-              >
-                <Instagram size={15} />
-                <span>Đặt cả danh sách quà này qua Instagram</span>
-              </button>
-            </div>
-          </section>
-        )}
+              />
 
-        <CatalogSection
-          shopHandle={shopData.shop.handle}
-          categories={shopData.categories}
-          products={filteredProducts}
-          allProducts={shopData.products}
-          recentProducts={recentProducts}
-          activeCategory={activeCategory}
-          budgetFilter={budgetFilter}
-          storeFilter={storeFilter}
-          sortBy={sortBy}
-          wishlistOnly={wishlistOnly}
-          wishlistCount={wishlistList.length}
-          searchQuery={searchQuery}
-          pickedIds={pickedIds}
-          wishlistIds={wishlistIds}
-          onCategoryChange={setActiveCategory}
-          onBudgetChange={setBudgetFilter}
-          onStoreFilterChange={setStoreFilter}
-          onSortChange={setSortBy}
-          onWishlistOnlyToggle={() => setWishlistOnly((v) => !v)}
-          onSearchChange={setSearchQuery}
-          onInspectProduct={handleInspectProduct}
-          onQuickZalo={(p) => handleQuickZalo(p, 1)}
-          onTogglePick={togglePickProduct}
-          onToggleWishlist={handleToggleWishlist}
-          onShareWishlist={handleShareWishlist}
-        />
+              <ProofGallerySection
+                items={shopData.shop.proofGallery || []}
+                shopHandle={shopData.shop.handle}
+              />
 
-        <ComboShowcaseSection
-          combos={shopData.combos || []}
-          shopHandle={shopData.shop.handle}
-          onOrderComboIg={handleSendComboOfferToIg}
-          onAskComboLive={(c) =>
-            handleAskLiveFromSection(
-              `Shop ơi, combo "${c.name}" còn đủ món để pick đợt tới không ạ?`,
-            )
-          }
-        />
+              <section className="container" style={{ marginBottom: '22px' }}>
+                <div className="ecard-cta-strip">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
+                    <div>
+                      <strong>Tặng quà kèm thiệp riêng?</strong> Chọn ngay trong 9 mẫu thiệp Hàn Quốc &amp; nhờ {shopData.shop.name} viết tay kèm hộp quà miễn phí!
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    onClick={() => setCardModalOpen(true)}
+                  >
+                    <span>✨ Tạo thiệp chúc mừng</span>
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
 
-        <ProofGallerySection
-          items={shopData.shop.proofGallery || []}
-          shopHandle={shopData.shop.handle}
-        />
+          {activeZone === 'calculator' && (
+            <KrwCalculatorSection
+              shop={shopData.shop}
+              onSendQuoteToIg={handleSendQuoteTextToIg}
+              onAskQuoteInChat={handleAskLiveFromSection}
+            />
+          )}
 
-        <KrwCalculatorSection
-          shop={shopData.shop}
-          onSendQuoteToIg={handleSendQuoteTextToIg}
-          onAskQuoteInChat={handleAskLiveFromSection}
-        />
+          {activeZone === 'ai' && (
+            <>
+              <AiGiftStudio
+                shopName={shopData.shop.name}
+                shopHandle={shopData.shop.handle}
+                aiStatus={aiStatus}
+                products={shopData.products}
+                cartItems={aiVisibleCartItems}
+                isAdmin={isAdmin}
+                onSendComboToZalo={handleSendComboToZalo}
+                onPrefillOrderForm={handlePrefillQuickOrder}
+                onInspectProduct={handleInspectProduct}
+              />
 
-        <section className="container" style={{ marginTop: '-12px', marginBottom: '12px' }}>
-          <div className="ecard-cta-strip">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
-              <div>
-                <strong>Tặng quà cho người thương?</strong> Tạo ngay 1 chiếc thiệp chúc mừng Hàn Quốc online &amp; nhờ {shopData.shop.name} viết tay kèm hộp quà miễn phí!
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-pick-card"
-              onClick={() => setCardModalOpen(true)}
-            >
-              <span>✨ Tạo thiệp chúc mừng</span>
-            </button>
-          </div>
-        </section>
+              <section className="container" style={{ marginBottom: '22px' }}>
+                <div className="ecard-cta-strip">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
+                    <div>
+                      <strong>Tặng quà cho người thương?</strong> Tạo ngay 1 chiếc thiệp trong 9 mẫu E-Card Hàn Quốc &amp; nhờ {shopData.shop.name} chép tay miễn phí!
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-pick-card"
+                    onClick={() => setCardModalOpen(true)}
+                  >
+                    <span>✨ Tạo thiệp chúc mừng</span>
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
 
-        <AiGiftStudio
-          shopName={shopData.shop.name}
-          shopHandle={shopData.shop.handle}
-          aiStatus={aiStatus}
-          products={shopData.products}
-          cartItems={aiVisibleCartItems}
-          isAdmin={isAdmin}
-          onSendComboToZalo={handleSendComboToZalo}
-          onPrefillOrderForm={handlePrefillQuickOrder}
-          onInspectProduct={handleInspectProduct}
-        />
+          {activeZone === 'order' && (
+            <>
+              <QuickOrderForm
+                shop={shopData.shop}
+                products={shopData.products}
+                inquiryItems={inquiryItems}
+                prefillProductText={orderPrefillText}
+                isAdmin={isAdmin}
+                onSelectedItemsChange={setQuickOrderItems}
+                onPingSent={() => refreshAdminAlerts(false)}
+                onToast={showToast}
+              />
 
-        <QuickOrderForm
-          shop={shopData.shop}
-          products={shopData.products}
-          inquiryItems={inquiryItems}
-          prefillProductText={orderPrefillText}
-          isAdmin={isAdmin}
-          onSelectedItemsChange={setQuickOrderItems}
-          onPingSent={() => refreshAdminAlerts(false)}
-          onToast={showToast}
-        />
+              <TrustHighlightsSection shopName={shopData.shop.name} />
 
-        <TrustHighlightsSection shopName={shopData.shop.name} />
-
-        <HowToBuyAndFaq
-          shopName={shopData.shop.name}
-          shopHandle={shopData.shop.handle}
-          onOpenCustomPick={handleOpenCustomPick}
-        />
+              <HowToBuyAndFaq
+                shopName={shopData.shop.name}
+                shopHandle={shopData.shop.handle}
+                onOpenCustomPick={handleOpenCustomPick}
+              />
+            </>
+          )}
+        </div>
       </main>
 
       <footer className="footer">
@@ -746,6 +863,27 @@ export function App() {
               <strong>KHÔNG phải là cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc</strong> của bất kỳ thương hiệu hoặc chuỗi bán lẻ nào hiển thị (Olive Young, Daiso Korea, Musinsa, Lotte Mart, SPAO, ARTBOX...). Tên thương hiệu, logo chuỗi và ảnh minh họa chỉ dùng để chú thích nơi mua hộ tại store kèm ảnh bill gốc.
             </p>
           </div>
+        </div>
+
+        <div className="container" style={{ marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          {(
+            [
+              { id: 'shop', label: 'Đồ xinh' },
+              { id: 'combos', label: 'Combo & Bill thật' },
+              { id: 'calculator', label: 'Tính giá Hàn' },
+              { id: 'ai', label: 'AI chọn quà' },
+              { id: 'order', label: 'Đặt qua IG & Hỏi đáp' },
+            ] as const
+          ).map((z) => (
+            <button
+              key={z.id}
+              type="button"
+              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
+              onClick={() => navigateToZone(z.id)}
+            >
+              {z.label}
+            </button>
+          ))}
         </div>
 
         <div className="container footer-inner">
@@ -764,6 +902,7 @@ export function App() {
 
           <button
             type="button"
+            className="btn-pick-card"
             onClick={() => setSettingsOpen(true)}
             style={{
               display: 'inline-flex',
@@ -771,9 +910,6 @@ export function App() {
               gap: '6px',
               padding: '7px 12px',
               borderRadius: '8px',
-              border: '1px solid var(--border-soft)',
-              background: '#ffffff',
-              color: 'var(--ink-muted)',
               fontSize: '12.5px',
             }}
           >

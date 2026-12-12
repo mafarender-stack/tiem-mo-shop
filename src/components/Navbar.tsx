@@ -1,4 +1,5 @@
 import { Bell, Download, Instagram, Lock, Moon, Sun } from 'lucide-react';
+import type { StoreZone } from '../types';
 
 interface UnreadTickerItem {
   id: number;
@@ -10,9 +11,12 @@ interface NavbarProps {
   shopName: string;
   shopHandle?: string;
   shopLogo?: string;
+  activeZone: StoreZone;
+  combosCount?: number;
   selectedCount: number;
   isAdmin?: boolean;
   darkMode?: boolean;
+  onSelectZone: (zone: StoreZone) => void;
   onToggleDarkMode?: () => void;
   canInstallApp?: boolean;
   onInstallApp?: () => void;
@@ -23,13 +27,24 @@ interface NavbarProps {
   onOpenZalo: () => void;
 }
 
+const ZONE_TABS: Array<{ id: StoreZone; label: string }> = [
+  { id: 'shop', label: 'Đồ xinh' },
+  { id: 'combos', label: 'Combo' },
+  { id: 'calculator', label: 'Tính giá Hàn' },
+  { id: 'ai', label: 'AI chọn quà' },
+  { id: 'order', label: 'Đặt qua IG' },
+];
+
 export function Navbar({
   shopName,
   shopHandle = '@ain2026_',
   shopLogo = '/images/ain-logo.jpg?v=da4',
+  activeZone,
+  combosCount = 0,
   selectedCount,
   isAdmin = false,
   darkMode = false,
+  onSelectZone,
   onToggleDarkMode,
   canInstallApp = false,
   onInstallApp,
@@ -59,7 +74,14 @@ export function Navbar({
       )}
       <div className="season-ribbon-bar" aria-hidden="true" />
       <div className="container navbar-inner">
-        <a href="#top" className="brand">
+        <a
+          href="#top"
+          className="brand"
+          onClick={(e) => {
+            e.preventDefault();
+            onSelectZone('shop');
+          }}
+        >
           <span className="brand-mark">
             <img
               src={shopLogo || '/images/ain-logo.jpg?v=da4'}
@@ -71,12 +93,21 @@ export function Navbar({
           {shopHandle && <span className="brand-handle">{shopHandle}</span>}
         </a>
 
-        <nav className="nav-links" aria-label="Điều hướng chính">
-          <a href="#san-pham">Đồ xinh</a>
-          <a href="#combo-qua">Combo</a>
-          <a href="#tinh-gia-han">Tính giá Hàn</a>
-          <a href="#goi-y-ai">AI chọn quà</a>
-          <a href="#dat-hang-nhanh">Đặt qua IG</a>
+        <nav className="nav-links" aria-label="Phân khu chức năng chính">
+          {ZONE_TABS.map((z) => (
+            <button
+              key={z.id}
+              type="button"
+              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
+              aria-current={activeZone === z.id ? 'page' : undefined}
+              onClick={() => onSelectZone(z.id)}
+            >
+              <span>{z.label}</span>
+              {z.id === 'combos' && combosCount > 0 && (
+                <span className="nav-zone-mini">{combosCount}</span>
+              )}
+            </button>
+          ))}
         </nav>
 
         <div className="nav-actions-right">
@@ -135,6 +166,26 @@ export function Navbar({
             <span>Hỏi qua IG</span>
             <span className="nav-count-pill">{selectedCount}</span>
           </button>
+        </div>
+      </div>
+
+      <div className="mobile-zone-bar">
+        <div className="container mobile-zone-scroll" role="tablist" aria-label="Chọn khu vực mua sắm">
+          {ZONE_TABS.map((z) => (
+            <button
+              key={z.id}
+              type="button"
+              role="tab"
+              aria-selected={activeZone === z.id}
+              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
+              onClick={() => onSelectZone(z.id)}
+            >
+              <span>{z.label}</span>
+              {z.id === 'combos' && combosCount > 0 && (
+                <span className="nav-zone-mini">{combosCount}</span>
+              )}
+            </button>
+          ))}
         </div>
       </div>
     </header>

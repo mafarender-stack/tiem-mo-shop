@@ -152,3 +152,5 @@ export interface AiStatusResponse {
     reason: string;
   }>;
 }
+
+export type StoreZone = 'shop' | 'combos' | 'calculator' | 'ai' | 'order';

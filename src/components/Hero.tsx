@@ -5,6 +5,7 @@ import { getSeasonBannerText, SEASON_META } from '../utils/seasonalTheme';
 interface HeroProps {
   shop: ShopInfo;
   resolvedSeason: SeasonId;
+  onExploreCatalog?: () => void;
   onOpenAiChat: () => void;
   onOpenCustomPick: () => void;
 }
@@ -12,6 +13,7 @@ interface HeroProps {
 export function Hero({
   shop,
   resolvedSeason,
+  onExploreCatalog,
   onOpenAiChat,
   onOpenCustomPick,
 }: HeroProps) {
@@ -36,9 +38,15 @@ export function Hero({
           </p>
 
           <div className="hero-actions">
-            <a href="#san-pham" className="btn-primary">
-              Khám phá đồ xinh
-            </a>
+            {onExploreCatalog ? (
+              <button type="button" className="btn-primary" onClick={onExploreCatalog}>
+                Khám phá đồ xinh
+              </button>
+            ) : (
+              <a href="#san-pham" className="btn-primary">
+                Khám phá đồ xinh
+              </a>
+            )}
             <button type="button" className="btn-soft" onClick={onOpenCustomPick}>
               <Instagram size={16} />
               <span>Pick đồ Hàn qua Instagram</span>
