@@ -17,7 +17,9 @@ import {
   cleanHandle,
   copyTextSafely,
   formatHandleDisplay,
+  formatPriceRangeOrFixed,
   formatVnd,
+  isFixedPrice,
   openInstagramWithMessage,
   sendAnonymousIgPing,
 } from '../utils/instagram';
@@ -143,14 +145,25 @@ export function QuickOrderForm({
     (sum, it) => sum + it.product.price * it.quantity,
     0,
   );
+  const allSelectedFixed =
+    selectedItems.length > 0 &&
+    selectedItems.every((it) =>
+      isFixedPrice(it.product.price, it.product.priceMin, it.product.priceMax),
+    );
 
   const composedMessage = useMemo(() => {
     const lines = [`Chào ${shop.name} (${igDisplay}), mình muốn hỏi đặt / pick:`];
     if (selectedItems.length > 0) {
       for (const it of selectedItems) {
-        lines.push(`- ${it.quantity}x ${it.product.name} (~${formatVnd(it.product.price * it.quantity)})`);
+        const lineTotal = formatVnd(it.product.price * it.quantity);
+        const itemFixed = isFixedPrice(it.product.price, it.product.priceMin, it.product.priceMax);
+        lines.push(`- ${it.quantity}x ${it.product.name} (${itemFixed ? lineTotal : `~${lineTotal}`})`);
       }
-      lines.push(`Tổng tham khảo: ~${formatVnd(totalEstimate)} (*Giá mang tính chất tham khảo)`);
+      lines.push(
+        allSelectedFixed
+          ? `Tổng tiền hàng: ${formatVnd(totalEstimate)} (chưa gồm phí vận chuyển)`
+          : `Tổng tham khảo: ~${formatVnd(totalEstimate)} (*Giá mang tính chất tham khảo)`,
+      );
     }
     if (localNote.trim()) {
       lines.push(`Ghi chú / yêu cầu thêm: ${localNote.trim()}`);
@@ -159,7 +172,7 @@ export function QuickOrderForm({
     }
     lines.push('Nhờ shop kiểm tra hàng, gửi ảnh bill & báo giá giúp mình nha!');
     return lines.join('\n');
-  }, [shop.name, igDisplay, selectedItems, totalEstimate, localNote]);
+  }, [shop.name, igDisplay, selectedItems, totalEstimate, allSelectedFixed, localNote]);
 
   async function handleOpenIgOrder() {
     if (!isAdmin) {
@@ -240,7 +253,7 @@ export function QuickOrderForm({
                   >
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({formatVnd(p.priceMin || p.price)} – {formatVnd(p.priceMax || p.price)})
+                        {p.name} ({formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)})
                       </option>
                     ))}
                   </select>
@@ -265,7 +278,9 @@ export function QuickOrderForm({
                             {product.name}
                           </div>
                           <div style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                            ~{formatVnd(product.price * quantity)}
+                            {isFixedPrice(product.price, product.priceMin, product.priceMax)
+                              ? formatVnd(product.price * quantity)
+                              : `~${formatVnd(product.price * quantity)}`}
                           </div>
                         </div>
                         <div className="chat-qty-mini">
@@ -288,7 +303,10 @@ export function QuickOrderForm({
                       </div>
                     ))}
                     <div style={{ fontSize: '12px', color: 'var(--ink-muted)', textAlign: 'right' }}>
-                      Ước tính tham khảo: <strong style={{ color: 'var(--ain-burgundy)' }}>~{formatVnd(totalEstimate)}</strong>
+                      {allSelectedFixed ? 'Tổng tiền hàng:' : 'Ước tính tham khảo:'}{' '}
+                      <strong style={{ color: 'var(--ain-burgundy)' }}>
+                        {allSelectedFixed ? formatVnd(totalEstimate) : `~${formatVnd(totalEstimate)}`}
+                      </strong>
                     </div>
                   </div>
                 )}

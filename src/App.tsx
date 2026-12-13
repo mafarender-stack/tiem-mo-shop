@@ -36,6 +36,8 @@ import { getAutoSeason } from './utils/seasonalTheme';
 import {
   buildInstagramOrderMessage,
   copyTextSafely,
+  formatPriceRangeOrFixed,
+  isFixedPrice,
   openInstagramWithMessage,
   sendAnonymousIgPing,
 } from './utils/instagram';
@@ -581,7 +583,9 @@ export function App() {
     const msg = [
       `Chào ${shopData.shop.name} (${igHandle}), mình muốn đặt "${combo.name}":`,
       ...(itemNames.length > 0 ? [`- Gồm: ${itemNames.join(' + ')}`] : []),
-      `- Giá combo tham khảo: ~${combo.comboPriceMin.toLocaleString('vi-VN')}đ – ${combo.comboPriceMax.toLocaleString('vi-VN')}đ (*Giá mang tính chất tham khảo)`,
+      isFixedPrice(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)
+        ? `- Giá combo: ${formatPriceRangeOrFixed(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)} (chưa gồm phí vận chuyển)`
+        : `- Giá combo tham khảo: ${formatPriceRangeOrFixed(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)} (*Giá mang tính chất tham khảo)`,
       `Nhờ shop kiểm tra mẫu & xác nhận chốt đơn giúp mình nha!`,
     ].join('\n');
     setDraftNote(msg);

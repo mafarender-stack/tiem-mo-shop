@@ -20,6 +20,7 @@ import {
   cleanHandle,
   copyTextSafely,
   formatHandleDisplay,
+  formatPriceRangeOrFixed,
   formatVnd,
   openInstagramWithMessage,
   sendAnonymousIgPing,
@@ -487,7 +488,7 @@ export function FloatingChatZalo({
     const itemsText =
       msg.matchedProducts && msg.matchedProducts.length > 0
         ? msg.matchedProducts
-            .map((p) => `- ${p.name} (~${formatVnd(p.priceMin || p.price)} – ${formatVnd(p.priceMax || p.price)})`)
+            .map((p) => `- ${p.name} (${formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)})`)
             .join('\n')
         : '';
     const drafted = itemsText
