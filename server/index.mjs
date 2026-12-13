@@ -26,6 +26,7 @@ import {
   getDbStatus,
   getEmailAlertConfig,
   getShopBundle,
+  getTelegramAlertConfig,
   getTopViewedProducts,
   getUploadedImage,
   incrementProductView,
@@ -46,6 +47,7 @@ import {
   updateShopSettings,
 } from './db.mjs';
 import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
+import { getTelegramNotifierStats, sendZeroPiiTelegramAlert } from './telegramNotifier.mjs';
 import {
   clearAllRooms,
   deleteRoom,
@@ -922,6 +924,14 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cors());
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  next();
+});
 app.use(express.json({ limit: '4mb' }));
 
 const ADMIN_COOKIE_NAME = 'ain_admin_session';
@@ -2190,23 +2200,46 @@ function scheduleAsyncZeroPiiEmail({ ip, source, itemSummary, itemCount, shop, r
     }
   }
   void (async () => {
-    try {
-      const emailCfg = await getEmailAlertConfig();
-      if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
-        if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
-      }
-      await sendZeroPiiAlertEmail({
-        config: emailCfg,
-        shop,
-        source,
-        itemSummary,
-        itemCount,
-        isTest: false,
-        replyUrl,
-      });
-    } catch {
-      // Non-fatal: web alert already delivered
-    }
+    await Promise.allSettled([
+      (async () => {
+        try {
+          const emailCfg = await getEmailAlertConfig();
+          if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
+            if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
+          }
+          await sendZeroPiiAlertEmail({
+            config: emailCfg,
+            shop,
+            source,
+            itemSummary,
+            itemCount,
+            isTest: false,
+            replyUrl,
+          });
+        } catch {
+          // Non-fatal: web alert already delivered
+        }
+      })(),
+      (async () => {
+        try {
+          const tgCfg = await getTelegramAlertConfig();
+          if (!tgCfg.enabled || !tgCfg.configured) {
+            if (!process.env.TELEGRAM_WEBHOOK_TEST_URL) return;
+          }
+          await sendZeroPiiTelegramAlert({
+            config: tgCfg,
+            shop,
+            source,
+            itemSummary,
+            itemCount,
+            isTest: false,
+            replyUrl,
+          });
+        } catch {
+          // Non-fatal: web alert already delivered
+        }
+      })(),
+    ]);
   })();
 }
 
@@ -2400,6 +2433,7 @@ app.post('/api/ping-alert', async (req, res) => {
       itemSummary,
       itemCount,
       shop: bundle?.shop,
+      replyUrl: `${resolvePublicOrigin(req)}/?adminTab=notifications`,
     });
   } catch {
     res.json({ ok: true, ephemeral: true });
@@ -2429,6 +2463,33 @@ app.post('/api/admin/email/test', requireAdmin, async (_req, res) => {
     res.status(500).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Không kiểm tra được gửi Email.',
+    });
+  }
+});
+
+app.post('/api/admin/telegram/test', requireAdmin, async (req, res) => {
+  try {
+    const [tgCfg, { bundle }] = await Promise.all([
+      getTelegramAlertConfig(),
+      getCachedShopBundle(getShopBundle),
+    ]);
+    const result = await sendZeroPiiTelegramAlert({
+      config: tgCfg,
+      shop: bundle?.shop,
+      source: 'test',
+      itemSummary: 'Kiểm tra kết nối Telegram Bot từ Quản trị AIN',
+      itemCount: 1,
+      isTest: true,
+      replyUrl: `${resolvePublicOrigin(req)}/?adminTab=notifications`,
+    });
+    res.status(result.ok ? 200 : 400).json({
+      ...result,
+      stats: getTelegramNotifierStats(),
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không kiểm tra được Telegram Bot.',
     });
   }
 });
@@ -2887,9 +2948,10 @@ app.get('/api/admin/audit-logs', requireOwner, async (req, res) => {
 
 app.get('/api/system/status', requireAdmin, async (_req, res) => {
   try {
-    const [dataHealth, aiStatus] = await Promise.all([
+    const [dataHealth, aiStatus, tgCfg] = await Promise.all([
       getDataHealthSummary(),
       Promise.resolve(sharedRouter.getStatus()),
+      getTelegramAlertConfig(),
     ]);
     const alertSnap = getUnreadAlertSnapshot();
     res.json({
@@ -2911,6 +2973,11 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
       },
       keepAlive: { ...keepAliveState },
       emailNotifier: getEmailNotifierStats(),
+      telegram: {
+        configured: tgCfg.configured,
+        enabled: tgCfg.enabled,
+        stats: getTelegramNotifierStats(),
+      },
       dataHealth,
     });
   } catch (err) {
@@ -3936,6 +4003,7 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
 
   app.use(
     express.static(DIST_DIR, {
+      maxAge: '7d',
       setHeaders: (res, filePath) => {
         if (/\.(html|js|css|mp3|json|webmanifest)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

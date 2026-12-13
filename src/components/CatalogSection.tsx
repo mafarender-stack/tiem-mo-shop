@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -40,6 +40,7 @@ interface CatalogSectionProps {
   storeFilter: StoreFilter;
   sortBy: SortOption;
   wishlistOnly: boolean;
+  inStockOnly?: boolean;
   wishlistCount: number;
   searchQuery: string;
   pickedIds: Set<string>;
@@ -49,6 +50,7 @@ interface CatalogSectionProps {
   onStoreFilterChange: (s: StoreFilter) => void;
   onSortChange: (s: SortOption) => void;
   onWishlistOnlyToggle: () => void;
+  onInStockOnlyToggle?: () => void;
   onSearchChange: (q: string) => void;
   onInspectProduct: (product: Product) => void;
   onQuickZalo: (product: Product) => void;
@@ -94,6 +96,7 @@ export function CatalogSection({
   storeFilter,
   sortBy,
   wishlistOnly,
+  inStockOnly = false,
   wishlistCount,
   searchQuery,
   pickedIds,
@@ -103,6 +106,7 @@ export function CatalogSection({
   onStoreFilterChange,
   onSortChange,
   onWishlistOnlyToggle,
+  onInStockOnlyToggle,
   onSearchChange,
   onInspectProduct,
   onQuickZalo,
@@ -113,6 +117,22 @@ export function CatalogSection({
   const [currentPage, setCurrentPage] = useState(1);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() || '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const compareProducts = (allProducts || products).filter((p) => compareIds.includes(p.id));
 
@@ -128,7 +148,7 @@ export function CatalogSection({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, budgetFilter, storeFilter, sortBy, wishlistOnly, searchQuery, products.length]);
+  }, [activeCategory, budgetFilter, storeFilter, sortBy, wishlistOnly, inStockOnly, searchQuery, products.length]);
 
   const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -173,9 +193,10 @@ export function CatalogSection({
             <div className="search-box">
               <Search size={15} />
               <input
+                ref={searchInputRef}
                 type="search"
                 className="search-input"
-                placeholder="Tìm ăn vặt, son tint, cardigan, nến thơm..."
+                placeholder="Tìm ăn vặt, son tint, cardigan... (gõ / để tìm nhanh)"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 aria-label="Tìm sản phẩm"
@@ -204,6 +225,18 @@ export function CatalogSection({
                 <Heart size={13} fill={wishlistOnly ? 'currentColor' : 'none'} />
                 <span>Yêu thích ({wishlistCount})</span>
               </button>
+              {onInStockOnlyToggle && (
+                <button
+                  type="button"
+                  className={`pill-btn subtle ${inStockOnly ? 'active' : ''}`}
+                  onClick={onInStockOnlyToggle}
+                  aria-pressed={inStockOnly}
+                  title="Lọc nhanh các mẫu đang có sẵn giao ngay tại VN"
+                >
+                  <Check size={13} />
+                  <span>Có sẵn giao ngay</span>
+                </button>
+              )}
               {wishlistCount > 0 && onShareWishlist && (
                 <button
                   type="button"

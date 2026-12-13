@@ -121,6 +121,14 @@ export function ProductModal({
   async function handleShareProduct() {
     if (!product) return;
     const shareUrl = `${window.location.origin}/?sp=${encodeURIComponent(product.id)}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: product.name, text: product.shortDesc || product.name, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
     const ok = await copyTextSafely(shareUrl);
     if (ok) {
       setCopiedShare(true);
@@ -128,7 +136,7 @@ export function ProductModal({
     }
     onToast?.(
       ok
-        ? `Đã chép link "${product.name}" để bạn gửi cho bạn bè!`
+        ? 'Đã sao chép link sản phẩm — gửi bạn bè sẽ hiện sẵn ảnh & giá!'
         : `Link sản phẩm: ${shareUrl}`,
     );
   }
@@ -266,7 +274,7 @@ export function ProductModal({
                     onClick={handleShareProduct}
                   >
                     {copiedShare ? <Check size={13} /> : <Share2 size={13} />}
-                    <span>{copiedShare ? 'Đã chép link' : 'Chia sẻ'}</span>
+                    <span>{copiedShare ? 'Đã chép link' : 'Chia sẻ link món'}</span>
                   </button>
                 )}
               </div>
@@ -387,7 +395,7 @@ export function ProductModal({
                 </button>
               </div>
               <span style={{ fontSize: '13.5px', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                Tạm tính: {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
+                Ước tính tham khảo: {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
               </span>
             </div>
 
@@ -508,7 +516,8 @@ export function ProductModal({
           )}
           <div className="lightbox-caption">
             {product.name}
-            {gallery.length > 1 ? ` · Ảnh ${safeIdx + 1}/${gallery.length}` : ''} · ✨ Ảnh minh họa
+            {gallery.length > 1 ? ` · Ảnh ${safeIdx + 1}/${gallery.length}` : ''}
+            {product.isRealPhoto === 1 ? ' · 📸 Ảnh thực tế từ AIN' : product.isRealPhoto === 0 ? ' · ✨ Ảnh minh họa' : ''}
           </div>
         </div>
       )}

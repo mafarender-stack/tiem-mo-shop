@@ -75,6 +75,7 @@ export function App() {
   const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [wishlistList, setWishlistList] = useState<string[]>(() => {
@@ -393,6 +394,7 @@ export function App() {
       if (budgetFilter === 'over400' && p.price <= 400000) return false;
       if (storeFilter !== 'all' && !(p.stores || []).includes(storeFilter)) return false;
       if (wishlistOnly && !wishlistIds.has(p.id)) return false;
+      if (inStockOnly && p.stockStatus !== 'in_stock') return false;
       if (q) {
         const hay = `${p.name} ${p.shortDesc} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -405,7 +407,7 @@ export function App() {
     if (sortBy === 'price_desc') return [...list].sort((a, b) => b.price - a.price);
     if (sortBy === 'name_asc') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
     return list;
-  }, [shopData.products, activeCategory, budgetFilter, storeFilter, wishlistOnly, wishlistIds, searchQuery, sortBy]);
+  }, [shopData.products, activeCategory, budgetFilter, storeFilter, wishlistOnly, inStockOnly, wishlistIds, searchQuery, sortBy]);
 
   const pickedIds = useMemo(
     () => new Set(inquiryItems.map((i) => i.product.id)),
@@ -728,6 +730,7 @@ export function App() {
                 storeFilter={storeFilter}
                 sortBy={sortBy}
                 wishlistOnly={wishlistOnly}
+                inStockOnly={inStockOnly}
                 wishlistCount={wishlistList.length}
                 searchQuery={searchQuery}
                 pickedIds={pickedIds}
@@ -737,6 +740,7 @@ export function App() {
                 onStoreFilterChange={setStoreFilter}
                 onSortChange={setSortBy}
                 onWishlistOnlyToggle={() => setWishlistOnly((v) => !v)}
+                onInStockOnlyToggle={() => setInStockOnly((v) => !v)}
                 onSearchChange={setSearchQuery}
                 onInspectProduct={handleInspectProduct}
                 onQuickZalo={(p) => handleQuickZalo(p, 1)}
