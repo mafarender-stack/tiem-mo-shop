@@ -374,9 +374,6 @@ async function ensureSchemaAndSeed() {
     'ALTER TABLE products ADD COLUMN is_real_photo INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE products ADD COLUMN variants_json TEXT',
     'ALTER TABLE products ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE shop_settings ADD COLUMN telegram_alerts_enabled INTEGER NOT NULL DEFAULT 1',
-    'ALTER TABLE shop_settings ADD COLUMN telegram_bot_token TEXT',
-    'ALTER TABLE shop_settings ADD COLUMN telegram_chat_id TEXT',
     "ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'",
   ]) {
     try {
@@ -1195,32 +1192,6 @@ export async function updateShopSettings(payload) {
     nextBrevoApiKey = payload.brevoApiKey.trim().slice(0, 200);
   }
 
-  let nextTelegramAlertsEnabled =
-    currentRow?.telegram_alerts_enabled == null
-      ? 1
-      : Number(currentRow.telegram_alerts_enabled)
-        ? 1
-        : 0;
-  if (typeof payload.telegramAlertsEnabled === 'boolean') {
-    nextTelegramAlertsEnabled = payload.telegramAlertsEnabled ? 1 : 0;
-  }
-
-  let nextTelegramChatId = String(currentRow?.telegram_chat_id || '').trim();
-  if (typeof payload.telegramChatId === 'string') {
-    const cleanChatId = payload.telegramChatId.trim().slice(0, 64);
-    if (cleanChatId && !/^-?\d{5,20}$/.test(cleanChatId)) {
-      throw new Error('Telegram Chat ID chỉ gồm số (có thể có dấu - với nhóm).');
-    }
-    nextTelegramChatId = cleanChatId;
-  }
-
-  let nextTelegramBotToken = String(currentRow?.telegram_bot_token || '');
-  if (payload.clearTelegramBotToken === true) {
-    nextTelegramBotToken = '';
-  } else if (typeof payload.telegramBotToken === 'string' && payload.telegramBotToken.trim()) {
-    nextTelegramBotToken = payload.telegramBotToken.trim().slice(0, 120);
-  }
-
   await exec(
     `UPDATE shop_settings
      SET name = ?, handle = ?, instagram_handle = ?, instagram_url = ?, instagram_qr_image = ?,
@@ -1229,7 +1200,6 @@ export async function updateShopSettings(payload) {
          location = ?, contact_note = ?, greeting = ?, external_order_url = ?,
          email_alerts_enabled = ?, notify_email = ?, smtp_user = ?, smtp_pass = ?,
          resend_api_key = ?, brevo_api_key = ?,
-         telegram_alerts_enabled = ?, telegram_bot_token = ?, telegram_chat_id = ?,
          krw_rate = ?, pick_fee_percent = ?, pick_fixed_fee = ?,
          promo_banner_enabled = ?, promo_banner_text = ?,
          cutoff_enabled = ?, cutoff_weekday = ?, cutoff_hour = ?, cutoff_label = ?,
@@ -1260,9 +1230,6 @@ export async function updateShopSettings(payload) {
       nextSmtpPass,
       nextResendApiKey,
       nextBrevoApiKey,
-      nextTelegramAlertsEnabled,
-      nextTelegramBotToken,
-      nextTelegramChatId,
       next.krwRate,
       next.pickFeePercent,
       next.pickFixedFee,
@@ -1430,30 +1397,11 @@ export async function getEmailAlertConfig() {
   };
 }
 
-export async function getTelegramAlertConfig() {
-  await initDb();
-  const row = await queryOne(
-    `SELECT telegram_alerts_enabled, telegram_bot_token, telegram_chat_id
-     FROM shop_settings WHERE id = 1`,
-  );
-  const enabled =
-    row?.telegram_alerts_enabled == null ? true : Boolean(Number(row.telegram_alerts_enabled));
-  const botToken = String(row?.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const chatId = String(row?.telegram_chat_id || process.env.TELEGRAM_CHAT_ID || '').trim();
-  return {
-    enabled,
-    botToken,
-    chatId,
-    configured: Boolean(botToken && chatId),
-  };
-}
-
 export async function getAdminShopSecrets() {
   await initDb();
-  const [row, emailCfg, tgCfg] = await Promise.all([
+  const [row, emailCfg] = await Promise.all([
     queryOne('SELECT external_order_url FROM shop_settings WHERE id = 1'),
     getEmailAlertConfig(),
-    getTelegramAlertConfig(),
   ]);
   return {
     externalOrderUrl: String(row?.external_order_url || '').trim(),
@@ -1464,9 +1412,6 @@ export async function getAdminShopSecrets() {
     hasResendApiKey: Boolean(emailCfg.resendApiKey),
     hasBrevoApiKey: Boolean(emailCfg.brevoApiKey),
     activeEmailChannel: emailCfg.activeChannel,
-    telegramAlertsEnabled: tgCfg.enabled,
-    telegramChatId: tgCfg.chatId,
-    hasTelegramBotToken: Boolean(tgCfg.botToken),
   };
 }
 
@@ -2093,15 +2038,7 @@ export async function restoreBackupSnapshot(backup, mode = 'merge') {
 
   if (backup.shop && typeof backup.shop === 'object' && overwrite) {
     const safeShop = { ...backup.shop };
-    for (const secretKey of [
-      'smtpPass',
-      'resendApiKey',
-      'brevoApiKey',
-      'smtpUser',
-      'notifyEmail',
-      'telegramBotToken',
-      'telegramChatId',
-    ]) {
+    for (const secretKey of ['smtpPass', 'resendApiKey', 'brevoApiKey', 'smtpUser', 'notifyEmail']) {
       delete safeShop[secretKey];
     }
     await updateShopSettings(safeShop);

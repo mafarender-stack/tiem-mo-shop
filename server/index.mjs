@@ -26,7 +26,6 @@ import {
   getDbStatus,
   getEmailAlertConfig,
   getShopBundle,
-  getTelegramAlertConfig,
   getTopViewedProducts,
   getUploadedImage,
   incrementProductView,
@@ -47,7 +46,6 @@ import {
   updateShopSettings,
 } from './db.mjs';
 import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
-import { getTelegramNotifierStats, sendZeroPiiTelegramAlert } from './telegramNotifier.mjs';
 import {
   clearAllRooms,
   deleteRoom,
@@ -2200,46 +2198,23 @@ function scheduleAsyncZeroPiiEmail({ ip, source, itemSummary, itemCount, shop, r
     }
   }
   void (async () => {
-    await Promise.allSettled([
-      (async () => {
-        try {
-          const emailCfg = await getEmailAlertConfig();
-          if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
-            if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
-          }
-          await sendZeroPiiAlertEmail({
-            config: emailCfg,
-            shop,
-            source,
-            itemSummary,
-            itemCount,
-            isTest: false,
-            replyUrl,
-          });
-        } catch {
-          // Non-fatal: web alert already delivered
-        }
-      })(),
-      (async () => {
-        try {
-          const tgCfg = await getTelegramAlertConfig();
-          if (!tgCfg.enabled || !tgCfg.configured) {
-            if (!process.env.TELEGRAM_WEBHOOK_TEST_URL) return;
-          }
-          await sendZeroPiiTelegramAlert({
-            config: tgCfg,
-            shop,
-            source,
-            itemSummary,
-            itemCount,
-            isTest: false,
-            replyUrl,
-          });
-        } catch {
-          // Non-fatal: web alert already delivered
-        }
-      })(),
-    ]);
+    try {
+      const emailCfg = await getEmailAlertConfig();
+      if (!emailCfg.enabled || emailCfg.activeChannel === 'none') {
+        if (!process.env.EMAIL_WEBHOOK_TEST_URL) return;
+      }
+      await sendZeroPiiAlertEmail({
+        config: emailCfg,
+        shop,
+        source,
+        itemSummary,
+        itemCount,
+        isTest: false,
+        replyUrl,
+      });
+    } catch {
+      // Non-fatal: web alert already delivered
+    }
   })();
 }
 
@@ -2463,33 +2438,6 @@ app.post('/api/admin/email/test', requireAdmin, async (_req, res) => {
     res.status(500).json({
       ok: false,
       error: err instanceof Error ? err.message : 'Không kiểm tra được gửi Email.',
-    });
-  }
-});
-
-app.post('/api/admin/telegram/test', requireAdmin, async (req, res) => {
-  try {
-    const [tgCfg, { bundle }] = await Promise.all([
-      getTelegramAlertConfig(),
-      getCachedShopBundle(getShopBundle),
-    ]);
-    const result = await sendZeroPiiTelegramAlert({
-      config: tgCfg,
-      shop: bundle?.shop,
-      source: 'test',
-      itemSummary: 'Kiểm tra kết nối Telegram Bot từ Quản trị AIN',
-      itemCount: 1,
-      isTest: true,
-      replyUrl: `${resolvePublicOrigin(req)}/?adminTab=notifications`,
-    });
-    res.status(result.ok ? 200 : 400).json({
-      ...result,
-      stats: getTelegramNotifierStats(),
-    });
-  } catch (err) {
-    res.status(500).json({
-      ok: false,
-      error: err instanceof Error ? err.message : 'Không kiểm tra được Telegram Bot.',
     });
   }
 });
@@ -2948,10 +2896,9 @@ app.get('/api/admin/audit-logs', requireOwner, async (req, res) => {
 
 app.get('/api/system/status', requireAdmin, async (_req, res) => {
   try {
-    const [dataHealth, aiStatus, tgCfg] = await Promise.all([
+    const [dataHealth, aiStatus] = await Promise.all([
       getDataHealthSummary(),
       Promise.resolve(sharedRouter.getStatus()),
-      getTelegramAlertConfig(),
     ]);
     const alertSnap = getUnreadAlertSnapshot();
     res.json({
@@ -2973,11 +2920,6 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
       },
       keepAlive: { ...keepAliveState },
       emailNotifier: getEmailNotifierStats(),
-      telegram: {
-        configured: tgCfg.configured,
-        enabled: tgCfg.enabled,
-        stats: getTelegramNotifierStats(),
-      },
       dataHealth,
     });
   } catch (err) {

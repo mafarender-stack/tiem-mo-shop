@@ -478,12 +478,6 @@ export function OwnerSettingsModal({
   const [activeEmailChannel, setActiveEmailChannel] = useState<'brevo' | 'resend' | 'gmail_smtp' | 'none'>('none');
   const [testingEmail, setTestingEmail] = useState(false);
   const [emailTestFeedback, setEmailTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [telegramAlertsEnabled, setTelegramAlertsEnabled] = useState(true);
-  const [telegramBotTokenInput, setTelegramBotTokenInput] = useState('');
-  const [telegramChatId, setTelegramChatId] = useState('');
-  const [hasTelegramBotToken, setHasTelegramBotToken] = useState(false);
-  const [testingTelegram, setTestingTelegram] = useState(false);
-  const [telegramTestFeedback, setTelegramTestFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
   const [krwRateInput, setKrwRateInput] = useState(String(shop.krwRate ?? 19.5));
   const [krwMarginInput, setKrwMarginInput] = useState(String(shop.krwMargin ?? 0));
@@ -692,10 +686,6 @@ export function OwnerSettingsModal({
     setSmtpPassInput('');
     setResendApiKeyInput('');
     setBrevoApiKeyInput('');
-    setTelegramAlertsEnabled(secrets.telegramAlertsEnabled !== false);
-    setTelegramChatId(String(secrets.telegramChatId || ''));
-    setHasTelegramBotToken(Boolean(secrets.hasTelegramBotToken));
-    setTelegramBotTokenInput('');
   }
 
   async function checkAdminSession() {
@@ -1837,9 +1827,6 @@ export function OwnerSettingsModal({
           ...(smtpPassInput.trim() ? { smtpPass: smtpPassInput.trim() } : {}),
           ...(resendApiKeyInput.trim() ? { resendApiKey: resendApiKeyInput.trim() } : {}),
           ...(brevoApiKeyInput.trim() ? { brevoApiKey: brevoApiKeyInput.trim() } : {}),
-          telegramAlertsEnabled,
-          telegramChatId: telegramChatId.trim(),
-          ...(telegramBotTokenInput.trim() ? { telegramBotToken: telegramBotTokenInput.trim() } : {}),
         }),
       });
       const data = await resp.json();
@@ -1889,43 +1876,6 @@ export function OwnerSettingsModal({
       setEmailTestFeedback({ ok: false, msg: 'Lỗi kết nối máy chủ khi gửi mail thử.' });
     } finally {
       setTestingEmail(false);
-    }
-  }
-
-  async function handleClearTelegramToken() {
-    setError('');
-    try {
-      const resp = await fetch('/api/shop/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clearTelegramBotToken: true }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không xóa được Telegram Bot Token.');
-      applyAdminSecrets(data.secrets);
-      onToast('Đã xoá Telegram Bot Token đã lưu.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không xóa được Telegram Bot Token.');
-    }
-  }
-
-  async function handleTestTelegram() {
-    setTestingTelegram(true);
-    setTelegramTestFeedback(null);
-    try {
-      const resp = await fetch('/api/admin/telegram/test', { method: 'POST' });
-      const data = await resp.json();
-      if (resp.ok && data.ok) {
-        const msg = 'Đã gửi tin nhắn thử tới Telegram thành công!';
-        setTelegramTestFeedback({ ok: true, msg });
-        onToast(msg);
-      } else {
-        setTelegramTestFeedback({ ok: false, msg: data.error || 'Chưa gửi được tin thử Telegram.' });
-      }
-    } catch {
-      setTelegramTestFeedback({ ok: false, msg: 'Lỗi kết nối máy chủ khi gửi thử Telegram.' });
-    } finally {
-      setTestingTelegram(false);
     }
   }
 
@@ -4101,94 +4051,6 @@ export function OwnerSettingsModal({
                       {emailTestFeedback && (
                         <span style={{ fontSize: '12px', fontWeight: 600, color: emailTestFeedback.ok ? '#13613c' : '#9c1c2f' }}>
                           {emailTestFeedback.msg}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="admin-hero-card">
-                    <div className="admin-hero-head">
-                      <div>
-                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <Send size={15} />
-                          <span>Thông báo tức thì qua Telegram Bot (Miễn phí · 0.5 giây nổ máy)</span>
-                        </strong>
-                        <p className="admin-hero-sub">
-                          Tạo bot miễn phí tại @BotFather → lấy Bot Token; nhắn @userinfobot lấy Chat ID; bấm /start vào bot của bạn.
-                        </p>
-                      </div>
-                      <span
-                        style={{
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                          padding: '4px 10px',
-                          borderRadius: '999px',
-                          background: hasTelegramBotToken && telegramChatId.trim() ? '#e6f7ee' : '#fff3cd',
-                          color: hasTelegramBotToken && telegramChatId.trim() ? '#13613c' : '#856404',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {hasTelegramBotToken && telegramChatId.trim() ? 'Đang bật: Telegram Bot' : 'Chưa gắn Telegram'}
-                      </span>
-                    </div>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={telegramAlertsEnabled}
-                        onChange={(e) => setTelegramAlertsEnabled(e.target.checked)}
-                      />
-                      <span>Bật báo tin Telegram ngay khi có khách nhắn chat / hỏi món / bấm giỏ</span>
-                    </label>
-
-                    <div className="admin-form-grid">
-                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                        Telegram Bot Token{' '}
-                        {hasTelegramBotToken && (
-                          <button
-                            type="button"
-                            onClick={handleClearTelegramToken}
-                            style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
-                          >
-                            (Xoá Token)
-                          </button>
-                        )}
-                        <input
-                          type="password"
-                          className="chat-input"
-                          style={{ marginTop: '4px' }}
-                          value={telegramBotTokenInput}
-                          onChange={(e) => setTelegramBotTokenInput(e.target.value)}
-                          placeholder={hasTelegramBotToken ? 'Đã lưu Bot Token (để trống nếu giữ nguyên)' : 'Dán Bot Token từ @BotFather...'}
-                        />
-                      </label>
-                      <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                        Telegram Chat ID
-                        <input
-                          type="text"
-                          className="chat-input"
-                          style={{ marginTop: '4px' }}
-                          value={telegramChatId}
-                          onChange={(e) => setTelegramChatId(e.target.value)}
-                          placeholder="Ví dụ: 123456789 hoặc -100..."
-                        />
-                      </label>
-                    </div>
-
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
-                      <button
-                        type="button"
-                        className="btn-pick-card"
-                        style={{ fontSize: '12.5px', padding: '7px 14px' }}
-                        disabled={testingTelegram}
-                        onClick={handleTestTelegram}
-                      >
-                        <Send size={13} />
-                        <span>{testingTelegram ? 'Đang gửi thử...' : 'Gửi thử Telegram ngay'}</span>
-                      </button>
-                      {telegramTestFeedback && (
-                        <span style={{ fontSize: '12px', fontWeight: 600, color: telegramTestFeedback.ok ? '#13613c' : '#9c1c2f' }}>
-                          {telegramTestFeedback.msg}
                         </span>
                       )}
                     </div>
