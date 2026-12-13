@@ -26,7 +26,7 @@ import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 const PAGE_SIZE = 3;
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
-export type SortOption = 'featured' | 'price_asc' | 'price_desc' | 'name_asc';
+export type SortOption = 'featured' | 'views_desc' | 'price_asc' | 'price_desc' | 'name_asc';
 export type StoreFilter = 'all' | StoreId;
 
 interface CatalogSectionProps {
@@ -250,6 +250,7 @@ export function CatalogSection({
                 onChange={(e) => onSortChange(e.target.value as SortOption)}
               >
                 <option value="featured">Sắp xếp: Nổi bật</option>
+                <option value="views_desc">Xem nhiều nhất</option>
                 <option value="price_asc">Giá: Thấp → Cao</option>
                 <option value="price_desc">Giá: Cao → Thấp</option>
                 <option value="name_asc">Tên A → Z</option>

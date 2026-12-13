@@ -121,6 +121,7 @@ export interface Product {
   stockStatus?: ProductStockStatus;
   isRealPhoto?: number;
   variants?: ProductVariant[];
+  viewCount?: number;
   isActive?: boolean;
   isCustomPick?: boolean;
   customStoreName?: string;

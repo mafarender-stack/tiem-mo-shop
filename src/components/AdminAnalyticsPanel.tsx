@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, MapPin, Package, RefreshCw, TrendingUp, Truck } from 'lucide-react';
+import { BarChart3, Eye, MapPin, Package, RefreshCw, RotateCcw, TrendingUp, Truck } from 'lucide-react';
 import { formatVnd } from '../utils/instagram';
+
+interface TopViewedProductItem {
+  id: string;
+  name: string;
+  category: string;
+  image: string;
+  price: number;
+  viewCount: number;
+}
 
 interface SalesAnalyticsData {
   ok: boolean;
@@ -8,6 +17,8 @@ interface SalesAnalyticsData {
   totalItems: number;
   totalRevenue: number;
   avgOrderValue: number;
+  totalViews?: number;
+  topViewed?: TopViewedProductItem[];
   byDate: Array<{ date: string; count: number; revenue: number }>;
   byProvince: Array<{ province: string; count: number; revenue: number }>;
   byDelivery: Array<{ method: string; count: number }>;
@@ -16,11 +27,13 @@ interface SalesAnalyticsData {
 
 interface AdminAnalyticsPanelProps {
   refreshTrigger?: number;
+  isOwner?: boolean;
 }
 
-export function AdminAnalyticsPanel({ refreshTrigger = 0 }: AdminAnalyticsPanelProps) {
+export function AdminAnalyticsPanel({ refreshTrigger = 0, isOwner = false }: AdminAnalyticsPanelProps) {
   const [data, setData] = useState<SalesAnalyticsData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resettingViews, setResettingViews] = useState(false);
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
@@ -38,6 +51,23 @@ export function AdminAnalyticsPanel({ refreshTrigger = 0 }: AdminAnalyticsPanelP
     loadAnalytics();
   }, [loadAnalytics, refreshTrigger]);
 
+  async function handleResetViewCounts() {
+    if (!window.confirm('Đặt lại toàn bộ bộ đếm lượt xem sản phẩm về 0? (Không ảnh hưởng đơn đã xác nhận)')) {
+      return;
+    }
+    setResettingViews(true);
+    try {
+      const res = await fetch('/api/admin/views/reset', { method: 'POST' }).then((r) => r.json());
+      if (res?.ok) {
+        await loadAnalytics();
+      }
+    } catch {
+      // ignore
+    } finally {
+      setResettingViews(false);
+    }
+  }
+
   if (!data && loading) {
     return (
       <div className="analytics-card" style={{ textAlign: 'center', padding: '18px', color: 'var(--ink-muted)' }}>
@@ -51,6 +81,9 @@ export function AdminAnalyticsPanel({ refreshTrigger = 0 }: AdminAnalyticsPanelP
   const maxDateRev = Math.max(1, ...data.byDate.map((d) => d.revenue));
   const maxProvCount = Math.max(1, ...data.byProvince.map((p) => p.count));
   const maxItemCount = Math.max(1, ...data.topItems.map((t) => t.count));
+  const topViewed = Array.isArray(data.topViewed) ? data.topViewed : [];
+  const totalViews = Number(data.totalViews || 0);
+  const maxViewCount = Math.max(1, ...topViewed.map((v) => v.viewCount));
 
   return (
     <div className="analytics-panel">
@@ -88,6 +121,62 @@ export function AdminAnalyticsPanel({ refreshTrigger = 0 }: AdminAnalyticsPanelP
           <span>Tổng số món</span>
           <strong>{data.totalItems}</strong>
         </div>
+        <div className="analytics-kpi">
+          <span>Lượt xem sản phẩm</span>
+          <strong>{totalViews.toLocaleString('vi-VN')}</strong>
+        </div>
+      </div>
+
+      <div className="analytics-chart-box" style={{ marginTop: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+          <div className="analytics-chart-title" style={{ marginBottom: 0 }}>
+            <Eye size={13} />
+            <span>Top mẫu khách xem nhiều nhất (Ẩn danh · 0% cookie)</span>
+          </div>
+          {isOwner && totalViews > 0 && (
+            <button
+              type="button"
+              className="btn-pick-card"
+              style={{ padding: '4px 9px', fontSize: '11.5px', color: '#a1253a' }}
+              disabled={resettingViews}
+              onClick={handleResetViewCounts}
+            >
+              <RotateCcw size={11} />
+              <span>{resettingViews ? 'Đang đặt lại...' : 'Đặt lại bộ đếm'}</span>
+            </button>
+          )}
+        </div>
+        {totalViews === 0 || topViewed.length === 0 ? (
+          <p className="analytics-empty" style={{ margin: 0 }}>
+            Chưa có lượt bấm xem từ khách (lượt xem khi đăng nhập Chủ shop tự động không tính).
+          </p>
+        ) : (
+          <div className="analytics-hbars">
+            {topViewed.slice(0, 8).map((it) => (
+              <div key={it.id} className="analytics-hbar-row">
+                <div className="analytics-hbar-meta" style={{ alignItems: 'center' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', minWidth: 0, overflow: 'hidden' }}>
+                    {it.image && (
+                      <img
+                        src={it.image}
+                        alt={it.name}
+                        style={{ width: '24px', height: '24px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                    )}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.name}</span>
+                  </span>
+                  <strong style={{ flexShrink: 0 }}>{it.viewCount} lượt xem</strong>
+                </div>
+                <div className="analytics-hbar-track">
+                  <div
+                    className="analytics-hbar-fill is-gold"
+                    style={{ width: `${it.viewCount > 0 ? Math.max(8, Math.round((it.viewCount / maxViewCount) * 100)) : 0}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {data.totalOrders > 0 && (

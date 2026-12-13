@@ -26,7 +26,9 @@ import {
   getDbStatus,
   getEmailAlertConfig,
   getShopBundle,
+  getTopViewedProducts,
   getUploadedImage,
+  incrementProductView,
   initDb,
   listAdminAuditLogs,
   listAdminUsers,
@@ -34,6 +36,7 @@ import {
   listCombosAdmin,
   listConfirmedSales,
   recordAdminAudit,
+  resetProductViewCounts,
   restoreBackupSnapshot,
   revokeAdminSession,
   saveUploadedImage,
@@ -2059,6 +2062,30 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.post('/api/products/:id/view', async (req, res) => {
+  try {
+    const token = extractAdminToken(req);
+    if (token) {
+      const adminSession = await getAdminSession(token).catch(() => null);
+      if (adminSession) {
+        return res.json({ ok: true, counted: false, reason: 'admin_skipped' });
+      }
+    }
+    const result = await incrementProductView(req.params.id);
+    if (!result) {
+      return res.status(404).json({ ok: false, error: 'Không tìm thấy sản phẩm.' });
+    }
+    return res.json({
+      ok: true,
+      counted: true,
+      productId: String(req.params.id),
+      viewCount: result.viewCount,
+    });
+  } catch {
+    return res.status(500).json({ ok: false, error: 'Không ghi nhận được lượt xem.' });
+  }
+});
+
 app.delete('/api/products/:id', requireOwner, async (req, res) => {
   try {
     await deleteProduct(req.params.id);
@@ -2508,7 +2535,10 @@ app.delete('/api/admin/sales/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/sales/analytics', requireAdmin, async (_req, res) => {
   try {
-    const { sales, summary } = await listConfirmedSales();
+    const [{ sales, summary }, viewStats] = await Promise.all([
+      listConfirmedSales(),
+      getTopViewedProducts(10),
+    ]);
     const totalOrders = summary.totalOrders;
     const totalRevenue = summary.totalRevenue;
     const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
@@ -2561,9 +2591,28 @@ app.get('/api/admin/sales/analytics', requireAdmin, async (_req, res) => {
       byProvince: (summary.byProvince || []).slice(0, 8),
       byDelivery,
       topItems,
+      totalViews: viewStats.totalViews,
+      topViewed: viewStats.items,
     });
   } catch {
     res.status(500).json({ ok: false, error: 'Không tính được thống kê phân tích.' });
+  }
+});
+
+app.post('/api/admin/views/reset', requireOwner, async (req, res) => {
+  try {
+    await resetProductViewCounts();
+    invalidateShopCache();
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'reset_view_counts',
+      target: 'products',
+      detail: 'Đặt lại bộ đếm lượt xem sản phẩm ẩn danh về 0',
+    });
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Không đặt lại được bộ đếm lượt xem.' });
   }
 });
 

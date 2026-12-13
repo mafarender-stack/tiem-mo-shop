@@ -185,6 +185,7 @@ async function ensureSchemaAndSeed() {
       tags_json TEXT NOT NULL,
       image TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
+      view_count INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -372,6 +373,7 @@ async function ensureSchemaAndSeed() {
     "ALTER TABLE products ADD COLUMN stock_status TEXT NOT NULL DEFAULT 'pick'",
     'ALTER TABLE products ADD COLUMN is_real_photo INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE products ADD COLUMN variants_json TEXT',
+    'ALTER TABLE products ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'",
   ]) {
     try {
@@ -795,6 +797,7 @@ function rowToProduct(row) {
     stockStatus: sanitizeStockStatus(row.stock_status, 'pick'),
     isRealPhoto: sanitizeIsRealPhoto(row.is_real_photo, 0),
     variants: sanitizeVariants(safeJsonParse(row.variants_json, [])),
+    viewCount: Math.max(0, Number(row.view_count || 0)),
     isActive: Number(row.is_active ?? 1) === 1,
   };
 }
@@ -2079,4 +2082,47 @@ export async function restoreBackupSnapshot(backup, mode = 'merge') {
   }
 
   return { restoredProducts, restoredCombos, restoredSettings, mode: overwrite ? 'overwrite' : 'merge' };
+}
+
+export async function incrementProductView(id) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return null;
+  const res = await exec(
+    'UPDATE products SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ? AND is_active = 1',
+    [cleanId],
+  );
+  if (!res.changes) return null;
+  const row = await queryOne(
+    'SELECT COALESCE(view_count, 0) AS view_count FROM products WHERE id = ? AND is_active = 1',
+    [cleanId],
+  );
+  if (!row) return null;
+  return { ok: true, viewCount: Math.max(0, Number(row.view_count || 0)) };
+}
+
+export async function getTopViewedProducts(limit = 10) {
+  const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
+  const [sumRow, rows] = await Promise.all([
+    queryOne('SELECT COALESCE(SUM(COALESCE(view_count, 0)), 0) AS total_views FROM products'),
+    queryAll(
+      'SELECT id, name, category, image, price, COALESCE(view_count, 0) AS view_count FROM products ORDER BY COALESCE(view_count, 0) DESC, sort_order ASC LIMIT ?',
+      [safeLimit],
+    ),
+  ]);
+  return {
+    totalViews: Math.max(0, Number(sumRow?.total_views || 0)),
+    items: (rows || []).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      category: String(r.category),
+      image: String(r.image || ''),
+      price: Number(r.price || 0),
+      viewCount: Math.max(0, Number(r.view_count || 0)),
+    })),
+  };
+}
+
+export async function resetProductViewCounts() {
+  await exec('UPDATE products SET view_count = 0');
+  return { ok: true };
 }

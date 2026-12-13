@@ -2846,8 +2846,11 @@ export function OwnerSettingsModal({
                             <span style={{ fontWeight: 600, fontSize: '13.5px' }}>{p.name}</span>
                             {isHidden && <span className="admin-hidden-badge">Đang tạm ẩn</span>}
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                            {formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)} / {p.unit}
+                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span>{formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)} / {p.unit}</span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', color: 'var(--ain-burgundy)' }}>
+                              <Eye size={12} /> {p.viewCount || 0} lượt xem
+                            </span>
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>
@@ -2912,7 +2915,10 @@ export function OwnerSettingsModal({
                   </div>
                 </div>
 
-                <AdminAnalyticsPanel refreshTrigger={sales.length} />
+                <AdminAnalyticsPanel
+                  refreshTrigger={sales.length}
+                  isOwner={adminUser?.role !== 'staff'}
+                />
 
                 <div className="channel-status-strip" style={{ marginBottom: 0 }}>
                   <div className="channel-status-pill">

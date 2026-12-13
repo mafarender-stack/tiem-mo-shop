@@ -331,10 +331,28 @@ export function App() {
 
   const wishlistIds = useMemo(() => new Set(wishlistList), [wishlistList]);
 
+  function trackAnonymousProductView(productId: string) {
+    if (!productId || isAdmin) return;
+    try {
+      const raw = sessionStorage.getItem('ain_viewed_prods_v1');
+      const seen: string[] = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(seen) && seen.includes(productId)) return;
+      const next = Array.isArray(seen) ? [...seen.slice(-99), productId] : [productId];
+      sessionStorage.setItem('ain_viewed_prods_v1', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    fetch(`/api/products/${encodeURIComponent(productId)}/view`, {
+      method: 'POST',
+      keepalive: true,
+    }).catch(() => {});
+  }
+
   function handleInspectProduct(product: Product) {
     setInspectProduct(product);
     if (!product.isCustomPick) {
       setRecentIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 6));
+      trackAnonymousProductView(product.id);
     }
   }
 
@@ -382,6 +400,7 @@ export function App() {
       return true;
     });
 
+    if (sortBy === 'views_desc') return [...list].sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
     if (sortBy === 'price_asc') return [...list].sort((a, b) => a.price - b.price);
     if (sortBy === 'price_desc') return [...list].sort((a, b) => b.price - a.price);
     if (sortBy === 'name_asc') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
