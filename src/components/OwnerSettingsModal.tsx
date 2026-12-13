@@ -45,6 +45,7 @@ import type {
   StoreId,
 } from '../types';
 import { formatPriceRangeOrFixed, formatVnd, getPriceNoteLabel } from '../utils/instagram';
+import { compressImageToOptimizedWebpDataUrl, formatBytesCompact } from '../utils/imageCompress';
 import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
 import { playShopOrderChime, showLocalOrderNotification } from '../utils/webPush';
@@ -381,34 +382,6 @@ async function renderCroppedHeroDataUrl(
   return encoded.startsWith('data:image/') ? encoded : canvas.toDataURL('image/jpeg', 0.86);
 }
 
-async function compressImageToDataUrl(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Không đọc được tệp ảnh này.'));
-      el.src = objectUrl;
-    });
-    const maxDim = 900;
-    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Trình duyệt không hỗ trợ nén ảnh.');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-    const webpUrl = canvas.toDataURL('image/webp', 0.85);
-    return webpUrl.startsWith('data:image/webp') ? webpUrl : canvas.toDataURL('image/jpeg', 0.84);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
 export function OwnerSettingsModal({
   open,
   initialTab,
@@ -496,6 +469,11 @@ export function OwnerSettingsModal({
   const [cutoffWeekday, setCutoffWeekday] = useState(Number(shop.cutoffWeekday ?? 1));
   const [cutoffHour, setCutoffHour] = useState(Number(shop.cutoffHour ?? 21));
   const [cutoffLabel, setCutoffLabel] = useState(shop.cutoffLabel || 'Đợt pick Hàn kế tiếp');
+  const [perkEnabled, setPerkEnabled] = useState(shop.perkEnabled !== false);
+  const [perkThresholdInput, setPerkThresholdInput] = useState(String(shop.perkThreshold ?? 500000));
+  const [perkLabelInput, setPerkLabelInput] = useState(
+    shop.perkLabel || 'Miễn phí gói quà & viết thiệp tay chuẩn Hàn',
+  );
   const [quickRepliesText, setQuickRepliesText] = useState(() =>
     (shop.quickReplies && shop.quickReplies.length > 0
       ? shop.quickReplies
@@ -761,6 +739,9 @@ export function OwnerSettingsModal({
     setCutoffWeekday(Number(shop.cutoffWeekday ?? 1));
     setCutoffHour(Number(shop.cutoffHour ?? 21));
     setCutoffLabel(shop.cutoffLabel || 'Đợt pick Hàn kế tiếp');
+    setPerkEnabled(shop.perkEnabled !== false);
+    setPerkThresholdInput(String(shop.perkThreshold ?? 500000));
+    setPerkLabelInput(shop.perkLabel || 'Miễn phí gói quà & viết thiệp tay chuẩn Hàn');
     setQuickRepliesText(
       (shop.quickReplies && shop.quickReplies.length > 0
         ? shop.quickReplies
@@ -1355,12 +1336,20 @@ export function OwnerSettingsModal({
     setError('');
     try {
       const uploadedUrls: string[] = [];
+      let totalOrig = 0;
+      let totalComp = 0;
       for (const file of files.slice(0, 8)) {
-        const dataUrl = await compressImageToDataUrl(file);
+        const opt = await compressImageToOptimizedWebpDataUrl(file, {
+          maxDim: 1100,
+          maxBytes: 220_000,
+          fillBg: '#ffffff',
+        });
+        totalOrig += opt.originalBytes;
+        totalComp += opt.compressedBytes;
         const resp = await fetch('/api/admin/upload-image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dataUrl }),
+          body: JSON.stringify({ dataUrl: opt.dataUrl }),
         });
         const data = await resp.json();
         if (!resp.ok || !data.ok) {
@@ -1376,7 +1365,10 @@ export function OwnerSettingsModal({
         setFormImage(finalGallery[0]);
         return finalGallery;
       });
-      onToast(`Đã tải ${uploadedUrls.length} ảnh góc máy lên Turso Cloud thành công!`);
+      const pct = totalOrig > 0 ? Math.max(0, Math.round((1 - totalComp / totalOrig) * 100)) : 0;
+      onToast(
+        `Đã tối ưu WebP (${formatBytesCompact(totalOrig)} → ${formatBytesCompact(totalComp)}, giảm ${pct}%) và tải ${uploadedUrls.length} ảnh lên Turso Cloud!`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi tải ảnh lên.');
     } finally {
@@ -1606,22 +1598,27 @@ export function OwnerSettingsModal({
     else setUploadingAvatar(true);
     setError('');
     try {
-      const dataUrl = await compressImageToDataUrl(file);
+      const opt = await compressImageToOptimizedWebpDataUrl(file, {
+        maxDim: 640,
+        maxBytes: 150_000,
+        fillBg: '#ffffff',
+      });
       const resp = await fetch('/api/admin/upload-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl }),
+        body: JSON.stringify({ dataUrl: opt.dataUrl }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok || !data.url) {
         throw new Error(data.error || 'Không tải được ảnh lên.');
       }
+      const savingsMsg = `${formatBytesCompact(opt.originalBytes)} → ${formatBytesCompact(opt.compressedBytes)}, giảm ${opt.savedPercent}%`;
       if (kind === 'logo') {
         setLogoImage(data.url);
-        onToast('Đã tải ảnh Logo mới — bấm "Lưu cài đặt shop" để áp dụng toàn web!');
+        onToast(`Đã tối ưu WebP ảnh Logo (${savingsMsg}) — bấm "Lưu cài đặt shop" để áp dụng!`);
       } else {
         setAvatarImage(data.url);
-        onToast('Đã tải ảnh AVT mới — bấm "Lưu cài đặt shop" để áp dụng ngay!');
+        onToast(`Đã tối ưu WebP ảnh AVT (${savingsMsg}) — bấm "Lưu cài đặt shop" để áp dụng!`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi tải ảnh thương hiệu.');
@@ -1817,6 +1814,9 @@ export function OwnerSettingsModal({
           cutoffWeekday,
           cutoffHour,
           cutoffLabel,
+          perkEnabled,
+          perkThreshold: Number(perkThresholdInput || 500000),
+          perkLabel: perkLabelInput.trim(),
           quickReplies: quickRepliesText
             .split('\n')
             .map((x) => x.trim())
@@ -4242,6 +4242,55 @@ export function OwnerSettingsModal({
                             style={{ marginTop: '4px' }}
                             value={cutoffHour}
                             onChange={(e) => setCutoffHour(Math.max(0, Math.min(23, Number(e.target.value) || 0)))}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="admin-hero-card">
+                    <div className="admin-hero-head">
+                      <div>
+                        <strong style={{ fontSize: '13.5px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Gift size={15} />
+                          <span>Mốc ưu đãi trong Giỏ chọn món</span>
+                        </strong>
+                        <p className="admin-hero-sub">
+                          Hiển thị thanh tiến độ khích lệ khách gom đủ mức tham khảo (vd: miễn phí gói quà &amp; viết thiệp tay).
+                        </p>
+                      </div>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600 }}>
+                        <input
+                          type="checkbox"
+                          checked={perkEnabled}
+                          onChange={(e) => setPerkEnabled(e.target.checked)}
+                        />
+                        <span>Bật thanh ưu đãi</span>
+                      </label>
+                    </div>
+                    {perkEnabled && (
+                      <div className="admin-form-grid">
+                        <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                          Mốc giá trị tham khảo (VND)
+                          <input
+                            type="number"
+                            min={50000}
+                            step={50000}
+                            className="chat-input"
+                            style={{ marginTop: '4px' }}
+                            value={perkThresholdInput}
+                            onChange={(e) => setPerkThresholdInput(e.target.value)}
+                          />
+                        </label>
+                        <label style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                          Nội dung quà / ưu đãi kèm theo
+                          <input
+                            type="text"
+                            className="chat-input"
+                            style={{ marginTop: '4px' }}
+                            value={perkLabelInput}
+                            onChange={(e) => setPerkLabelInput(e.target.value)}
+                            placeholder="Miễn phí gói quà & viết thiệp tay chuẩn Hàn"
                           />
                         </label>
                       </div>

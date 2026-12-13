@@ -31,6 +31,9 @@ export interface ShopInfo {
   vacationEnabled?: boolean;
   vacationMessage?: string;
   krwMargin?: number;
+  perkEnabled?: boolean;
+  perkThreshold?: number;
+  perkLabel?: string;
   proofGallery?: ProofGalleryItem[];
 }
 

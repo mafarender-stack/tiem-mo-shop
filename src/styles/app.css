@@ -5361,3 +5361,69 @@ html[data-theme='dark'] .ecard-modal-grid .story-preview-wrap {
   background: var(--bg-paper);
   border-left-color: var(--border-warm);
 }
+
+.cart-perk-card {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: #fff7f8;
+  border: 1px solid #f0cfd6;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cart-perk-card.is-reached {
+  background: #eef9f2;
+  border-color: #a6dfc0;
+}
+
+.cart-perk-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.8px;
+  line-height: 1.4;
+  color: var(--ain-burgundy);
+}
+
+.cart-perk-card.is-reached .cart-perk-head {
+  color: #13613c;
+}
+
+.cart-perk-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(143, 21, 38, 0.12);
+  overflow: hidden;
+}
+
+.cart-perk-card.is-reached .cart-perk-track {
+  background: rgba(19, 97, 60, 0.16);
+}
+
+.cart-perk-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b82942, #e06a80);
+  transition: width 0.25s ease;
+}
+
+.cart-perk-card.is-reached .cart-perk-fill {
+  background: linear-gradient(90deg, #1b8a53, #35b474);
+}
+
+:root[data-theme='dark'] .cart-perk-card {
+  background: rgba(143, 21, 38, 0.14);
+  border-color: rgba(240, 175, 190, 0.26);
+}
+
+:root[data-theme='dark'] .cart-perk-card.is-reached {
+  background: rgba(25, 118, 70, 0.2);
+  border-color: rgba(130, 224, 174, 0.34);
+}
+
+:root[data-theme='dark'] .cart-perk-card.is-reached .cart-perk-head {
+  color: #8be2b4;
+}

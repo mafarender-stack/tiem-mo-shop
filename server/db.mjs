@@ -374,6 +374,9 @@ async function ensureSchemaAndSeed() {
     'ALTER TABLE products ADD COLUMN is_real_photo INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE products ADD COLUMN variants_json TEXT',
     'ALTER TABLE products ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE shop_settings ADD COLUMN perk_enabled INTEGER NOT NULL DEFAULT 1',
+    'ALTER TABLE shop_settings ADD COLUMN perk_threshold INTEGER NOT NULL DEFAULT 500000',
+    'ALTER TABLE shop_settings ADD COLUMN perk_label TEXT',
     "ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'",
   ]) {
     try {
@@ -742,6 +745,10 @@ function rowToShop(row) {
       String(row.vacation_message || '').trim() ||
       'Shop tạm nghỉ nhận đợt vài ngày — khách vẫn xem mẫu & nhắn giữ đơn cho đợt sau nhé!',
     krwMargin: clampNum(row.krw_margin, 0, 5, 0.5),
+    perkEnabled: row.perk_enabled == null ? true : Number(row.perk_enabled) === 1,
+    perkThreshold: Math.round(clampNum(row.perk_threshold, 50000, 20000000, 500000)),
+    perkLabel:
+      String(row.perk_label || '').trim() || 'Miễn phí gói quà & viết thiệp tay chuẩn Hàn',
     proofGallery: sanitizeProofGallery(
       typeof row.proof_gallery_json === 'string'
         ? safeJsonParse(row.proof_gallery_json, [])
@@ -1142,6 +1149,18 @@ export async function updateShopSettings(payload) {
   if (payload.krwMargin != null) {
     next.krwMargin = Number(clampNum(payload.krwMargin, 0, 5, next.krwMargin).toFixed(2));
   }
+  if (typeof payload.perkEnabled === 'boolean') {
+    next.perkEnabled = payload.perkEnabled;
+  }
+  if (payload.perkThreshold != null) {
+    next.perkThreshold = Math.round(
+      clampNum(payload.perkThreshold, 50000, 20000000, next.perkThreshold),
+    );
+  }
+  if (typeof payload.perkLabel === 'string') {
+    const cleanPerkLabel = payload.perkLabel.trim().slice(0, 140);
+    if (cleanPerkLabel) next.perkLabel = cleanPerkLabel;
+  }
   if (Array.isArray(payload.proofGallery)) {
     next.proofGallery = sanitizeProofGallery(payload.proofGallery);
   }
@@ -1204,7 +1223,8 @@ export async function updateShopSettings(payload) {
          promo_banner_enabled = ?, promo_banner_text = ?,
          cutoff_enabled = ?, cutoff_weekday = ?, cutoff_hour = ?, cutoff_label = ?,
          quick_replies_json = ?,
-         vacation_enabled = ?, vacation_message = ?, krw_margin = ?, proof_gallery_json = ?,
+         vacation_enabled = ?, vacation_message = ?, krw_margin = ?,
+         perk_enabled = ?, perk_threshold = ?, perk_label = ?, proof_gallery_json = ?,
          updated_at = ?
      WHERE id = 1`,
     [
@@ -1243,6 +1263,9 @@ export async function updateShopSettings(payload) {
       next.vacationEnabled ? 1 : 0,
       next.vacationMessage,
       next.krwMargin,
+      next.perkEnabled ? 1 : 0,
+      next.perkThreshold,
+      next.perkLabel,
       JSON.stringify(next.proofGallery || []),
       new Date().toISOString(),
     ],

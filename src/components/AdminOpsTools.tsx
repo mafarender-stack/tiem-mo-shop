@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { CategoryItem, ProofGalleryItem, ShopInfo } from '../types';
-import { compressImageToWebpFile } from '../utils/imageCompress';
+import { compressImageToOptimizedWebpDataUrl, formatBytesCompact } from '../utils/imageCompress';
 
 interface AdminUserAccount {
   id: number;
@@ -37,15 +37,6 @@ interface AdminOpsToolsProps {
   categories: CategoryItem[];
   onCatalogRefresh: () => void;
   onToast: (msg: string) => void;
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result || ''));
-    r.onerror = () => reject(new Error('Không đọc được ảnh.'));
-    r.readAsDataURL(file);
-  });
 }
 
 export function AdminOpsTools({
@@ -123,12 +114,14 @@ export function AdminOpsTools({
     if (!file) return;
     setProofUploading(true);
     try {
-      const webp = await compressImageToWebpFile(file, 1400, 0.84);
-      const dataUrl = await fileToDataUrl(webp);
+      const optimized = await compressImageToOptimizedWebpDataUrl(file, {
+        maxDim: 1400,
+        maxBytes: 260_000,
+      });
       const upRes = await fetch('/api/admin/upload-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dataUrl }),
+        body: JSON.stringify({ dataUrl: optimized.dataUrl }),
       }).then((r) => r.json());
       if (!upRes?.ok || !upRes.url) throw new Error(upRes?.error || 'Không tải ảnh lên được.');
 
@@ -140,7 +133,10 @@ export function AdminOpsTools({
         dateLabel: proofDate.trim() || new Date().toLocaleDateString('vi-VN'),
       };
       const nextList = [entry, ...proofs].slice(0, 16);
-      await saveProofList(nextList, 'Đã đăng ảnh đi pick & bill thật lên trang chủ!');
+      await saveProofList(
+        nextList,
+        `Đã tối ưu WebP (${formatBytesCompact(optimized.originalBytes)} → ${formatBytesCompact(optimized.compressedBytes)}) & đăng ảnh đi pick thật lên trang chủ!`,
+      );
       setProofCaption('');
       setProofDate('');
     } catch (err) {

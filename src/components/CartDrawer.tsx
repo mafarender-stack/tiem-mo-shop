@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   FileText,
+  Gift,
   Instagram,
   MessageCircle,
   Minus,
@@ -63,6 +64,12 @@ export function CartDrawer({
 
   const cartSummaryLine = items.map((it) => `${it.quantity}x ${it.product.name}`).join(', ');
   const igTarget = shop.instagramHandle || shop.handle || 'ain2026_';
+  const perkEnabled = shop.perkEnabled !== false;
+  const perkThreshold = Math.max(50000, Number(shop.perkThreshold || 500000));
+  const perkLabel = shop.perkLabel || 'Miễn phí gói quà & viết thiệp tay chuẩn Hàn';
+  const perkRemaining = Math.max(0, perkThreshold - totalVnd);
+  const perkPct = Math.min(100, Math.round((totalVnd / perkThreshold) * 100));
+  const perkReached = items.length > 0 && perkRemaining === 0;
 
   async function handleSendCartToIg() {
     if (items.length === 0) return;
@@ -146,6 +153,32 @@ export function CartDrawer({
               Website chỉ trưng bày &amp; gom món hỏi tư vấn — <strong>KHÔNG chốt đơn</strong>, <strong>KHÔNG thanh toán trực tuyến</strong> và <strong>KHÔNG lưu thông tin cá nhân</strong> trên web.
             </span>
           </div>
+
+          {perkEnabled && (
+            <div className={`cart-perk-card ${perkReached ? 'is-reached' : ''}`} role="status">
+              <div className="cart-perk-head">
+                <Gift size={14} style={{ flexShrink: 0 }} />
+                <span>
+                  {perkReached ? (
+                    <>
+                      🎉 <strong>Đã đạt mốc ưu đãi:</strong> {perkLabel} — nhắc shop khi nhắn Instagram nha!
+                    </>
+                  ) : totalVnd === 0 ? (
+                    <>
+                      <strong>Mốc ưu đãi từ {formatVnd(perkThreshold)}:</strong> {perkLabel}
+                    </>
+                  ) : (
+                    <>
+                      Chọn thêm <strong>{formatVnd(perkRemaining)}</strong> để nhận ưu đãi: {perkLabel}
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="cart-perk-track" aria-hidden="true">
+                <div className="cart-perk-fill" style={{ width: `${perkPct}%` }} />
+              </div>
+            </div>
+          )}
 
           {items.length === 0 ? (
             <div className="cart-empty-box">
