@@ -57,9 +57,6 @@ export function QuickOrderForm({
       ? shop.instagramUrl
       : buildInstagramProfileUrl(igUsername);
   const baseQr = shop.instagramQrImage || '/api/instagram-qr.svg';
-  const igQrSrc = baseQr.startsWith('/api/instagram-qr.svg')
-    ? `/api/instagram-qr.svg?u=${encodeURIComponent(igProfileHref)}`
-    : baseQr;
 
   useEffect(() => {
     if (products.length > 0 && !dropdownProdId) {
@@ -173,6 +170,12 @@ export function QuickOrderForm({
     lines.push('Nhờ shop kiểm tra hàng, gửi ảnh bill & báo giá giúp mình nha!');
     return lines.join('\n');
   }, [shop.name, igDisplay, selectedItems, totalEstimate, allSelectedFixed, localNote]);
+
+  const qrMessage = composedMessage.trim().slice(0, 900);
+  const igQrSrc = baseQr.startsWith('/api/instagram-qr.svg')
+    ? `/api/instagram-qr.svg?m=${encodeURIComponent(qrMessage)}`
+    : baseQr;
+  const qrBridgeHref = `/qr-order?m=${encodeURIComponent(qrMessage)}`;
 
   async function handleOpenIgOrder() {
     if (!isAdmin) {
@@ -379,21 +382,32 @@ export function QuickOrderForm({
                 <div className="qr-card" style={{ marginTop: '4px' }}>
                   <img
                     src={igQrSrc}
-                    alt={`Mã QR Instagram ${igDisplay}`}
+                    alt={`Mã QR đặt hàng & mở Instagram ${igDisplay}`}
                     className="ig-qr-photo"
                   />
                   <span>
-                    Quét mã QR bằng camera hoặc Instagram trên điện thoại để nhắn chốt đơn trực tiếp
-                    với <strong>{igDisplay}</strong>
+                    Quét mã QR bằng camera điện thoại để{' '}
+                    <strong>tự động sao chép tin nhắn đơn hàng trên</strong> và{' '}
+                    <strong>chuyển thẳng tới Instagram {igDisplay}</strong> — chỉ cần Dán (Paste) gửi shop!
                   </span>
-                  <a
-                    href={igProfileHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}
-                  >
-                    Mở trang Instagram {igDisplay} →
-                  </a>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'center' }}>
+                    <a
+                      href={qrBridgeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ain-burgundy)' }}
+                    >
+                      Thử trang quét QR (tự chép &amp; mở IG) ↗
+                    </a>
+                    <a
+                      href={igProfileHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-muted)' }}
+                    >
+                      Mở thẳng Instagram {igDisplay} →
+                    </a>
+                  </div>
                 </div>
               )}
 

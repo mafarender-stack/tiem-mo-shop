@@ -181,9 +181,11 @@ export function FloatingChatZalo({
       ? shop.instagramUrl
       : buildInstagramProfileUrl(igUsername);
   const baseQr = shop.instagramQrImage || '/api/instagram-qr.svg';
+  const qrChatMsg = getComposedMessage().trim().slice(0, 900);
   const igQrSrc = baseQr.startsWith('/api/instagram-qr.svg')
-    ? `/api/instagram-qr.svg?u=${encodeURIComponent(igProfileHref)}`
+    ? `/api/instagram-qr.svg?m=${encodeURIComponent(qrChatMsg)}`
     : baseQr;
+  const qrBridgeHref = `/qr-order?m=${encodeURIComponent(qrChatMsg)}`;
 
   useEffect(() => {
     if (aiStatus?.active_model && !liveModel) {
@@ -954,21 +956,31 @@ export function FloatingChatZalo({
             <div ref={qrRef} className="qr-card">
               <img
                 src={igQrSrc}
-                alt={`Mã QR Instagram ${igDisplay}`}
+                alt={`Mã QR đặt hàng & mở Instagram ${igDisplay}`}
                 className="ig-qr-photo"
               />
               <span>
-                Quét mã QR bằng Instagram trên điện thoại để nhắn trực tiếp cho bà chủ{' '}
+                Quét mã QR bằng điện thoại để <strong>tự sao chép tin nhắn đang soạn</strong> &amp; chuyển thẳng tới{' '}
                 <strong>{igDisplay}</strong>
               </span>
-              <a
-                href={igProfileHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ain-burgundy)' }}
-              >
-                Mở trang Instagram {igDisplay} →
-              </a>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center' }}>
+                <a
+                  href={qrBridgeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ain-burgundy)' }}
+                >
+                  Thử trang quét QR ↗
+                </a>
+                <a
+                  href={igProfileHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink-muted)' }}
+                >
+                  Mở Instagram {igDisplay} →
+                </a>
+              </div>
             </div>
           )}
 

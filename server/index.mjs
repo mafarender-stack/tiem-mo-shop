@@ -1830,23 +1830,341 @@ app.get('/api/shop', async (_req, res) => {
   }
 });
 
-app.get('/api/instagram-qr.svg', async (_req, res) => {
+function escapeHtmlText(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+app.get('/api/instagram-qr.svg', async (req, res) => {
   try {
     const { bundle } = await getCachedShopBundle(getShopBundle);
-    const targetUrl =
-      bundle?.shop?.instagramUrl ||
-      'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D';
+    const defaultIgUrl =
+      bundle?.shop?.instagramUrl && /^https:\/\//i.test(bundle.shop.instagramUrl)
+        ? bundle.shop.instagramUrl
+        : 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D';
+    const rawMsg = String(req.query.m || '').trim().slice(0, 900);
+    let targetUrl = defaultIgUrl;
+    if (rawMsg) {
+      const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http')
+        .split(',')[0]
+        .trim();
+      const host = String(req.get('host') || 'localhost:3099').trim();
+      targetUrl = `${proto}://${host}/qr-order?m=${encodeURIComponent(rawMsg)}`;
+    }
     const svg = await QRCode.toString(targetUrl, {
       type: 'svg',
+      errorCorrectionLevel: rawMsg ? 'L' : 'M',
       margin: 2,
-      width: 260,
-      color: { dark: '#620d19', light: '#ffffff' },
+      width: 280,
+      color: { dark: '#9A142B', light: '#ffffff' },
     });
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     res.send(svg);
   } catch {
     res.status(500).send('QR error');
+  }
+});
+
+app.get('/qr-order', async (req, res) => {
+  try {
+    const { bundle } = await getCachedShopBundle(getShopBundle);
+    const shop = bundle?.shop || {};
+    const shopName = String(shop.name || 'AIN').trim();
+    const igHandle = String(shop.handle || '@ain2026_').trim();
+    const igUrl =
+      shop.instagramUrl && /^https:\/\//i.test(shop.instagramUrl)
+        ? shop.instagramUrl.trim()
+        : 'https://www.instagram.com/ain2026_?avpt=MWVmbTF2bjAzdGV4eA%3D%3D';
+    const logoSrc = String(shop.logoImage || '/images/ain-logo.jpg?v=da4').trim();
+    const orderMsg = String(req.query.m || '').trim().slice(0, 900);
+    const previewOnly = String(req.query.preview || '') === '1';
+
+    const safeShopName = escapeHtmlText(shopName);
+    const safeIgHandle = escapeHtmlText(igHandle);
+    const safeIgUrlAttr = escapeHtmlText(igUrl);
+    const safeLogoSrc = escapeHtmlText(logoSrc);
+    const safeOrderMsgHtml = escapeHtmlText(
+      orderMsg || `Chào ${shopName} (${igHandle}), mình muốn hỏi mua / nhờ pick đồ Hàn nhé!`,
+    );
+
+    const jsOrderMsg = JSON.stringify(orderMsg).replace(/</g, '\\u003c');
+    const jsIgUrl = JSON.stringify(igUrl).replace(/</g, '\\u003c');
+    const jsPreview = previewOnly ? 'true' : 'false';
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(`<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeShopName} (${safeIgHandle}) — Chuyển nhanh tới Instagram</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,SOFT,wght@9..144,80,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background-color: #FFFFFF;
+      background-image:
+        radial-gradient(rgba(196, 30, 58, 0.05) 1px, transparent 1px),
+        radial-gradient(circle at 12% 10%, rgba(255, 229, 235, 0.8) 0%, transparent 45%),
+        radial-gradient(circle at 88% 90%, rgba(196, 30, 58, 0.06) 0%, transparent 45%);
+      background-size: 20px 20px, 100% 100%, 100% 100%;
+      color: #1E0F12;
+    }
+    .card {
+      width: min(460px, 100%);
+      background: #FFFFFF;
+      border: 1px solid rgba(196, 30, 58, 0.18);
+      border-radius: 22px;
+      padding: 22px 20px;
+      box-shadow: 0 24px 48px -20px rgba(196, 30, 58, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid rgba(196, 30, 58, 0.24);
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 21px;
+      color: #C41E3A;
+      line-height: 1.2;
+    }
+    .sub {
+      font-size: 12.5px;
+      color: #594247;
+      margin-top: 2px;
+    }
+    .status {
+      padding: 10px 13px;
+      border-radius: 14px;
+      background: #FFF0F3;
+      border: 1px solid rgba(196, 30, 58, 0.22);
+      color: #9A142B;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .status.ok {
+      background: #EEF9F2;
+      border-color: rgba(25, 130, 78, 0.3);
+      color: #13613C;
+    }
+    .msg-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #594247;
+    }
+    pre {
+      margin: 0;
+      padding: 12px 13px;
+      border-radius: 14px;
+      background: #FDF5F7;
+      border: 1px solid rgba(196, 30, 58, 0.14);
+      font-family: inherit;
+      font-size: 12.8px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #1E0F12;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .btn-main {
+      width: 100%;
+      border: none;
+      border-radius: 999px;
+      padding: 13px 18px;
+      background: linear-gradient(135deg, #D42240 0%, #B01530 100%);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 12px 24px -10px rgba(196, 30, 58, 0.62);
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-sec {
+      border-radius: 999px;
+      padding: 10px 12px;
+      border: 1px solid rgba(196, 30, 58, 0.24);
+      background: #FFFFFF;
+      color: #1E0F12;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+    }
+    .zero-pii {
+      font-size: 11.5px;
+      color: #876D73;
+      text-align: center;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="head">
+      <img class="logo" src="${safeLogoSrc}" alt="${safeShopName}" />
+      <div>
+        <h1>${safeShopName} · ${safeIgHandle}</h1>
+        <div class="sub">Quét QR đặt món · Chuyển thẳng sang Instagram shop</div>
+      </div>
+    </div>
+
+    <div id="statusBox" class="status">
+      Đang chuẩn bị tin nhắn đặt hàng và mở Instagram ${safeIgHandle}...
+    </div>
+
+    <div>
+      <div class="msg-label">Nội dung đơn hàng sẵn sàng để Dán (Paste):</div>
+      <pre id="msgPre">${safeOrderMsgHtml}</pre>
+    </div>
+
+    <button id="goBtn" type="button" class="btn-main">
+      Sao chép tin nhắn &amp; Mở Instagram ${safeIgHandle} →
+    </button>
+
+    <div class="btn-row">
+      <button id="copyBtn" type="button" class="btn-sec">Chỉ sao chép tin nhắn</button>
+      <a id="stayLink" class="btn-sec" href="${safeIgUrlAttr}" rel="noopener noreferrer">Mở Instagram ngay</a>
+    </div>
+
+    <div class="zero-pii">
+      Website không lưu thông tin đơn hàng hay dữ liệu cá nhân lên máy chủ.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var ORDER_MSG = ${jsOrderMsg};
+      var IG_URL = ${jsIgUrl};
+      var PREVIEW_ONLY = ${jsPreview};
+      var statusBox = document.getElementById('statusBox');
+      var goBtn = document.getElementById('goBtn');
+      var copyBtn = document.getElementById('copyBtn');
+      var redirectTimer = null;
+
+      async function copyText(text) {
+        if (!text) return false;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (e) {}
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          var ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return !!ok;
+        } catch (e2) {
+          return false;
+        }
+      }
+
+      function setStatus(text, isOk) {
+        statusBox.textContent = text;
+        if (isOk) statusBox.classList.add('ok');
+        else statusBox.classList.remove('ok');
+      }
+
+      goBtn.addEventListener('click', async function () {
+        if (redirectTimer) {
+          clearTimeout(redirectTimer);
+          redirectTimer = null;
+        }
+        var textToCopy = ORDER_MSG || (document.getElementById('msgPre').textContent || '');
+        var ok = await copyText(textToCopy);
+        if (ok) {
+          setStatus('✓ Đã sao chép tin nhắn! Đang mở Instagram...', true);
+        }
+        window.location.href = IG_URL;
+      });
+
+      copyBtn.addEventListener('click', async function () {
+        if (redirectTimer) {
+          clearTimeout(redirectTimer);
+          redirectTimer = null;
+        }
+        var textToCopy = ORDER_MSG || (document.getElementById('msgPre').textContent || '');
+        var ok = await copyText(textToCopy);
+        setStatus(
+          ok
+            ? '✓ Đã sao chép tin nhắn! Bấm "Mở Instagram ngay" và Dán (Paste) gửi shop nhé.'
+            : 'Trình duyệt chặn tự động chép — bạn nhấn giữ khung chữ trên để chép rồi mở Instagram nhé.',
+          ok
+        );
+      });
+
+      window.addEventListener('DOMContentLoaded', async function () {
+        if (PREVIEW_ONLY) {
+          setStatus('Chế độ xem trước trang quét QR: khi quét bằng điện thoại thật, trang sẽ tự chép tin nhắn & chuyển sang Instagram.', false);
+          return;
+        }
+        if (!ORDER_MSG) {
+          setStatus('Đang chuyển hướng thẳng sang Instagram của shop...', true);
+          redirectTimer = setTimeout(function () {
+            window.location.href = IG_URL;
+          }, 800);
+          return;
+        }
+        var copied = await copyText(ORDER_MSG);
+        if (copied) {
+          setStatus('✓ Đã tự động sao chép tin nhắn đặt hàng! Đang mở Instagram — chỉ cần Dán (Paste) gửi shop nha.', true);
+          redirectTimer = setTimeout(function () {
+            window.location.href = IG_URL;
+          }, 1100);
+        } else {
+          setStatus('Chạm 1 nút hồng bên dưới để tự động sao chép tin nhắn & mở thẳng Instagram nhé (do iOS/trình duyệt yêu cầu chạm xác nhận).', false);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>`);
+  } catch {
+    res.status(500).send('QR handoff error');
   }
 });
 
