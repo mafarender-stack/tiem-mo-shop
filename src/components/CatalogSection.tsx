@@ -167,10 +167,11 @@ export function CatalogSection({
           <div>
             <h2 className="section-title">Kệ đồ xinh hôm nay</h2>
             <p className="section-desc">
-              Bấm vào từng món để xem chi tiết, chọn vào danh sách hỏi hoặc nhắn thẳng sang Instagram{' '}
+              Bấm vào từng món để xem chi tiết, chọn vào giỏ tham khảo hoặc nhắn thẳng sang Instagram{' '}
               {shopHandle} để chốt đơn nhanh.
             </p>
           </div>
+          <span className="section-count-chip">{products.length} mẫu đang mở chọn</span>
         </div>
 
         <div className="catalog-controls">
@@ -304,9 +305,9 @@ export function CatalogSection({
         {products.length === 0 ? (
           <div
             style={{
-              background: '#ffffff',
+              background: 'var(--surface-cloud)',
               border: '1px solid var(--border-soft)',
-              borderRadius: '20px',
+              borderRadius: '16px',
               padding: '36px 20px',
               textAlign: 'center',
               color: 'var(--ink-muted)',

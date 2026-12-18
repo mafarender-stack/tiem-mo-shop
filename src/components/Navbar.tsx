@@ -1,5 +1,19 @@
+import { useEffect, useState } from 'react';
 import { Bell, Download, Lock, Moon, ShoppingBag, Sun } from 'lucide-react';
 import type { StoreZone } from '../types';
+
+function formatSeoulClock(): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Seoul',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '--:--';
+  }
+}
 
 interface UnreadTickerItem {
   id: number;
@@ -58,8 +72,28 @@ export function Navbar({
   onOpenCart,
   onOpenZalo,
 }: NavbarProps) {
+  const [seoulTime, setSeoulTime] = useState<string>(() => formatSeoulClock());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setSeoulTime(formatSeoulClock());
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <header className="navbar">
+      <div className="seoul-dispatch-bar">
+        <div className="container seoul-dispatch-inner">
+          <span className="seoul-clock-badge">
+            <span className="seoul-pulse-dot" aria-hidden="true" />
+            <span>SEOUL · {seoulTime} KST</span>
+          </span>
+          <span className="seoul-dispatch-copy">
+            Tuyển chọn chính hãng tại Hàn · Đủ ảnh bill store · Không trung gian giá ảo
+          </span>
+        </div>
+      </div>
       {isAdmin && unreadAlertsCount > 0 && unreadTickerItems.length > 0 && (
         <button
           type="button"

@@ -180,7 +180,7 @@ export function App() {
   useEffect(() => {
     const s = shopData.shop;
     const h = s.handle || '@ain2026_';
-    document.title = `${s.name} (${h}) — From Korea, with love · Seoul Studio Select Shop`;
+    document.title = `${s.name} (${h}) — From Korea, with love · Seoul Porcelain Atelier`;
     const logoHref = s.logoImage || '/images/ain-logo.jpg?v=da4';
     document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
       el.setAttribute('href', logoHref);
@@ -669,10 +669,41 @@ export function App() {
               <Hero
                 shop={shopData.shop}
                 resolvedSeason={resolvedSeason}
+                featuredProducts={shopData.products.slice(0, 2)}
+                onInspectProduct={handleInspectProduct}
                 onExploreCatalog={() => navigateToZone('shop', 'san-pham')}
                 onOpenAiChat={() => navigateToZone('ai')}
                 onOpenCustomPick={handleOpenCustomPick}
               />
+
+              <div className="ain-silk-marquee" role="note" aria-label="Cam kết tuyển chọn AIN Korea">
+                <div className="ain-silk-marquee-inner">
+                  <span className="ain-silk-marquee-track">
+                    <span>Tuyển chọn chính hãng tại Seoul</span>
+                    <span className="marquee-star" aria-hidden="true">✦</span>
+                    <span>Đủ ảnh bill store</span>
+                    <span className="marquee-star" aria-hidden="true">✦</span>
+                    <span>Đồ ăn vặt · Mỹ phẩm · Decor Hàn</span>
+                    <span className="marquee-star" aria-hidden="true">✦</span>
+                    <span>Gói quà &amp; viết thiệp tay miễn phí</span>
+                    <span className="marquee-star" aria-hidden="true">✦</span>
+                    <span>Nhắn đặt trực tiếp Instagram {shopData.shop.handle || '@ain2026_'}</span>
+                    <span className="marquee-star" aria-hidden="true">✦</span>
+                  </span>
+                  <span className="ain-silk-marquee-track" aria-hidden="true">
+                    <span>Tuyển chọn chính hãng tại Seoul</span>
+                    <span className="marquee-star">✦</span>
+                    <span>Đủ ảnh bill store</span>
+                    <span className="marquee-star">✦</span>
+                    <span>Đồ ăn vặt · Mỹ phẩm · Decor Hàn</span>
+                    <span className="marquee-star">✦</span>
+                    <span>Gói quà &amp; viết thiệp tay miễn phí</span>
+                    <span className="marquee-star">✦</span>
+                    <span>Nhắn đặt trực tiếp Instagram {shopData.shop.handle || '@ain2026_'}</span>
+                    <span className="marquee-star">✦</span>
+                  </span>
+                </div>
+              </div>
 
               {sharedWishProducts.length > 0 && (
                 <section className="container" style={{ marginTop: '14px' }}>
