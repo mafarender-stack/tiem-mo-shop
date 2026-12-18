@@ -42,6 +42,7 @@ export type ProductStockStatus = 'pick' | 'in_stock' | 'out_of_stock';
 export interface ProductVariant {
   id: string;
   label: string;
+  size?: string;
   price?: number;
 }
 
@@ -124,6 +125,8 @@ export interface Product {
   stockStatus?: ProductStockStatus;
   isRealPhoto?: number;
   variants?: ProductVariant[];
+  shelfLife?: string;
+  dimensions?: string;
   viewCount?: number;
   isActive?: boolean;
   isCustomPick?: boolean;

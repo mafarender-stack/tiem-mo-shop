@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  CalendarClock,
   Camera,
   Check,
   ChevronLeft,
@@ -8,6 +9,7 @@ import {
   Heart,
   Instagram,
   Plus,
+  Ruler,
   Share2,
   Sparkles,
   Store,
@@ -22,6 +24,7 @@ import {
   getPriceNoteLabel,
   isFixedPrice,
 } from '../utils/instagram';
+import { productHasSizePricing, variantHasExplicitSize } from '../utils/productSpecs';
 
 interface ProductModalProps {
   product: Product | null;
@@ -59,19 +62,27 @@ export function ProductModal({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
 
   const variants: ProductVariant[] = Array.isArray(product?.variants) ? product!.variants : [];
+  const hasSizeVariants = product ? productHasSizePricing(product) : false;
   const activeVariant =
     variants.find((v) => v.id === selectedVariantId) || variants[0] || null;
+  const activeVariantDisplayName = activeVariant
+    ? activeVariant.size
+      ? `${product!.name} (${activeVariant.label} · ${activeVariant.size})`
+      : `${product!.name} (${activeVariant.label})`
+    : product?.name || '';
   const effectiveProduct: Product | null = product
     ? activeVariant
       ? {
           ...product,
-          name: `${product.name} (${activeVariant.label})`,
+          name: activeVariantDisplayName,
           price: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.price,
           priceMin: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.priceMin,
           priceMax: activeVariant.price && activeVariant.price > 0 ? activeVariant.price : product.priceMax,
         }
       : product
     : null;
+  const displayDimensions = (activeVariant?.size || product?.dimensions || '').trim();
+  const displayShelfLife = (product?.shelfLife || '').trim();
 
   const gallery =
     product && product.images && product.images.length > 0
@@ -312,10 +323,42 @@ export function ProductModal({
               </div>
             )}
 
-            {variants.length > 0 && (
+            {variants.length > 0 && hasSizeVariants ? (
+              <div className="ain-size-tier-wrap">
+                <div className="ain-size-tier-head">
+                  <span>Chọn size / quy cách ({variants.length})</span>
+                  <span className="ain-size-tier-sub">Giá theo từng size</span>
+                </div>
+                <div className="ain-size-tier-list" role="radiogroup" aria-label="Chọn size và mức giá">
+                  {variants.map((v) => {
+                    const isSelected = activeVariant?.id === v.id;
+                    const showSizePrice = Boolean(variantHasExplicitSize(v) && v.price && v.price > 0);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        className={`ain-size-tier-row ${isSelected ? 'active' : ''}`}
+                        onClick={() => setSelectedVariantId(v.id)}
+                      >
+                        <span className="ain-size-tier-left">
+                          <span className="ain-size-radio" aria-hidden="true" />
+                          <span className="ain-size-label">{v.label}</span>
+                          {v.size && <span className="ain-size-pill">{v.size}</span>}
+                        </span>
+                        {showSizePrice && (
+                          <span className="ain-size-price">{formatVnd(v.price!)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : variants.length > 0 ? (
               <div style={{ marginBottom: '12px' }}>
                 <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '6px' }}>
-                  Chọn phân loại (màu / mùi / loại):
+                  Chọn phân loại (màu / mùi / vị):
                 </div>
                 <div className="studio-chips">
                   {variants.map((v) => (
@@ -326,12 +369,11 @@ export function ProductModal({
                       onClick={() => setSelectedVariantId(v.id)}
                     >
                       {v.label}
-                      {v.price && v.price > 0 ? ` (${formatVnd(v.price)})` : ''}
                     </button>
                   ))}
                 </div>
               </div>
-            )}
+            ) : null}
 
             <div className="product-price-block" style={{ marginBottom: '12px' }}>
               <div className="product-price-row">
@@ -374,6 +416,33 @@ export function ProductModal({
                 <li key={idx}>{d}</li>
               ))}
             </ul>
+
+            {(displayShelfLife || displayDimensions) && (
+              <div className="ain-spec-passport" aria-label="Thông số quy cách sản phẩm">
+                {displayShelfLife && (
+                  <div className="ain-spec-card">
+                    <span className="ain-spec-icon" aria-hidden="true">
+                      <CalendarClock size={15} />
+                    </span>
+                    <div>
+                      <div className="ain-spec-card-label">Hạn sử dụng</div>
+                      <div className="ain-spec-card-val">{displayShelfLife}</div>
+                    </div>
+                  </div>
+                )}
+                {displayDimensions && (
+                  <div className="ain-spec-card">
+                    <span className="ain-spec-icon" aria-hidden="true">
+                      <Ruler size={15} />
+                    </span>
+                    <div>
+                      <div className="ain-spec-card-label">Size / Kích thước</div>
+                      <div className="ain-spec-card-val">{displayDimensions}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="qty-row">
               <span style={{ fontSize: '13.5px', fontWeight: 600 }}>Số lượng dự kiến:</span>
@@ -424,7 +493,9 @@ export function ProductModal({
                 }}
               >
                 <Plus size={15} />
-                <span>Thêm vào giỏ chọn món</span>
+                <span>
+                  Thêm vào giỏ · {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
+                </span>
               </button>
 
               {onPrefillOrderForm && (

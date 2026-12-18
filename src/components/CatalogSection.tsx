@@ -384,6 +384,17 @@ export function CatalogSection({
 
                     <p className="product-short">{product.shortDesc}</p>
 
+                    {(product.dimensions || product.shelfLife) && (
+                      <div className="product-spec-mini-row">
+                        {product.dimensions && (
+                          <span className="product-spec-mini-pill">Size: {product.dimensions}</span>
+                        )}
+                        {product.shelfLife && (
+                          <span className="product-spec-mini-pill">HSD: {product.shelfLife}</span>
+                        )}
+                      </div>
+                    )}
+
                     <div className="product-price-block">
                       <div className="product-price-row">
                         <span className="product-price-range">{formatPriceRange(product)}</span>

@@ -511,6 +511,8 @@ export function OwnerSettingsModal({
   const [formStockStatus, setFormStockStatus] = useState<ProductStockStatus>('pick');
   const [formIsRealPhoto, setFormIsRealPhoto] = useState<number>(0);
   const [formVariantsText, setFormVariantsText] = useState('');
+  const [formShelfLife, setFormShelfLife] = useState('');
+  const [formDimensions, setFormDimensions] = useState('');
   const [autofillingProd, setAutofillingProd] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
@@ -1255,6 +1257,8 @@ export function OwnerSettingsModal({
     setFormStockStatus('pick');
     setFormIsRealPhoto(0);
     setFormVariantsText('');
+    setFormShelfLife('');
+    setFormDimensions('');
   }
 
   function openCreateProductForm() {
@@ -1294,10 +1298,17 @@ export function OwnerSettingsModal({
     setFormVariantsText(
       Array.isArray(p.variants) && p.variants.length > 0
         ? p.variants
-            .map((v) => (v.price && v.price > 0 ? `${v.label} | ${v.price}` : v.label))
+            .map((v) => {
+              if (v.size && v.price && v.price > 0) return `${v.label} | ${v.size} | ${v.price}`;
+              if (v.size) return `${v.label} | ${v.size}`;
+              if (v.price && v.price > 0) return `${v.label} | ${v.price}`;
+              return v.label;
+            })
             .join('\n')
         : '',
     );
+    setFormShelfLife(p.shelfLife || '');
+    setFormDimensions(p.dimensions || '');
     setShowProdEditor(true);
   }
 
@@ -1416,12 +1427,28 @@ export function OwnerSettingsModal({
       .filter(Boolean)
       .slice(0, 20)
       .map((line, idx) => {
-        const [rawLabel, rawPrice] = line.split('|');
-        const label = (rawLabel || '').trim().slice(0, 60);
-        const parsedPrice = rawPrice ? Math.round(Number(rawPrice.replace(/[^\d]/g, ''))) : 0;
+        const parts = line.split('|').map((p) => p.trim());
+        const label = (parts[0] || '').slice(0, 60);
+        let size = '';
+        let parsedPrice = 0;
+
+        if (parts.length >= 3) {
+          size = (parts[1] || '').slice(0, 40);
+          parsedPrice = parts[2] ? Math.round(Number(parts[2].replace(/[^\d]/g, ''))) : 0;
+        } else if (parts.length === 2) {
+          const second = parts[1] || '';
+          const looksPurePrice = /^[\d.,\sđ₫]+$/i.test(second);
+          if (looksPurePrice) {
+            parsedPrice = Math.round(Number(second.replace(/[^\d]/g, '')));
+          } else {
+            size = second.slice(0, 40);
+          }
+        }
+
         return {
           id: `var-${idx + 1}`,
           label,
+          ...(size ? { size } : {}),
           ...(parsedPrice > 0 ? { price: parsedPrice } : {}),
         };
       })
@@ -1516,6 +1543,8 @@ export function OwnerSettingsModal({
         stockStatus: formStockStatus,
         isRealPhoto: formIsRealPhoto,
         variants: parseVariantsInput(formVariantsText),
+        shelfLife: formShelfLife.trim(),
+        dimensions: formDimensions.trim(),
         shortDesc: formShortDesc.trim(),
         description: formDescription.trim() || formShortDesc.trim(),
         details,
@@ -2814,13 +2843,32 @@ export function OwnerSettingsModal({
                         onChange={(e) => setFormTagsText(e.target.value)}
                       />
                     </div>
+                    <div className="admin-form-grid">
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Hạn sử dụng (tuỳ chọn, vd: 240 ngày, 12 tháng từ NSX)"
+                        value={formShelfLife}
+                        onChange={(e) => setFormShelfLife(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Size / Kích thước chung (tuỳ chọn, vd: 100g, 50ml, 20x15cm, Freesize)"
+                        value={formDimensions}
+                        onChange={(e) => setFormDimensions(e.target.value)}
+                      />
+                    </div>
                     <textarea
                       className="studio-textarea"
-                      style={{ minHeight: '58px' }}
-                      placeholder="Biến thể màu / mùi / size (mỗi dòng 1 loại; thêm | giá VND nếu từng loại khác giá, vd: #06 Figfig | 235000)"
+                      style={{ minHeight: '62px' }}
+                      placeholder="Phân loại / Size (mỗi dòng 1 loại):&#10;• Chỉ màu/vị: #06 Figfig&#10;• Có size & giá riêng theo size: Dùng thử | 100g | 115000"
                       value={formVariantsText}
                       onChange={(e) => setFormVariantsText(e.target.value)}
                     />
+                    <div style={{ fontSize: '11.5px', color: 'var(--ink-soft)', marginTop: '-4px' }}>
+                      Mẹo: chỉ những dòng có ghi size (cột 2 hoặc từ khoá g/ml/cm/size) mới hiển thị bảng <strong>giá tiền theo từng size</strong> ở trang sản phẩm.
+                    </div>
 
                     <button type="submit" className="btn-primary" disabled={savingProd}>
                       {savingProd

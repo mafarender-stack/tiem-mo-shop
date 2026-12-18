@@ -373,6 +373,8 @@ async function ensureSchemaAndSeed() {
     "ALTER TABLE products ADD COLUMN stock_status TEXT NOT NULL DEFAULT 'pick'",
     'ALTER TABLE products ADD COLUMN is_real_photo INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE products ADD COLUMN variants_json TEXT',
+    'ALTER TABLE products ADD COLUMN shelf_life TEXT',
+    'ALTER TABLE products ADD COLUMN dimensions TEXT',
     'ALTER TABLE products ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE shop_settings ADD COLUMN perk_enabled INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE shop_settings ADD COLUMN perk_threshold INTEGER NOT NULL DEFAULT 500000',
@@ -643,7 +645,9 @@ function sanitizeVariants(raw) {
     if (!label) continue;
     const id = toSlug(item.id || label || `var-${idx + 1}`).slice(0, 40);
     const rawPrice = Number(item.price || 0);
+    const size = String(item.size || '').trim().slice(0, 40);
     const entry = { id: id || `var-${idx + 1}`, label };
+    if (size) entry.size = size;
     if (rawPrice > 0) entry.price = Math.round(rawPrice);
     if (!out.some((x) => x.label.toLowerCase() === label.toLowerCase())) {
       out.push(entry);
@@ -804,6 +808,8 @@ function rowToProduct(row) {
     stockStatus: sanitizeStockStatus(row.stock_status, 'pick'),
     isRealPhoto: sanitizeIsRealPhoto(row.is_real_photo, 0),
     variants: sanitizeVariants(safeJsonParse(row.variants_json, [])),
+    shelfLife: row.shelf_life ? String(row.shelf_life).trim() : undefined,
+    dimensions: row.dimensions ? String(row.dimensions).trim() : undefined,
     viewCount: Math.max(0, Number(row.view_count || 0)),
     isActive: Number(row.is_active ?? 1) === 1,
   };
@@ -1341,14 +1347,16 @@ export async function createProduct(input) {
   const stockStatus = sanitizeStockStatus(input.stockStatus, 'pick');
   const isRealPhoto = sanitizeIsRealPhoto(input.isRealPhoto, 0);
   const variants = sanitizeVariants(input.variants);
+  const shelfLife = String(input.shelfLife || '').trim().slice(0, 80);
+  const dimensions = String(input.dimensions || '').trim().slice(0, 80);
 
   await exec(
     `INSERT INTO products (
       id, name, category, price, price_min, price_max, stores_json,
       unit, badge, short_desc, description, details_json, tags_json,
       image, images_json, stock_status, is_real_photo, variants_json,
-      sort_order, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      shelf_life, dimensions, sort_order, is_active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     [
       id,
       name,
@@ -1368,6 +1376,8 @@ export async function createProduct(input) {
       stockStatus,
       isRealPhoto,
       JSON.stringify(variants),
+      shelfLife,
+      dimensions,
       sortOrder,
       now,
       now,
@@ -1648,6 +1658,12 @@ export async function updateProduct(id, input) {
       ? sanitizeIsRealPhoto(input.isRealPhoto, existing.isRealPhoto ?? 0)
       : existing.isRealPhoto ?? 0;
   const variants = Array.isArray(input.variants) ? sanitizeVariants(input.variants) : existing.variants || [];
+  const shelfLife = Object.prototype.hasOwnProperty.call(input || {}, 'shelfLife')
+    ? String(input.shelfLife || '').trim().slice(0, 80)
+    : existing.shelfLife || '';
+  const dimensions = Object.prototype.hasOwnProperty.call(input || {}, 'dimensions')
+    ? String(input.dimensions || '').trim().slice(0, 80)
+    : existing.dimensions || '';
 
   await exec(
     `UPDATE products
@@ -1655,7 +1671,7 @@ export async function updateProduct(id, input) {
          stores_json = ?, unit = ?, badge = ?, short_desc = ?, description = ?,
          details_json = ?, tags_json = ?, image = ?, images_json = ?,
          stock_status = ?, is_real_photo = ?, variants_json = ?,
-         is_active = ?, updated_at = ?
+         shelf_life = ?, dimensions = ?, is_active = ?, updated_at = ?
      WHERE id = ?`,
     [
       name,
@@ -1675,6 +1691,8 @@ export async function updateProduct(id, input) {
       stockStatus,
       isRealPhoto,
       JSON.stringify(variants),
+      shelfLife,
+      dimensions,
       isActive,
       new Date().toISOString(),
       id,
