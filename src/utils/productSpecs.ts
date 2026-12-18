@@ -17,3 +17,81 @@ export function variantHasExplicitSize(variant: ProductVariant): boolean {
 export function productHasSizePricing(product: Product): boolean {
   return Array.isArray(product.variants) && product.variants.some((v) => variantHasExplicitSize(v));
 }
+
+export interface ProductStockDisplay {
+  isOutOfStock: boolean;
+  isLowStock: boolean;
+  label: string;
+  shortLabel: string;
+  cls: 'is-in-stock' | 'is-low-stock' | 'is-pick' | 'is-out';
+  maxOrderQty: number;
+}
+
+export function getProductStockDisplay(product: Product): ProductStockDisplay {
+  const qty =
+    product.stockQty === null || product.stockQty === undefined
+      ? null
+      : Math.max(0, Math.round(Number(product.stockQty)));
+
+  if (product.stockStatus === 'out_of_stock' || qty === 0) {
+    return {
+      isOutOfStock: true,
+      isLowStock: false,
+      label: 'Hết hàng',
+      shortLabel: 'Hết hàng',
+      cls: 'is-out',
+      maxOrderQty: 1,
+    };
+  }
+
+  if (product.stockStatus === 'in_stock') {
+    if (qty !== null && qty <= 3) {
+      return {
+        isOutOfStock: false,
+        isLowStock: true,
+        label: `Sắp hết · Còn ${qty}`,
+        shortLabel: `Còn hàng (SL: ${qty})`,
+        cls: 'is-low-stock',
+        maxOrderQty: qty,
+      };
+    }
+    if (qty !== null) {
+      return {
+        isOutOfStock: false,
+        isLowStock: false,
+        label: `Còn hàng · SL: ${qty}`,
+        shortLabel: `Còn hàng (SL: ${qty})`,
+        cls: 'is-in-stock',
+        maxOrderQty: Math.min(20, qty),
+      };
+    }
+    return {
+      isOutOfStock: false,
+      isLowStock: false,
+      label: 'Còn hàng · Giao ngay',
+      shortLabel: 'Còn hàng',
+      cls: 'is-in-stock',
+      maxOrderQty: 20,
+    };
+  }
+
+  // 'pick'
+  if (qty !== null && qty > 0) {
+    return {
+      isOutOfStock: false,
+      isLowStock: qty <= 3,
+      label: `Nhận pick · Còn ${qty} suất`,
+      shortLabel: `Nhận pick (SL: ${qty})`,
+      cls: qty <= 3 ? 'is-low-stock' : 'is-pick',
+      maxOrderQty: Math.min(20, qty),
+    };
+  }
+  return {
+    isOutOfStock: false,
+    isLowStock: false,
+    label: 'Còn nhận pick · 7–14 ngày',
+    shortLabel: 'Nhận pick',
+    cls: 'is-pick',
+    maxOrderQty: 20,
+  };
+}

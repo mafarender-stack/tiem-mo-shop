@@ -1805,3 +1805,233 @@ body {
     margin-left: 0;
   }
 }
+
+
+/* ================= WAREHOUSE STOCK STATUS & ADMIN/CTV QUICK CONTROLS ================= */
+.stock-status-pill.is-low-stock {
+  background: #FFF4E5;
+  color: #9A4D00;
+  border-color: rgba(196, 114, 18, 0.3);
+}
+
+.stock-status-pill.is-out {
+  background: #F4EDEE;
+  color: #7B4A52;
+  border-color: rgba(123, 74, 82, 0.25);
+}
+
+.product-card.is-out-of-stock .product-thumb-frame img {
+  filter: grayscale(0.55) brightness(0.9);
+}
+
+.product-soldout-ribbon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-6deg);
+  padding: 6px 18px;
+  border-radius: 999px;
+  background: rgba(30, 15, 18, 0.84);
+  backdrop-filter: blur(6px);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.btn-pick-card:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.admin-stock-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-cream);
+  border: 1px solid var(--border-soft);
+}
+
+.admin-stock-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stock-sum-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-soft);
+  background: #FFFFFF;
+}
+
+.stock-sum-pill.is-in {
+  color: #13613C;
+  border-color: rgba(19, 97, 60, 0.25);
+  background: #EEF9F2;
+}
+
+.stock-sum-pill.is-pick {
+  color: var(--ain-burgundy);
+  border-color: var(--border-warm);
+  background: var(--tint-blush);
+}
+
+.stock-sum-pill.is-out {
+  color: #7B4A52;
+  border-color: rgba(123, 74, 82, 0.28);
+  background: #F4EDEE;
+}
+
+.admin-stock-summary-note {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.admin-stock-inline {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-stock-inline-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.admin-stock-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-warm);
+  border-radius: 999px;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+
+.admin-stock-stepper button {
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  color: var(--ink-cocoa);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.admin-stock-stepper button:hover:not(:disabled) {
+  background: var(--tint-blush);
+  color: var(--ain-burgundy);
+}
+
+.admin-stock-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.admin-stock-qty-input {
+  width: 48px;
+  height: 26px;
+  border: none;
+  border-left: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-cocoa);
+  padding: 0 2px;
+  outline: none;
+}
+
+.admin-stock-toggle-btn {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.16s ease;
+}
+
+.admin-stock-toggle-btn.is-mark-out {
+  background: #FFF0F3;
+  color: #9A142B;
+  border-color: rgba(196, 30, 58, 0.28);
+}
+
+.admin-stock-toggle-btn.is-mark-out:hover:not(:disabled) {
+  background: #C41E3A;
+  color: #FFFFFF;
+}
+
+.admin-stock-toggle-btn.is-restock {
+  background: #EEF9F2;
+  color: #13613C;
+  border-color: rgba(19, 97, 60, 0.3);
+}
+
+.admin-stock-toggle-btn.is-restock:hover:not(:disabled) {
+  background: #1B8A53;
+  color: #FFFFFF;
+}
+
+/* Velvet Cherry Night Dark Mode for Warehouse Stock */
+:root[data-theme='dark'] .stock-status-pill.is-low-stock {
+  background: #3A2610;
+  color: #FFD08A;
+  border-color: rgba(255, 208, 138, 0.32);
+}
+
+:root[data-theme='dark'] .stock-status-pill.is-out {
+  background: #2C1D22;
+  color: #C79FA8;
+  border-color: rgba(199, 159, 168, 0.28);
+}
+
+:root[data-theme='dark'] .stock-sum-pill.is-in {
+  background: #172B21;
+  color: #7EE2B0;
+  border-color: rgba(126, 226, 176, 0.28);
+}
+
+:root[data-theme='dark'] .stock-sum-pill.is-pick {
+  background: #2E1820;
+  color: #FF8AA0;
+  border-color: rgba(242, 87, 114, 0.3);
+}
+
+:root[data-theme='dark'] .stock-sum-pill.is-out {
+  background: #2C1D22;
+  color: #C79FA8;
+  border-color: rgba(199, 159, 168, 0.28);
+}
+
+:root[data-theme='dark'] .admin-stock-stepper {
+  background: #1B1013;
+  border-color: var(--border-warm);
+}
+
+:root[data-theme='dark'] .admin-stock-toggle-btn.is-mark-out {
+  background: #341720;
+  color: #FF8AA0;
+  border-color: rgba(242, 87, 114, 0.34);
+}
+
+:root[data-theme='dark'] .admin-stock-toggle-btn.is-restock {
+  background: #172B21;
+  color: #7EE2B0;
+  border-color: rgba(126, 226, 176, 0.32);
+}

@@ -375,6 +375,7 @@ async function ensureSchemaAndSeed() {
     'ALTER TABLE products ADD COLUMN variants_json TEXT',
     'ALTER TABLE products ADD COLUMN shelf_life TEXT',
     'ALTER TABLE products ADD COLUMN dimensions TEXT',
+    'ALTER TABLE products ADD COLUMN stock_qty INTEGER',
     'ALTER TABLE products ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE shop_settings ADD COLUMN perk_enabled INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE shop_settings ADD COLUMN perk_threshold INTEGER NOT NULL DEFAULT 500000',
@@ -661,6 +662,13 @@ function sanitizeStockStatus(val, fallback = 'pick') {
   return s === 'in_stock' || s === 'out_of_stock' || s === 'pick' ? s : fallback;
 }
 
+function sanitizeStockQty(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(99999, Math.round(n)));
+}
+
 function sanitizeIsRealPhoto(val, fallback = 0) {
   const n = Number(val);
   if (n === 1) return 1;
@@ -806,6 +814,10 @@ function rowToProduct(row) {
     image: images[0],
     images,
     stockStatus: sanitizeStockStatus(row.stock_status, 'pick'),
+    stockQty:
+      row.stock_qty === null || row.stock_qty === undefined || row.stock_qty === ''
+        ? null
+        : Math.max(0, Math.round(Number(row.stock_qty))),
     isRealPhoto: sanitizeIsRealPhoto(row.is_real_photo, 0),
     variants: sanitizeVariants(safeJsonParse(row.variants_json, [])),
     shelfLife: row.shelf_life ? String(row.shelf_life).trim() : undefined,
@@ -1344,7 +1356,15 @@ export async function createProduct(input) {
       ? input.tags
       : [category, ...name.toLowerCase().split(/\s+/).filter((w) => w.length >= 2)];
 
-  const stockStatus = sanitizeStockStatus(input.stockStatus, 'pick');
+  let stockStatus = sanitizeStockStatus(input.stockStatus, 'pick');
+  let stockQty = sanitizeStockQty(input.stockQty);
+  if (stockQty === 0) {
+    stockStatus = 'out_of_stock';
+  } else if (stockQty !== null && stockQty > 0 && stockStatus === 'out_of_stock') {
+    stockStatus = 'in_stock';
+  } else if (stockStatus === 'out_of_stock' && stockQty !== null && stockQty > 0) {
+    stockQty = 0;
+  }
   const isRealPhoto = sanitizeIsRealPhoto(input.isRealPhoto, 0);
   const variants = sanitizeVariants(input.variants);
   const shelfLife = String(input.shelfLife || '').trim().slice(0, 80);
@@ -1354,9 +1374,9 @@ export async function createProduct(input) {
     `INSERT INTO products (
       id, name, category, price, price_min, price_max, stores_json,
       unit, badge, short_desc, description, details_json, tags_json,
-      image, images_json, stock_status, is_real_photo, variants_json,
+      image, images_json, stock_status, stock_qty, is_real_photo, variants_json,
       shelf_life, dimensions, sort_order, is_active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     [
       id,
       name,
@@ -1374,6 +1394,7 @@ export async function createProduct(input) {
       image,
       JSON.stringify(images),
       stockStatus,
+      stockQty,
       isRealPhoto,
       JSON.stringify(variants),
       shelfLife,
@@ -1652,7 +1673,21 @@ export async function updateProduct(id, input) {
       : existing.tags;
   const isActive =
     typeof input.isActive === 'boolean' ? (input.isActive ? 1 : 0) : existing.isActive ? 1 : 0;
-  const stockStatus = sanitizeStockStatus(input.stockStatus, existing.stockStatus || 'pick');
+  const hasExplicitStockQty = Object.prototype.hasOwnProperty.call(input || {}, 'stockQty');
+  const hasExplicitStockStatus = Object.prototype.hasOwnProperty.call(input || {}, 'stockStatus');
+  let stockStatus = sanitizeStockStatus(input.stockStatus, existing.stockStatus || 'pick');
+  let stockQty = hasExplicitStockQty ? sanitizeStockQty(input.stockQty) : (existing.stockQty ?? null);
+
+  if (stockQty === 0) {
+    stockStatus = 'out_of_stock';
+  } else if (hasExplicitStockQty && stockQty !== null && stockQty > 0 && stockStatus === 'out_of_stock') {
+    stockStatus = 'in_stock';
+  } else if (hasExplicitStockStatus && stockStatus === 'out_of_stock' && stockQty !== null && stockQty > 0) {
+    stockQty = 0;
+  } else if (stockQty !== null && stockQty > 0 && stockStatus === 'out_of_stock') {
+    stockStatus = 'in_stock';
+  }
+
   const isRealPhoto =
     input.isRealPhoto !== undefined
       ? sanitizeIsRealPhoto(input.isRealPhoto, existing.isRealPhoto ?? 0)
@@ -1670,7 +1705,7 @@ export async function updateProduct(id, input) {
      SET name = ?, category = ?, price = ?, price_min = ?, price_max = ?,
          stores_json = ?, unit = ?, badge = ?, short_desc = ?, description = ?,
          details_json = ?, tags_json = ?, image = ?, images_json = ?,
-         stock_status = ?, is_real_photo = ?, variants_json = ?,
+         stock_status = ?, stock_qty = ?, is_real_photo = ?, variants_json = ?,
          shelf_life = ?, dimensions = ?, is_active = ?, updated_at = ?
      WHERE id = ?`,
     [
@@ -1689,6 +1724,7 @@ export async function updateProduct(id, input) {
       image,
       JSON.stringify(images),
       stockStatus,
+      stockQty,
       isRealPhoto,
       JSON.stringify(variants),
       shelfLife,
@@ -1697,6 +1733,54 @@ export async function updateProduct(id, input) {
       new Date().toISOString(),
       id,
     ],
+  );
+
+  const updated = await queryOne('SELECT * FROM products WHERE id = ?', [id]);
+  return rowToProduct(updated);
+}
+
+export async function updateProductStock(id, input = {}) {
+  await initDb();
+  const existingRow = await queryOne('SELECT * FROM products WHERE id = ?', [id]);
+  if (!existingRow) {
+    throw new Error('Không tìm thấy sản phẩm để cập nhật kho.');
+  }
+  const existing = rowToProduct(existingRow);
+
+  const hasExplicitStatus = Object.prototype.hasOwnProperty.call(input || {}, 'stockStatus');
+  const hasExplicitQty = Object.prototype.hasOwnProperty.call(input || {}, 'stockQty');
+  const hasDelta = input && input.delta !== undefined && input.delta !== null && Number.isFinite(Number(input.delta));
+
+  let nextStatus = hasExplicitStatus
+    ? sanitizeStockStatus(input.stockStatus, existing.stockStatus || 'pick')
+    : existing.stockStatus || 'pick';
+  let nextQty = existing.stockQty ?? null;
+
+  if (hasDelta) {
+    const delta = Math.round(Number(input.delta));
+    const baseQty = nextQty === null ? 0 : nextQty;
+    nextQty = Math.max(0, Math.min(99999, baseQty + delta));
+  } else if (hasExplicitQty) {
+    nextQty = sanitizeStockQty(input.stockQty);
+  }
+
+  if (nextQty === 0) {
+    nextStatus = 'out_of_stock';
+  } else if (hasDelta && nextQty !== null && nextQty > 0 && nextStatus === 'out_of_stock') {
+    nextStatus = 'in_stock';
+  } else if (hasExplicitQty && nextQty !== null && nextQty > 0 && nextStatus === 'out_of_stock') {
+    nextStatus = 'in_stock';
+  } else if (hasExplicitStatus && nextStatus === 'out_of_stock' && nextQty !== null && nextQty > 0 && !hasDelta && !hasExplicitQty) {
+    nextQty = 0;
+  } else if (hasExplicitStatus && nextStatus !== 'out_of_stock' && nextQty === 0 && !hasDelta && !hasExplicitQty) {
+    nextQty = null;
+  }
+
+  await exec(
+    `UPDATE products
+     SET stock_status = ?, stock_qty = ?, updated_at = ?
+     WHERE id = ?`,
+    [nextStatus, nextQty, new Date().toISOString(), id],
   );
 
   const updated = await queryOne('SELECT * FROM products WHERE id = ?', [id]);

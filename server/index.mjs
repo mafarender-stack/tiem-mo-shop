@@ -42,6 +42,7 @@ import {
   saveUploadedImage,
   updateCombo,
   updateProduct,
+  updateProductStock,
   updateProofGallery,
   updateShopSettings,
 } from './db.mjs';
@@ -2384,6 +2385,31 @@ app.put('/api/products/:id', requireAdmin, async (req, res) => {
     res.json({ ok: true, product });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Không cập nhật được sản phẩm.';
+    res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
+  }
+});
+
+app.patch('/api/products/:id/stock', requireAdmin, async (req, res) => {
+  try {
+    const product = await updateProductStock(req.params.id, req.body || {});
+    invalidateShopCache();
+    const statusLabel =
+      product.stockStatus === 'out_of_stock'
+        ? 'Hết hàng'
+        : product.stockStatus === 'in_stock'
+          ? 'Còn hàng'
+          : 'Nhận pick Hàn';
+    const qtyLabel = product.stockQty === null || product.stockQty === undefined ? '∞' : String(product.stockQty);
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'UPDATE_STOCK',
+      target: product.name,
+      detail: `${statusLabel} · SL kho: ${qtyLabel}`,
+    });
+    res.json({ ok: true, product });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Không cập nhật được tồn kho.';
     res.status(msg.includes('Không tìm thấy') ? 404 : 400).json({ error: msg });
   }
 });

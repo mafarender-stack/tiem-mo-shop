@@ -123,6 +123,7 @@ export interface Product {
   image: string;
   images?: string[];
   stockStatus?: ProductStockStatus;
+  stockQty?: number | null;
   isRealPhoto?: number;
   variants?: ProductVariant[];
   shelfLife?: string;

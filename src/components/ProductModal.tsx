@@ -24,7 +24,11 @@ import {
   getPriceNoteLabel,
   isFixedPrice,
 } from '../utils/instagram';
-import { productHasSizePricing, variantHasExplicitSize } from '../utils/productSpecs';
+import {
+  getProductStockDisplay,
+  productHasSizePricing,
+  variantHasExplicitSize,
+} from '../utils/productSpecs';
 
 interface ProductModalProps {
   product: Product | null;
@@ -83,6 +87,7 @@ export function ProductModal({
     : null;
   const displayDimensions = (activeVariant?.size || product?.dimensions || '').trim();
   const displayShelfLife = (product?.shelfLife || '').trim();
+  const stockInfo = product ? getProductStockDisplay(product) : null;
 
   const gallery =
     product && product.images && product.images.length > 0
@@ -303,22 +308,10 @@ export function ProductModal({
               {product.name}
             </h3>
 
-            {product.stockStatus && (
+            {stockInfo && (
               <div style={{ marginBottom: '8px' }}>
-                <span
-                  className={`stock-status-pill ${
-                    product.stockStatus === 'in_stock'
-                      ? 'is-in-stock'
-                      : product.stockStatus === 'out_of_stock'
-                        ? 'is-out'
-                        : 'is-pick'
-                  }`}
-                >
-                  {product.stockStatus === 'in_stock'
-                    ? 'Có sẵn giao ngay'
-                    : product.stockStatus === 'out_of_stock'
-                      ? 'Tạm hết — nhắn kiểm tra đợt mới'
-                      : 'Nhận pick Hàn 7–14 ngày'}
+                <span className={`stock-status-pill ${stockInfo.cls}`}>
+                  {stockInfo.label}
                 </span>
               </div>
             )}
@@ -445,26 +438,40 @@ export function ProductModal({
             )}
 
             <div className="qty-row">
-              <span className="qty-row-label">Số lượng:</span>
+              <span className="qty-row-label">
+                Số lượng:{' '}
+                {product.stockQty != null && product.stockQty > 0 && (
+                  <small style={{ color: 'var(--ink-soft)', fontWeight: 500 }}>
+                    (tối đa {product.stockQty})
+                  </small>
+                )}
+              </span>
               <div className="qty-stepper">
                 <button
                   type="button"
+                  disabled={Boolean(stockInfo?.isOutOfStock)}
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   aria-label="Giảm số lượng"
                 >
                   −
                 </button>
-                <span>{qty}</span>
+                <span>{stockInfo?.isOutOfStock ? 0 : qty}</span>
                 <button
                   type="button"
-                  onClick={() => setQty((q) => Math.min(20, q + 1))}
+                  disabled={Boolean(stockInfo?.isOutOfStock || qty >= (stockInfo?.maxOrderQty ?? 20))}
+                  onClick={() => setQty((q) => Math.min(stockInfo?.maxOrderQty ?? 20, q + 1))}
                   aria-label="Tăng số lượng"
                 >
                   +
                 </button>
               </div>
               <span className="qty-row-total">
-                Tạm tính: <strong>{formatVnd((effectiveProduct?.price ?? product.price) * qty)}</strong>
+                Tạm tính:{' '}
+                <strong>
+                  {stockInfo?.isOutOfStock
+                    ? 'Hết hàng'
+                    : formatVnd((effectiveProduct?.price ?? product.price) * qty)}
+                </strong>
               </span>
             </div>
 
@@ -479,21 +486,32 @@ export function ProductModal({
                 onClick={() => onSendZalo(effectiveProduct || product, qty)}
               >
                 <Instagram size={16} />
-                <span>Nhắn Instagram đặt món này</span>
+                <span>
+                  {stockInfo?.isOutOfStock
+                    ? 'Nhắn Instagram hỏi đợt về mới'
+                    : 'Nhắn Instagram đặt món này'}
+                </span>
               </button>
 
               <button
                 type="button"
                 className="btn-pick-card modal-action-secondary"
+                disabled={Boolean(stockInfo?.isOutOfStock)}
                 onClick={() => {
                   onAddToInquiry(effectiveProduct || product, qty);
                   onClose();
                 }}
               >
-                <Plus size={15} />
-                <span>
-                  Thêm vào giỏ · {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
-                </span>
+                {stockInfo?.isOutOfStock ? (
+                  <span>Tạm hết hàng</span>
+                ) : (
+                  <>
+                    <Plus size={15} />
+                    <span>
+                      Thêm vào giỏ · {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
+                    </span>
+                  </>
+                )}
               </button>
 
               {onPrefillOrderForm && (

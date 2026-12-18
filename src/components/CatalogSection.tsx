@@ -22,6 +22,7 @@ import {
   isFixedPrice,
 } from '../utils/instagram';
 import { getStoreMeta, PRESET_STORES } from '../utils/stores';
+import { getProductStockDisplay } from '../utils/productSpecs';
 
 const PAGE_SIZE = 3;
 
@@ -74,12 +75,6 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
   { id: '200to400', label: '200k – 400k' },
   { id: 'over400', label: 'Trên 400k' },
 ];
-
-const STOCK_STATUS_META: Record<string, { label: string; cls: string }> = {
-  in_stock: { label: 'Có sẵn giao ngay', cls: 'is-in-stock' },
-  pick: { label: 'Pick Hàn 7–14 ngày', cls: 'is-pick' },
-  out_of_stock: { label: 'Tạm hết', cls: 'is-out' },
-};
 
 function formatPriceRange(product: Product): string {
   return formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax);
@@ -322,12 +317,15 @@ export function CatalogSection({
               const isWishlisted = wishlistIds.has(product.id);
               const isCompared = compareIds.includes(product.id);
               const storeIds: StoreId[] = Array.isArray(product.stores) ? product.stores : [];
-              const stockMeta = STOCK_STATUS_META[product.stockStatus || 'pick'] || STOCK_STATUS_META.pick;
+              const stockMeta = getProductStockDisplay(product);
               const photoFlag = product.isRealPhoto ?? 0;
               const variantsCount = Array.isArray(product.variants) ? product.variants.length : 0;
 
               return (
-                <article key={product.id} className="product-card">
+                <article
+                  key={product.id}
+                  className={`product-card ${stockMeta.isOutOfStock ? 'is-out-of-stock' : ''}`}
+                >
                   <div className="product-card-media">
                     <button
                       type="button"
@@ -337,6 +335,9 @@ export function CatalogSection({
                     >
                       <div className="product-thumb-frame">
                         <img src={product.image} alt={product.name} loading="lazy" />
+                        {stockMeta.isOutOfStock && (
+                          <span className="product-soldout-ribbon">Hết hàng</span>
+                        )}
                         {photoFlag === 1 ? (
                           <span className="illus-caption-tag is-real-photo">
                             <Camera size={11} /> Ảnh thực tế từ AIN
@@ -448,17 +449,24 @@ export function CatalogSection({
                         onClick={() => onQuickZalo(product)}
                       >
                         <Instagram size={15} />
-                        <span>Mua qua Instagram</span>
+                        <span>{stockMeta.isOutOfStock ? 'Hỏi đợt về mới' : 'Mua qua Instagram'}</span>
                       </button>
 
                       <button
                         type="button"
                         className={`btn-pick-card ${isPicked ? 'picked' : ''}`}
                         onClick={() => onTogglePick(product)}
+                        disabled={stockMeta.isOutOfStock}
                         aria-pressed={isPicked}
                       >
-                        {isPicked ? <Check size={14} /> : <Plus size={14} />}
-                        <span>{isPicked ? 'Đã chọn' : 'Chọn món'}</span>
+                        {stockMeta.isOutOfStock ? (
+                          <span>Hết hàng</span>
+                        ) : (
+                          <>
+                            {isPicked ? <Check size={14} /> : <Plus size={14} />}
+                            <span>{isPicked ? 'Đã chọn' : 'Chọn món'}</span>
+                          </>
+                        )}
                       </button>
 
                       <button
@@ -624,7 +632,7 @@ export function CatalogSection({
                     <tr>
                       <td><strong>Trạng thái</strong></td>
                       {compareProducts.map((cp) => (
-                        <td key={cp.id}>{(STOCK_STATUS_META[cp.stockStatus || 'pick'] || STOCK_STATUS_META.pick).label}</td>
+                        <td key={cp.id}>{getProductStockDisplay(cp).label}</td>
                       ))}
                     </tr>
                     <tr>

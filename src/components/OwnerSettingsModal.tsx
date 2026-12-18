@@ -45,6 +45,7 @@ import type {
   StoreId,
 } from '../types';
 import { formatPriceRangeOrFixed, formatVnd, getPriceNoteLabel } from '../utils/instagram';
+import { getProductStockDisplay } from '../utils/productSpecs';
 import { compressImageToOptimizedWebpDataUrl, formatBytesCompact } from '../utils/imageCompress';
 import { CUSTOM_DELIVERY_OPTION, DELIVERY_METHODS, VIETNAM_PROVINCES } from '../utils/provinces';
 import { ADMIN_STORE_OPTIONS, PRESET_STORES } from '../utils/stores';
@@ -509,10 +510,13 @@ export function OwnerSettingsModal({
   const [formDetailsText, setFormDetailsText] = useState('');
   const [formTagsText, setFormTagsText] = useState('');
   const [formStockStatus, setFormStockStatus] = useState<ProductStockStatus>('pick');
+  const [formStockQty, setFormStockQty] = useState('');
   const [formIsRealPhoto, setFormIsRealPhoto] = useState<number>(0);
   const [formVariantsText, setFormVariantsText] = useState('');
   const [formShelfLife, setFormShelfLife] = useState('');
   const [formDimensions, setFormDimensions] = useState('');
+  const [updatingStockId, setUpdatingStockId] = useState<string | null>(null);
+  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [autofillingProd, setAutofillingProd] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProd, setSavingProd] = useState(false);
@@ -1255,6 +1259,7 @@ export function OwnerSettingsModal({
     );
     setFormTagsText('');
     setFormStockStatus('pick');
+    setFormStockQty('');
     setFormIsRealPhoto(0);
     setFormVariantsText('');
     setFormShelfLife('');
@@ -1294,6 +1299,7 @@ export function OwnerSettingsModal({
     setFormDetailsText((p.details || []).join('\n'));
     setFormTagsText((p.tags || []).join(', '));
     setFormStockStatus(p.stockStatus || 'pick');
+    setFormStockQty(p.stockQty != null ? String(p.stockQty) : '');
     setFormIsRealPhoto(typeof p.isRealPhoto === 'number' ? p.isRealPhoto : 0);
     setFormVariantsText(
       Array.isArray(p.variants) && p.variants.length > 0
@@ -1541,6 +1547,7 @@ export function OwnerSettingsModal({
         images: finalImages,
         stores: formStores,
         stockStatus: formStockStatus,
+        stockQty: formStockQty.trim() === '' ? null : Math.max(0, Math.round(Number(formStockQty))),
         isRealPhoto: formIsRealPhoto,
         variants: parseVariantsInput(formVariantsText),
         shelfLife: formShelfLife.trim(),
@@ -1577,6 +1584,41 @@ export function OwnerSettingsModal({
       setError(err instanceof Error ? err.message : 'Lỗi lưu sản phẩm.');
     } finally {
       setSavingProd(false);
+    }
+  }
+
+  async function handleQuickStockUpdate(
+    p: Product,
+    payload: { stockStatus?: ProductStockStatus; stockQty?: number | null; delta?: number },
+  ) {
+    setUpdatingStockId(p.id);
+    setError('');
+    try {
+      const resp = await fetch(`/api/products/${encodeURIComponent(p.id)}/stock`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok || !data.product) {
+        throw new Error(data.error || 'Không cập nhật được tồn kho.');
+      }
+      const updated: Product = data.product;
+      setAdminProducts((prev) =>
+        (prev.length > 0 ? prev : products).map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setStockDrafts((prev) => {
+        const next = { ...prev };
+        delete next[updated.id];
+        return next;
+      });
+      onCatalogRefresh();
+      const stockMeta = getProductStockDisplay(updated);
+      onToast(`Đã cập nhật kho "${updated.name}": ${stockMeta.shortLabel}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi cập nhật tồn kho.');
+    } finally {
+      setUpdatingStockId(null);
     }
   }
 
@@ -2721,13 +2763,36 @@ export function OwnerSettingsModal({
                       <select
                         className="chat-input"
                         value={formStockStatus}
-                        onChange={(e) => setFormStockStatus(e.target.value as ProductStockStatus)}
+                        onChange={(e) => {
+                          const next = e.target.value as ProductStockStatus;
+                          setFormStockStatus(next);
+                          if (next === 'out_of_stock') setFormStockQty('0');
+                          else if (formStockQty === '0') setFormStockQty('');
+                        }}
                         title="Trạng thái hàng"
                       >
-                        <option value="pick">Nhận Pick tại Hàn</option>
-                        <option value="in_stock">Có sẵn giao ngay</option>
-                        <option value="out_of_stock">Tạm hết hàng</option>
+                        <option value="in_stock">Còn hàng (Có sẵn giao ngay)</option>
+                        <option value="pick">Còn nhận Pick tại Hàn</option>
+                        <option value="out_of_stock">Hết hàng</option>
                       </select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={99999}
+                        className="chat-input"
+                        placeholder="Số lượng kho (trống = ∞, 0 = Hết)"
+                        value={formStockQty}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormStockQty(val);
+                          if (val !== '' && Number(val) === 0) {
+                            setFormStockStatus('out_of_stock');
+                          } else if (val !== '' && Number(val) > 0 && formStockStatus === 'out_of_stock') {
+                            setFormStockStatus('in_stock');
+                          }
+                        }}
+                        title="Số lượng tồn kho thực tế (để trống nếu không giới hạn số lượng)"
+                      />
                       <select
                         className="chat-input"
                         value={String(formIsRealPhoto)}
@@ -2880,9 +2945,43 @@ export function OwnerSettingsModal({
                   </form>
                 )}
 
+                <div className="admin-stock-summary" role="status">
+                  <div className="admin-stock-summary-counts">
+                    <span className="stock-sum-pill is-in">
+                      Còn hàng:{' '}
+                      <strong>
+                        {displayProducts.filter((x) => x.stockStatus === 'in_stock' && x.stockQty !== 0).length}
+                      </strong>
+                    </span>
+                    <span className="stock-sum-pill is-pick">
+                      Nhận pick:{' '}
+                      <strong>
+                        {displayProducts.filter((x) => (x.stockStatus || 'pick') === 'pick' && x.stockQty !== 0).length}
+                      </strong>
+                    </span>
+                    <span className="stock-sum-pill is-out">
+                      Hết hàng:{' '}
+                      <strong>
+                        {displayProducts.filter((x) => x.stockStatus === 'out_of_stock' || x.stockQty === 0).length}
+                      </strong>
+                    </span>
+                  </div>
+                  <span className="admin-stock-summary-note">
+                    Chủ shop &amp; CTV đều chỉnh nhanh số lượng kho hoặc bật/tắt Còn hàng / Hết hàng ngay từng dòng bên dưới.
+                  </span>
+                </div>
+
                 <div className="admin-list-scroll">
                   {displayProducts.map((p) => {
                     const isHidden = p.isActive === false;
+                    const stockInfo = getProductStockDisplay(p);
+                    const isSavingStock = updatingStockId === p.id;
+                    const draftVal =
+                      stockDrafts[p.id] !== undefined
+                        ? stockDrafts[p.id]
+                        : p.stockQty != null
+                          ? String(p.stockQty)
+                          : '';
                     return (
                       <div
                         key={p.id}
@@ -2892,13 +2991,89 @@ export function OwnerSettingsModal({
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 600, fontSize: '13.5px' }}>{p.name}</span>
+                            <span className={`stock-status-pill ${stockInfo.cls}`} style={{ fontSize: '11px', padding: '2px 8px' }}>
+                              {stockInfo.shortLabel}
+                            </span>
                             {isHidden && <span className="admin-hidden-badge">Đang tạm ẩn</span>}
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <div style={{ fontSize: '12px', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
                             <span>{formatPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)} / {p.unit}</span>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', color: 'var(--ain-burgundy)' }}>
                               <Eye size={12} /> {p.viewCount || 0} lượt xem
                             </span>
+                          </div>
+                          <div className="admin-stock-inline" aria-label={`Cập nhật số lượng kho ${p.name}`}>
+                            <span className="admin-stock-inline-label">Kho:</span>
+                            <div className="admin-stock-stepper">
+                              <button
+                                type="button"
+                                disabled={isSavingStock || p.stockQty === 0}
+                                onClick={() => handleQuickStockUpdate(p, { delta: -1 })}
+                                title="Giảm 1"
+                                aria-label={`Giảm số lượng ${p.name}`}
+                              >
+                                −
+                              </button>
+                              <input
+                                type="number"
+                                min={0}
+                                max={99999}
+                                className="admin-stock-qty-input"
+                                placeholder="∞"
+                                value={draftVal}
+                                disabled={isSavingStock}
+                                aria-label={`Số lượng kho ${p.name}`}
+                                onChange={(e) =>
+                                  setStockDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const raw = draftVal.trim();
+                                    handleQuickStockUpdate(p, {
+                                      stockQty: raw === '' ? null : Math.max(0, Math.round(Number(raw))),
+                                    });
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const raw = draftVal.trim();
+                                  const orig = p.stockQty != null ? String(p.stockQty) : '';
+                                  if (raw !== orig) {
+                                    handleQuickStockUpdate(p, {
+                                      stockQty: raw === '' ? null : Math.max(0, Math.round(Number(raw))),
+                                    });
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                disabled={isSavingStock}
+                                onClick={() => handleQuickStockUpdate(p, { delta: 1 })}
+                                title="Tăng 1"
+                                aria-label={`Tăng số lượng ${p.name}`}
+                              >
+                                +
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSavingStock}
+                              className={`admin-stock-toggle-btn ${stockInfo.isOutOfStock ? 'is-restock' : 'is-mark-out'}`}
+                              onClick={() =>
+                                handleQuickStockUpdate(
+                                  p,
+                                  stockInfo.isOutOfStock
+                                    ? { stockStatus: 'in_stock', stockQty: null }
+                                    : { stockStatus: 'out_of_stock', stockQty: 0 },
+                                )
+                              }
+                            >
+                              {isSavingStock
+                                ? 'Đang lưu...'
+                                : stockInfo.isOutOfStock
+                                  ? 'Bật còn hàng'
+                                  : 'Hết hàng'}
+                            </button>
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '6px' }}>
