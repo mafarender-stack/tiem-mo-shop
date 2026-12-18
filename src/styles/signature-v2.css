@@ -1611,9 +1611,11 @@ body {
   align-items: start;
 }
 
-.modal-photo-column {
-  position: sticky;
-  top: 8px;
+@media (min-width: 721px) {
+  .modal-photo-column {
+    position: sticky;
+    top: 8px;
+  }
 }
 
 .modal-card .btn-zalo-card {
