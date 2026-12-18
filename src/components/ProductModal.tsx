@@ -445,7 +445,7 @@ export function ProductModal({
             )}
 
             <div className="qty-row">
-              <span style={{ fontSize: '13.5px', fontWeight: 600 }}>Số lượng dự kiến:</span>
+              <span className="qty-row-label">Số lượng:</span>
               <div className="qty-stepper">
                 <button
                   type="button"
@@ -463,8 +463,8 @@ export function ProductModal({
                   +
                 </button>
               </div>
-              <span style={{ fontSize: '13.5px', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                Ước tính tham khảo: {formatVnd((effectiveProduct?.price ?? product.price) * qty)}
+              <span className="qty-row-total">
+                Tạm tính: <strong>{formatVnd((effectiveProduct?.price ?? product.price) * qty)}</strong>
               </span>
             </div>
 
@@ -472,11 +472,10 @@ export function ProductModal({
               <strong>Lưu ý trung gian:</strong> {shopName} chỉ cung cấp <strong>dịch vụ mua hộ &amp; vận chuyển trung gian</strong> từ Hàn Quốc (không phải cửa hàng phân phối chính thức của thương hiệu). Đơn chốt trực tiếp qua Instagram {shopHandle}, không thanh toán trên web, có ảnh bill mua lẻ tại store Hàn.
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <div className="modal-actions-grid">
               <button
                 type="button"
-                className="btn-zalo-card"
-                style={{ flex: 1, minHeight: '44px' }}
+                className="btn-zalo-card modal-action-primary"
                 onClick={() => onSendZalo(effectiveProduct || product, qty)}
               >
                 <Instagram size={16} />
@@ -485,8 +484,7 @@ export function ProductModal({
 
               <button
                 type="button"
-                className="btn-pick-card"
-                style={{ minHeight: '44px' }}
+                className="btn-pick-card modal-action-secondary"
                 onClick={() => {
                   onAddToInquiry(effectiveProduct || product, qty);
                   onClose();
@@ -501,8 +499,7 @@ export function ProductModal({
               {onPrefillOrderForm && (
                 <button
                   type="button"
-                  className="btn-pick-card"
-                  style={{ minHeight: '44px' }}
+                  className="btn-pick-card modal-action-secondary"
                   onClick={() => {
                     onClose();
                     onPrefillOrderForm(`${qty}x ${(effectiveProduct || product).name}`);
