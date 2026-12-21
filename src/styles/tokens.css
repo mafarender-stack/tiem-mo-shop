@@ -31,6 +31,22 @@
   --border-soft: rgba(196, 30, 58, 0.13);
   --border-warm: rgba(196, 30, 58, 0.24);
 
+  /* Semantic Status & Surface Tint Tokens (exact Light Mode colors, overridden cleanly in Dark Mode) */
+  --color-success-ink: #13613c;
+  --color-success-bg: #edf9f2;
+  --color-success-border: #a7dfc0;
+  --color-danger-ink: #a1253a;
+  --color-warn-ink: #8a5300;
+  --color-warn-bg: #fff5e6;
+  --color-warn-border: #f5c27a;
+  --color-info-ink: #254edb;
+  --color-info-bg: #eef3ff;
+  --surface-tint: #fff9fa;
+  --surface-tint-soft: #fffafa;
+  --surface-tint-rose: #fff6f8;
+  --border-tint-rose: #f0c2ca;
+  --surface-chip: #ffffff;
+
   --shadow-card: 0 4px 16px -6px rgba(196, 30, 58, 0.08);
   --shadow-float: 0 24px 48px -18px rgba(196, 30, 58, 0.22), 0 4px 12px rgba(30, 15, 18, 0.05);
 

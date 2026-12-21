@@ -1,13 +1,13 @@
 {
-  "name": "AIN · Seoul Studio Select Shop",
-  "short_name": "AIN Shop",
+  "name": "AIN Korea — Gói Trọn Yêu Thương Từ Seoul",
+  "short_name": "AIN Korea",
   "description": "AIN (@ain2026_) — From Korea, with love. Pick đồ Hàn Quốc chính hãng 100% có bill store & nhận đơn trực tiếp qua Instagram.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#fff8f9",
-  "theme_color": "#72101e",
+  "theme_color": "#C81D3A",
   "icons": [
     {
       "src": "/images/ain-logo.jpg?v=da4",

@@ -197,7 +197,7 @@ export function AdminCombosManager({
       </div>
 
       {error && (
-        <div style={{ color: '#b43c5c', fontSize: '12.5px', fontWeight: 600 }}>{error}</div>
+        <div style={{ color: 'var(--color-danger-ink)', fontSize: '12.5px', fontWeight: 600 }}>{error}</div>
       )}
 
       {showForm && (
@@ -353,7 +353,7 @@ export function AdminCombosManager({
                 <button
                   type="button"
                   className="btn-pick-card"
-                  style={{ padding: '6px 9px', color: '#a1253a' }}
+                  style={{ padding: '6px 9px', color: 'var(--color-danger-ink)' }}
                   onClick={() => handleDelete(c)}
                   aria-label={`Xoá ${c.name}`}
                 >

@@ -201,7 +201,7 @@ export function QuickOrderForm({
   return (
     <section id="dat-hang-nhanh" className="section">
       <div className="container">
-        <div className="quick-order-card">
+        <div className="quick-order-card" data-liquid="" data-reveal="">
           <div className="quick-order-intro">
             <div className="quick-order-kicker">
               <ClipboardList size={15} />
@@ -298,7 +298,7 @@ export function QuickOrderForm({
                         <button
                           type="button"
                           onClick={() => updateItemQty(product.id, -99)}
-                          style={{ border: 'none', background: 'none', color: '#b43c5c', cursor: 'pointer', padding: '4px' }}
+                          style={{ border: 'none', background: 'none', color: 'var(--color-danger-ink)', cursor: 'pointer', padding: '4px' }}
                           aria-label={`Bỏ ${product.name}`}
                         >
                           <Trash2 size={14} />
@@ -425,7 +425,7 @@ export function QuickOrderForm({
               )}
 
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--ink-muted)' }}>
-                <CheckCircle2 size={13} color="#13613c" />
+                <CheckCircle2 size={13} color="var(--color-success-ink)" />
                 <span>Không tạo tài khoản, không lưu thông tin khách trên server của AIN.</span>
               </div>
             </div>

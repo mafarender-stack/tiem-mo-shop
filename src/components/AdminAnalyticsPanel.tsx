@@ -137,7 +137,7 @@ export function AdminAnalyticsPanel({ refreshTrigger = 0, isOwner = false }: Adm
             <button
               type="button"
               className="btn-pick-card"
-              style={{ padding: '4px 9px', fontSize: '11.5px', color: '#a1253a' }}
+              style={{ padding: '4px 9px', fontSize: '11.5px', color: 'var(--color-danger-ink)' }}
               disabled={resettingViews}
               onClick={handleResetViewCounts}
             >

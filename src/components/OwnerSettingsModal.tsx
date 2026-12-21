@@ -2076,7 +2076,7 @@ export function OwnerSettingsModal({
               </label>
 
               {error && (
-                <div style={{ color: '#a1253a', fontSize: '13px', fontWeight: 500 }}>{error}</div>
+                <div style={{ color: 'var(--color-danger-ink)', fontSize: '13px', fontWeight: 500 }}>{error}</div>
               )}
 
               <button type="submit" className="btn-primary" disabled={loggingIn}>
@@ -2225,7 +2225,7 @@ export function OwnerSettingsModal({
             </div>
 
             {error && (
-              <div style={{ color: '#b43c5c', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
+              <div style={{ color: 'var(--color-danger-ink)', fontSize: '13px', marginBottom: '10px', fontWeight: 500 }}>
                 {error}
               </div>
             )}
@@ -2464,7 +2464,7 @@ export function OwnerSettingsModal({
                       <button
                         type="button"
                         className="btn-pick-card"
-                        style={{ padding: '6px 10px', fontSize: '12px', color: '#a1253a' }}
+                        style={{ padding: '6px 10px', fontSize: '12px', color: 'var(--color-danger-ink)' }}
                         onClick={handleClearAllAlerts}
                       >
                         <Trash2 size={13} />
@@ -2514,8 +2514,8 @@ export function OwnerSettingsModal({
                             <span
                               className="sheet-sync-badge"
                               style={{
-                                background: al.source === 'test' ? '#eef3ff' : '#fff0f3',
-                                color: al.source === 'test' ? '#254edb' : 'var(--ain-burgundy)',
+                                background: al.source === 'test' ? 'var(--color-info-bg)' : 'var(--surface-tint-rose)',
+                                color: al.source === 'test' ? 'var(--color-info-ink)' : 'var(--ain-burgundy)',
                               }}
                             >
                               {al.source === 'quick_order'
@@ -2806,7 +2806,7 @@ export function OwnerSettingsModal({
                     </div>
 
                     {Number(formPriceMin) > 0 && (
-                      <div style={{ fontSize: '12px', color: '#13613c', fontWeight: 600 }}>
+                      <div style={{ fontSize: '12px', color: 'var(--color-success-ink)', fontWeight: 600 }}>
                         Hiển thị trên web:{' '}
                         {formatPriceRangeOrFixed(
                           Number(formPriceMin),
@@ -3098,7 +3098,7 @@ export function OwnerSettingsModal({
                           <button
                             type="button"
                             className="btn-pick-card"
-                            style={{ padding: '6px 8px', color: '#a1253a' }}
+                            style={{ padding: '6px 8px', color: 'var(--color-danger-ink)' }}
                             onClick={() => handleDeleteProduct(p)}
                             aria-label={`Xóa ${p.name}`}
                           >
@@ -3154,7 +3154,7 @@ export function OwnerSettingsModal({
                   </div>
                   <div className="channel-status-pill">
                     <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>Tổng giá trị tham khảo</span>
-                    <strong style={{ fontSize: '16px', color: '#13613c' }}>{formatVnd(salesSummary.totalRevenue)}</strong>
+                    <strong style={{ fontSize: '16px', color: 'var(--color-success-ink)' }}>{formatVnd(salesSummary.totalRevenue)}</strong>
                   </div>
                 </div>
 
@@ -3164,7 +3164,7 @@ export function OwnerSettingsModal({
                       <span
                         key={p.province}
                         className="sheet-sync-badge"
-                        style={{ background: '#fff5f7', color: 'var(--ain-burgundy)', border: '1px solid #f0c2ca' }}
+                        style={{ background: 'var(--surface-tint-rose)', color: 'var(--ain-burgundy)', border: '1px solid var(--border-tint-rose)' }}
                       >
                         {p.province}: {p.count} đơn ({formatVnd(p.revenue)})
                       </span>
@@ -3215,7 +3215,7 @@ export function OwnerSettingsModal({
                             padding: '6px 10px',
                             borderRadius: '9px',
                             border: '1px solid var(--border-soft)',
-                            background: '#fffafa',
+                            background: 'var(--surface-tint-soft)',
                             fontSize: '12.5px',
                           }}
                         >
@@ -3326,8 +3326,8 @@ export function OwnerSettingsModal({
                     style={{
                       padding: '9px 11px',
                       borderRadius: '10px',
-                      border: '1px dashed #df97a3',
-                      background: '#fff9fa',
+                      border: '1px dashed var(--border-tint-rose)',
+                      background: 'var(--surface-tint)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '7px',
@@ -3361,7 +3361,7 @@ export function OwnerSettingsModal({
                       gap: '8px',
                       fontSize: '12.5px',
                       fontWeight: 600,
-                      color: '#13613c',
+                      color: 'var(--color-success-ink)',
                       cursor: 'pointer',
                     }}
                   >
@@ -3445,7 +3445,7 @@ export function OwnerSettingsModal({
                       <button
                         type="button"
                         className="btn-pick-card"
-                        style={{ padding: '7px 10px', fontSize: '12px', color: '#a1253a' }}
+                        style={{ padding: '7px 10px', fontSize: '12px', color: 'var(--color-danger-ink)' }}
                         onClick={handleClearLocalDeliveryNotes}
                         title="Xoá sạch các ghi chú địa chỉ cục bộ đang lưu trên trình duyệt máy này"
                       >
@@ -3498,7 +3498,7 @@ export function OwnerSettingsModal({
                               <button
                                 type="button"
                                 className="btn-pick-card"
-                                style={{ padding: '4px 7px', color: '#a1253a' }}
+                                style={{ padding: '4px 7px', color: 'var(--color-danger-ink)' }}
                                 onClick={() => handleDeleteConfirmedSale(s)}
                                 aria-label={`Xoá ${s.saleCode}`}
                               >
@@ -3518,7 +3518,7 @@ export function OwnerSettingsModal({
                                 </div>
                               )}
                               {local && (local.localDeliveryAddress || local.localStaffInfo) && (
-                                <div style={{ fontSize: '12px', color: '#13613c' }}>
+                                <div style={{ fontSize: '12px', color: 'var(--color-success-ink)' }}>
                                   <strong>Lưu trên máy này (vào Excel):</strong>{' '}
                                   {local.localDeliveryAddress}
                                   {local.localStaffInfo ? ` (${local.localStaffInfo})` : ''}
@@ -3641,7 +3641,7 @@ export function OwnerSettingsModal({
                 <div className="sys-section-card">
                   <div className="sys-section-head">
                     <strong>3. Giữ web thức 24/24 (Chống ngủ Render Free) &amp; Mail Alert</strong>
-                    <span style={{ fontSize: '12px', color: systemStatus?.keepAlive?.enabled ? '#13613c' : 'var(--ink-muted)', fontWeight: 600 }}>
+                    <span style={{ fontSize: '12px', color: systemStatus?.keepAlive?.enabled ? 'var(--color-success-ink)' : 'var(--ink-muted)', fontWeight: 600 }}>
                       {systemStatus?.keepAlive?.enabled ? 'Self-Ping 8 phút: ĐANG BẬT' : 'Chờ URL public (Render tự bật)'}
                     </span>
                   </div>
@@ -3703,7 +3703,7 @@ export function OwnerSettingsModal({
                 {adminUser.role === 'staff' && (
                   <div
                     className="ai-note-pill"
-                    style={{ background: '#fff5e6', borderColor: '#f5c27a', color: '#8a5300' }}
+                    style={{ background: 'var(--color-warn-bg)', borderColor: 'var(--color-warn-border)', color: 'var(--color-warn-ink)' }}
                   >
                     Tài khoản CTV chỉ xem cài đặt chung — chỉ Chủ shop mới có quyền lưu thay đổi Cài đặt cửa hàng.
                   </div>
@@ -3711,11 +3711,11 @@ export function OwnerSettingsModal({
                 <div className="channel-status-strip">
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>1. Chế độ pháp lý</strong>
-                    <span style={{ color: '#13613c', fontWeight: 600 }}>Trưng bày 0% dữ liệu người dùng</span>
+                    <span style={{ color: 'var(--color-success-ink)', fontWeight: 600 }}>Trưng bày 0% dữ liệu người dùng</span>
                   </div>
                   <div className="channel-status-pill">
                     <strong style={{ color: 'var(--ain-burgundy)' }}>2. Instagram (@{instagramHandle || 'ain2026_'})</strong>
-                    <span style={{ color: '#13613c', fontWeight: 600 }}>Tự cập nhật link DM &amp; mã QR động</span>
+                    <span style={{ color: 'var(--color-success-ink)', fontWeight: 600 }}>Tự cập nhật link DM &amp; mã QR động</span>
                   </div>
                 </div>
 
@@ -3919,7 +3919,7 @@ export function OwnerSettingsModal({
                         padding: '10px',
                         borderRadius: '10px',
                         border: '1px solid var(--border-soft)',
-                        background: '#fffafa',
+                        background: 'var(--surface-tint-soft)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '7px',
@@ -3969,7 +3969,7 @@ export function OwnerSettingsModal({
                         padding: '10px',
                         borderRadius: '10px',
                         border: '1px solid var(--border-soft)',
-                        background: '#fffafa',
+                        background: 'var(--surface-tint-soft)',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '7px',
@@ -4146,8 +4146,8 @@ export function OwnerSettingsModal({
                           fontWeight: 700,
                           padding: '4px 10px',
                           borderRadius: '999px',
-                          background: activeEmailChannel === 'none' ? '#fff3cd' : '#e6f7ee',
-                          color: activeEmailChannel === 'none' ? '#856404' : '#13613c',
+                          background: activeEmailChannel === 'none' ? 'var(--color-warn-bg)' : 'var(--color-success-bg)',
+                          color: activeEmailChannel === 'none' ? 'var(--color-warn-ink)' : 'var(--color-success-ink)',
                           whiteSpace: 'nowrap',
                         }}
                       >
@@ -4202,7 +4202,7 @@ export function OwnerSettingsModal({
                           <button
                             type="button"
                             onClick={() => handleClearEmailCredential('clearSmtpPass')}
-                            style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                            style={{ marginLeft: '6px', fontSize: '11px', color: 'var(--color-danger-ink)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
                           >
                             (Đã lưu ••••• · Xóa)
                           </button>
@@ -4223,7 +4223,7 @@ export function OwnerSettingsModal({
                           <button
                             type="button"
                             onClick={() => handleClearEmailCredential('clearBrevoApiKey')}
-                            style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                            style={{ marginLeft: '6px', fontSize: '11px', color: 'var(--color-danger-ink)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
                           >
                             (Đã lưu ••••• · Xóa)
                           </button>
@@ -4245,7 +4245,7 @@ export function OwnerSettingsModal({
                         <button
                           type="button"
                           onClick={() => handleClearEmailCredential('clearResendApiKey')}
-                          style={{ marginLeft: '6px', fontSize: '11px', color: '#8f1526', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
+                          style={{ marginLeft: '6px', fontSize: '11px', color: 'var(--color-danger-ink)', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}
                         >
                           (Đã lưu ••••• · Xóa)
                         </button>
@@ -4272,7 +4272,7 @@ export function OwnerSettingsModal({
                         <span>{testingEmail ? 'Đang gửi mail thử...' : 'Gửi email thử ngay (lưu cài đặt trước)'}</span>
                       </button>
                       {emailTestFeedback && (
-                        <span style={{ fontSize: '12px', fontWeight: 600, color: emailTestFeedback.ok ? '#13613c' : '#9c1c2f' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 600, color: emailTestFeedback.ok ? 'var(--color-success-ink)' : 'var(--color-danger-ink)' }}>
                           {emailTestFeedback.msg}
                         </span>
                       )}

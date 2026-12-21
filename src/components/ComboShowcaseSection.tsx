@@ -45,7 +45,7 @@ export function ComboShowcaseSection({
                 ? combo.originalPrice - combo.comboPriceMin
                 : 0;
             return (
-              <article key={combo.id} className="combo-card">
+              <article key={combo.id} className="combo-card" data-liquid="" data-tilt="soft" data-reveal="">
                 <div className="combo-media-wrap">
                   <img
                     src={combo.imageUrl || combo.products[0]?.image || '/images/prod-gift-box.jpg'}

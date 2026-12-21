@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Instagram } from 'lucide-react';
+import { ChevronDown, Instagram } from 'lucide-react';
 
 interface HowToBuyAndFaqProps {
   shopName: string;
@@ -81,7 +81,7 @@ export function HowToBuyAndFaq({
 
           <div className="how-to-buy-grid">
             {BUY_STEPS.map((step) => (
-              <div key={step.num} className="how-step-card">
+              <div key={step.num} className="how-step-card" data-liquid="" data-tilt="soft" data-reveal="">
                 <div className="step-badge">{step.num}</div>
                 <h3>{step.title}</h3>
                 <p>{step.desc}</p>
@@ -93,7 +93,7 @@ export function HowToBuyAndFaq({
 
       <section id="hoi-dap" className="section" style={{ paddingTop: '10px' }}>
         <div className="container">
-          <div className="faq-card">
+          <div className="faq-card" data-liquid="" data-reveal="">
             <div className="section-head" style={{ marginBottom: '18px' }}>
               <div>
                 <h2 className="section-title">From {shopName} · Q&amp;A?</h2>
@@ -107,7 +107,7 @@ export function HowToBuyAndFaq({
               {FAQ_ITEMS.map((item, idx) => {
                 const isOpen = openIdx === idx;
                 return (
-                  <div key={item.q} className="faq-item">
+                  <div key={item.q} className={`faq-item ${isOpen ? 'is-open' : ''}`}>
                     <button
                       type="button"
                       className="faq-trigger"
@@ -115,9 +115,13 @@ export function HowToBuyAndFaq({
                       onClick={() => setOpenIdx(isOpen ? null : idx)}
                     >
                       <span>{item.q}</span>
-                      {isOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                      <ChevronDown size={17} className={`faq-chevron ${isOpen ? 'is-open' : ''}`} />
                     </button>
-                    {isOpen && <div className="faq-answer">{item.a}</div>}
+                    <div className={`faq-accordion ${isOpen ? 'is-open' : ''}`} aria-hidden={!isOpen}>
+                      <div className="faq-accordion-inner">
+                        <div className="faq-answer">{item.a}</div>
+                      </div>
+                    </div>
                   </div>
                 );
               })}

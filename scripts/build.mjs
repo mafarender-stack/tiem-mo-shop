@@ -17,6 +17,8 @@ await esbuild.build({
   bundle: true,
   minify: true,
   sourcemap: false,
+  legalComments: 'none',
+  drop: ['debugger'],
   format: 'esm',
   target: ['es2020'],
   jsx: 'automatic',

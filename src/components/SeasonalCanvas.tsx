@@ -6,6 +6,8 @@ interface SeasonalCanvasProps {
   enabled: boolean;
 }
 
+type DepthLayer = 0 | 1 | 2;
+
 interface Particle {
   x: number;
   y: number;
@@ -14,10 +16,16 @@ interface Particle {
   size: number;
   alpha: number;
   phase: number;
+  swayAmp: number;
+  swayFreq: number;
   spin: number;
   spinSpeed: number;
+  flip: number;
+  flipSpeed: number;
   kind: number;
+  layer: DepthLayer;
   color: string;
+  accentColor: string;
 }
 
 interface FireworkRocket {
@@ -26,6 +34,7 @@ interface FireworkRocket {
   targetY: number;
   vy: number;
   color: string;
+  trail: Array<{ x: number; y: number }>;
 }
 
 interface FireworkSpark {
@@ -34,36 +43,123 @@ interface FireworkSpark {
   vx: number;
   vy: number;
   alpha: number;
+  decay: number;
   size: number;
   color: string;
 }
 
-function drawSnowflakeCrystal(ctx: CanvasRenderingContext2D, r: number) {
+function drawDendriticSnowflake(ctx: CanvasRenderingContext2D, r: number) {
   ctx.beginPath();
   for (let i = 0; i < 6; i += 1) {
     const a = (i * Math.PI) / 3;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.lineTo(cos * r, sin * r);
+
+    // Side crystalline branches for authentic winter delicacy
+    const b1 = r * 0.56;
+    const b1Len = r * 0.34;
+    const bx1 = cos * b1;
+    const by1 = sin * b1;
+    ctx.moveTo(bx1, by1);
+    ctx.lineTo(bx1 + Math.cos(a + Math.PI / 3) * b1Len, by1 + Math.sin(a + Math.PI / 3) * b1Len);
+    ctx.moveTo(bx1, by1);
+    ctx.lineTo(bx1 + Math.cos(a - Math.PI / 3) * b1Len, by1 + Math.sin(a - Math.PI / 3) * b1Len);
+
+    if (r >= 6.5) {
+      const b2 = r * 0.8;
+      const b2Len = r * 0.2;
+      const bx2 = cos * b2;
+      const by2 = sin * b2;
+      ctx.moveTo(bx2, by2);
+      ctx.lineTo(bx2 + Math.cos(a + Math.PI / 3) * b2Len, by2 + Math.sin(a + Math.PI / 3) * b2Len);
+      ctx.moveTo(bx2, by2);
+      ctx.lineTo(bx2 + Math.cos(a - Math.PI / 3) * b2Len, by2 + Math.sin(a - Math.PI / 3) * b2Len);
+    }
   }
   ctx.stroke();
 }
 
-function drawPetal(ctx: CanvasRenderingContext2D, r: number) {
+function drawFourPointStar(ctx: CanvasRenderingContext2D, r: number) {
+  const inner = r * 0.22;
   ctx.beginPath();
   ctx.moveTo(0, -r);
-  ctx.bezierCurveTo(r * 0.9, -r * 0.4, r * 0.85, r * 0.7, 0, r);
-  ctx.bezierCurveTo(-r * 0.85, r * 0.7, -r * 0.9, -r * 0.4, 0, -r);
+  ctx.quadraticCurveTo(inner * 0.4, -inner * 0.4, r, 0);
+  ctx.quadraticCurveTo(inner * 0.4, inner * 0.4, 0, r);
+  ctx.quadraticCurveTo(-inner * 0.4, inner * 0.4, -r, 0);
+  ctx.quadraticCurveTo(-inner * 0.4, -inner * 0.4, 0, -r);
+  ctx.closePath();
   ctx.fill();
 }
 
-function drawAutumnLeaf(ctx: CanvasRenderingContext2D, r: number) {
+function drawSoftOrb(ctx: CanvasRenderingContext2D, r: number, rgb: string, alpha: number) {
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+  grad.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.48).toFixed(3)})`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSakuraPetal(ctx: CanvasRenderingContext2D, r: number, fill: string, tipTint: string) {
+  const grad = ctx.createLinearGradient(0, -r, 0, r);
+  grad.addColorStop(0, tipTint);
+  grad.addColorStop(1, fill);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, r);
+  ctx.bezierCurveTo(-r * 0.92, r * 0.42, -r * 0.88, -r * 0.65, -r * 0.24, -r * 0.92);
+  ctx.lineTo(0, -r * 0.58); // Characteristic sakura notch
+  ctx.lineTo(r * 0.24, -r * 0.92);
+  ctx.bezierCurveTo(r * 0.88, -r * 0.65, r * 0.92, r * 0.42, 0, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawMapleLeaf(ctx: CanvasRenderingContext2D, r: number, color: string) {
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(0, -r);
-  ctx.quadraticCurveTo(r * 0.95, -r * 0.25, r * 0.65, r * 0.45);
-  ctx.lineTo(0, r);
-  ctx.lineTo(-r * 0.65, r * 0.45);
-  ctx.quadraticCurveTo(-r * 0.95, -r * 0.25, 0, -r);
+  ctx.lineTo(r * 0.24, -r * 0.36);
+  ctx.lineTo(r * 0.92, -r * 0.46);
+  ctx.lineTo(r * 0.46, r * 0.02);
+  ctx.lineTo(r * 0.72, r * 0.48);
+  ctx.lineTo(r * 0.16, r * 0.34);
+  ctx.lineTo(0, r * 0.72);
+  ctx.lineTo(-r * 0.16, r * 0.34);
+  ctx.lineTo(-r * 0.72, r * 0.48);
+  ctx.lineTo(-r * 0.46, r * 0.02);
+  ctx.lineTo(-r * 0.92, -r * 0.46);
+  ctx.lineTo(-r * 0.24, -r * 0.36);
+  ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 238, 214, 0.35)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.95);
+  ctx.lineTo(0, -r * 0.5);
+  ctx.stroke();
+}
+
+function drawGinkgoLeaf(ctx: CanvasRenderingContext2D, r: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.65);
+  ctx.bezierCurveTo(-r * 0.95, r * 0.18, -r * 1.05, -r * 0.75, -r * 0.12, -r * 0.92);
+  ctx.lineTo(0, -r * 0.58);
+  ctx.lineTo(r * 0.12, -r * 0.92);
+  ctx.bezierCurveTo(r * 1.05, -r * 0.75, r * 0.95, r * 0.18, 0, r * 0.65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(130, 82, 24, 0.25)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.98);
+  ctx.lineTo(0, r * 0.58);
+  ctx.stroke();
 }
 
 export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
@@ -81,12 +177,12 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -96,45 +192,88 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
     resize();
     window.addEventListener('resize', resize);
 
-    const paletteBySeason: Record<SeasonId, string[]> = {
-      christmas: ['#FFFFFF', '#FBEFF3', '#FFE9B8', '#E6F1FA'],
-      new_year: ['#F5C451', '#E86A8C', '#FFDF9E', '#7A1120', '#FFF6DA'],
-      spring: ['#F9B8C9', '#FDE2E9', '#F497B0', '#FFF6F8'],
-      summer: ['rgba(255, 224, 150, 0.42)', 'rgba(255, 245, 204, 0.5)', 'rgba(248, 198, 212, 0.35)'],
-      autumn: ['#D97943', '#E8A855', '#B94A48', '#F2C572'],
+    const isCompact = width < 768;
+    const countBySeason: Record<SeasonId, number> = {
+      christmas: isCompact ? 18 : 32,
+      new_year: isCompact ? 14 : 22,
+      spring: isCompact ? 16 : 26,
+      summer: isCompact ? 10 : 18,
+      autumn: isCompact ? 12 : 20,
     };
 
-    const count =
-      season === 'christmas'
-        ? 46
-        : season === 'new_year'
-          ? 28
-          : season === 'spring'
-            ? 30
-            : season === 'summer'
-              ? 22
-              : 26;
+    const palettes: Record<SeasonId, { main: string[]; accent: string[] }> = {
+      christmas: {
+        main: ['255,255,255', '214,234,252', '246,204,218', '238,244,255'],
+        accent: ['#E6B24C', '#F7D88B', '#F4B8C8', '#FFFFFF'],
+      },
+      new_year: {
+        main: ['#E5B85B', '#D94364', '#F7D996', '#F4A6BA', '#C81D3A'],
+        accent: ['#FFF5D6', '#F7D88B', '#F8B6C8'],
+      },
+      spring: {
+        main: ['#FAD1DC', '#F7B4C7', '#FCE4EB', '#F39AB4'],
+        accent: ['#FFF6F8', '#FFE4EC', '#F9C3D3'],
+      },
+      summer: {
+        main: ['255,222,148', '255,204,216', '255,244,208', '248,186,164'],
+        accent: ['#FFFFFF', '#FFF7E0'],
+      },
+      autumn: {
+        main: ['#D46A4E', '#E3A44E', '#B93E48', '#DDA05A', '#C8524A'],
+        accent: ['#F2C978', '#E68A62'],
+      },
+    };
 
-    const particles: Particle[] = Array.from({ length: count }, (_, idx) => {
-      const colors = paletteBySeason[season];
+    const total = countBySeason[season];
+    const pal = palettes[season];
+
+    const particles: Particle[] = Array.from({ length: total }, (_, idx) => {
+      const r = Math.random();
+      const layer: DepthLayer = r < 0.42 ? 0 : r < 0.88 ? 1 : 2;
+      const depthScale = layer === 0 ? 0.65 : layer === 1 ? 1.0 : 1.32;
       const isSummer = season === 'summer';
+
+      const baseSize =
+        season === 'christmas'
+          ? 5.2 + Math.random() * 4.8
+          : season === 'summer'
+            ? 14 + Math.random() * 24
+            : season === 'spring'
+              ? 6.2 + Math.random() * 5.0
+              : season === 'autumn'
+                ? 7.2 + Math.random() * 5.6
+                : 4.5 + Math.random() * 4.5;
+
+      const baseSpeed =
+        season === 'christmas'
+          ? 24 + Math.random() * 24
+          : isSummer
+            ? -(12 + Math.random() * 14)
+            : 28 + Math.random() * 26;
+
       return {
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.45,
-        vy: isSummer ? -(0.22 + Math.random() * 0.42) : 0.45 + Math.random() * 0.95,
-        size:
-          season === 'summer'
-            ? 8 + Math.random() * 18
-            : season === 'christmas'
-              ? 2.2 + Math.random() * 4.4
-              : 4.2 + Math.random() * 5.2,
-        alpha: season === 'christmas' ? 0.5 + Math.random() * 0.45 : 0.45 + Math.random() * 0.4,
+        vx: season === 'spring' ? 14 + Math.random() * 12 : (Math.random() - 0.5) * 14,
+        vy: baseSpeed * depthScale,
+        size: baseSize * depthScale,
+        alpha:
+          layer === 0
+            ? 0.32 + Math.random() * 0.22
+            : layer === 1
+              ? 0.52 + Math.random() * 0.3
+              : 0.62 + Math.random() * 0.24,
         phase: Math.random() * Math.PI * 2,
+        swayAmp: season === 'christmas' ? 14 + Math.random() * 16 : 22 + Math.random() * 20,
+        swayFreq: 0.7 + Math.random() * 0.75,
         spin: Math.random() * Math.PI * 2,
-        spinSpeed: (Math.random() - 0.5) * 0.028,
-        kind: idx % 4,
-        color: colors[idx % colors.length],
+        spinSpeed: (Math.random() - 0.5) * (season === 'christmas' ? 0.48 : 0.95),
+        flip: Math.random() * Math.PI * 2,
+        flipSpeed: 0.9 + Math.random() * 1.1,
+        kind: idx % 5,
+        layer,
+        color: pal.main[idx % pal.main.length],
+        accentColor: pal.accent[idx % pal.accent.length],
       };
     });
 
@@ -143,116 +282,185 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
     let lastFirework = 0;
 
     const spawnRocket = () => {
-      const colors = ['#F5C451', '#E86A8C', '#FFDF9E', '#FF9EB8'];
+      const colors = ['#E8B954', '#E65B7C', '#F8D994', '#F49BB4'];
       rockets.push({
-        x: width * (0.14 + Math.random() * 0.72),
-        y: height + 10,
-        targetY: height * (0.14 + Math.random() * 0.32),
-        vy: -(4.2 + Math.random() * 2.2),
+        x: width * (0.16 + Math.random() * 0.68),
+        y: height + 12,
+        targetY: height * (0.16 + Math.random() * 0.28),
+        vy: -(240 + Math.random() * 90),
         color: colors[Math.floor(Math.random() * colors.length)],
+        trail: [],
       });
     };
 
     let rafId = 0;
-    let tick = 0;
+    let lastMs = performance.now();
+    let elapsed = 0;
 
     const frame = (nowMs: number) => {
+      rafId = requestAnimationFrame(frame);
       if (document.hidden) {
-        rafId = requestAnimationFrame(frame);
+        lastMs = nowMs;
         return;
       }
-      tick += 0.016;
+      const rawDt = (nowMs - lastMs) / 1000;
+      if (rawDt < 0.015) return; // Cap ~60fps smoothly
+      const dt = Math.min(rawDt, 0.05);
+      lastMs = nowMs;
+      elapsed += dt;
+
+      const isDark = document.documentElement.dataset.theme === 'dark';
       ctx.clearRect(0, 0, width, height);
 
-      for (const p of particles) {
-        p.phase += 0.018;
-        p.spin += p.spinSpeed;
-        p.x += p.vx + Math.sin(p.phase) * (season === 'spring' || season === 'autumn' ? 0.62 : 0.28);
-        p.y += p.vy;
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        p.phase += dt * p.swayFreq;
+        p.spin += dt * p.spinSpeed;
+        p.flip += dt * p.flipSpeed;
+        p.x += (p.vx + Math.sin(p.phase) * p.swayAmp) * dt;
+        p.y += p.vy * dt;
 
+        const pad = Math.max(28, p.size + 12);
         if (season === 'summer') {
-          if (p.y < -30) {
-            p.y = height + 24;
+          if (p.y < -pad) {
+            p.y = height + pad;
             p.x = Math.random() * width;
           }
-        } else if (p.y > height + 20) {
-          p.y = -16;
+        } else if (p.y > height + pad) {
+          p.y = -pad;
           p.x = Math.random() * width;
         }
-        if (p.x > width + 24) p.x = -20;
-        if (p.x < -24) p.x = width + 20;
+        if (p.x > width + pad) p.x = -pad;
+        if (p.x < -pad) p.x = width + pad;
 
         ctx.save();
-        ctx.globalAlpha =
-          season === 'christmas' && p.kind === 3
-            ? 0.3 + Math.abs(Math.sin(tick * 2.4 + p.phase)) * 0.65
-            : p.alpha;
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.spin);
 
         if (season === 'christmas') {
-          if (p.kind === 0) {
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.lineWidth = 1.15;
-            drawSnowflakeCrystal(ctx, p.size * 1.45);
-          } else if (p.kind === 3) {
-            ctx.fillStyle = '#FFE7A3';
-            ctx.beginPath();
-            ctx.arc(0, 0, p.size * 0.52, 0, Math.PI * 2);
-            ctx.fill();
+          if (p.kind === 0 || (p.kind === 1 && p.layer !== 0)) {
+            // Crisp 6-point dendritic snow crystal
+            ctx.rotate(p.spin);
+            ctx.globalAlpha = Math.min(1, p.alpha * (isDark ? 1.05 : 0.96));
+            ctx.lineCap = 'round';
+            if (!isDark) {
+              ctx.strokeStyle = 'rgba(156, 62, 88, 0.34)';
+              ctx.lineWidth = p.layer === 2 ? 2.8 : 2.15;
+              drawDendriticSnowflake(ctx, p.size * 1.15);
+            }
+            ctx.strokeStyle = isDark ? 'rgba(244, 249, 255, 0.96)' : 'rgba(255, 255, 255, 0.98)';
+            ctx.lineWidth = p.layer === 2 ? 1.5 : 1.2;
+            drawDendriticSnowflake(ctx, p.size * 1.15);
+          } else if (p.kind === 4) {
+            // Delicate 4-point champagne-gold star twinkle
+            const twinkle = 0.28 + Math.pow(Math.abs(Math.sin(elapsed * 1.45 + p.phase)), 1.6) * 0.68;
+            ctx.rotate(p.spin * 0.35);
+            ctx.globalAlpha = twinkle * (isDark ? 0.92 : 0.85);
+            ctx.fillStyle = isDark ? '#FFE7A3' : '#DCA036';
+            drawFourPointStar(ctx, p.size * 0.88);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            drawFourPointStar(ctx, p.size * 0.42);
           } else {
-            ctx.fillStyle = p.color;
-            ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
-            ctx.shadowBlur = 6;
-            ctx.beginPath();
-            ctx.arc(0, 0, p.size * 0.72, 0, Math.PI * 2);
-            ctx.fill();
+            // Soft frosty bokeh snow orb
+            const orbRgb = isDark ? p.color : p.kind === 2 ? '194,222,248' : '244,198,214';
+            const orbAlpha = isDark ? p.alpha * 0.88 : p.alpha * 0.72;
+            drawSoftOrb(ctx, p.size * 0.72, orbRgb, orbAlpha);
+            if (!isDark) {
+              ctx.fillStyle = `rgba(255, 255, 255, ${(p.alpha * 0.82).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(0, 0, p.size * 0.24, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         } else if (season === 'new_year') {
+          ctx.rotate(p.spin);
+          const scaleX = Math.max(0.22, Math.abs(Math.cos(p.flip)));
+          ctx.scale(scaleX, 1);
+          ctx.globalAlpha = p.alpha * (isDark ? 0.92 : 0.78);
           ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size * 0.65, -p.size * 0.28, p.size * 1.3, p.size * 0.56);
+          ctx.fillRect(-p.size * 0.72, -p.size * 0.28, p.size * 1.44, p.size * 0.56);
         } else if (season === 'spring') {
-          ctx.fillStyle = p.color;
-          drawPetal(ctx, p.size);
+          ctx.rotate(p.spin);
+          const tiltX = Math.cos(p.flip) * 0.52 + 0.48;
+          ctx.scale(tiltX, 1);
+          ctx.globalAlpha = p.alpha * (isDark ? 0.86 : 0.82);
+          drawSakuraPetal(ctx, p.size, p.color, p.accentColor);
         } else if (season === 'summer') {
-          ctx.fillStyle = p.color;
+          const breathe = 0.75 + 0.25 * Math.sin(elapsed * 1.1 + p.phase);
+          drawSoftOrb(ctx, p.size, p.color, p.alpha * breathe * (isDark ? 0.45 : 0.52));
+          ctx.strokeStyle = isDark
+            ? `rgba(255, 248, 224, ${(p.alpha * 0.22).toFixed(3)})`
+            : `rgba(255, 255, 255, ${(p.alpha * 0.65).toFixed(3)})`;
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.arc(-p.size * 0.14, -p.size * 0.14, p.size * 0.56, Math.PI * 1.05, Math.PI * 1.6);
+          ctx.stroke();
         } else {
-          ctx.fillStyle = p.color;
-          drawAutumnLeaf(ctx, p.size * 1.15);
+          ctx.rotate(p.spin);
+          const swayFlip = Math.cos(p.flip) * 0.35 + 0.65;
+          ctx.scale(swayFlip, 1);
+          ctx.globalAlpha = p.alpha * (isDark ? 0.88 : 0.76);
+          if (p.kind % 2 === 0) {
+            drawMapleLeaf(ctx, p.size, p.color);
+          } else {
+            drawGinkgoLeaf(ctx, p.size, p.color);
+          }
         }
+
         ctx.restore();
       }
 
       if (season === 'new_year') {
-        if (nowMs - lastFirework > 1650 && rockets.length < 2) {
-          lastFirework = nowMs;
+        if (elapsed - lastFirework > 2.15 && rockets.length < 2) {
+          lastFirework = elapsed;
           spawnRocket();
         }
         for (let i = rockets.length - 1; i >= 0; i -= 1) {
-          const r = rockets[i];
-          r.y += r.vy;
-          ctx.save();
-          ctx.fillStyle = r.color;
-          ctx.globalAlpha = 0.85;
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, 2.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-          if (r.y <= r.targetY) {
-            for (let s = 0; s < 22; s += 1) {
-              const angle = (s / 22) * Math.PI * 2 + Math.random() * 0.16;
-              const speed = 1.2 + Math.random() * 2.2;
+          const rk = rockets[i];
+          rk.trail.push({ x: rk.x, y: rk.y });
+          if (rk.trail.length > 7) rk.trail.shift();
+          rk.y += rk.vy * dt;
+
+          // Subtle ascending tail
+          for (let t = 0; t < rk.trail.length; t += 1) {
+            const pt = rk.trail[t];
+            ctx.save();
+            ctx.globalAlpha = ((t + 1) / rk.trail.length) * 0.42;
+            ctx.fillStyle = rk.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (rk.y <= rk.targetY) {
+            const outerCount = isCompact ? 16 : 24;
+            const innerCount = isCompact ? 8 : 12;
+            for (let s = 0; s < outerCount; s += 1) {
+              const angle = (s / outerCount) * Math.PI * 2 + Math.random() * 0.1;
+              const speed = 64 + Math.random() * 52;
               sparks.push({
-                x: r.x,
-                y: r.y,
+                x: rk.x,
+                y: rk.y,
                 vx: Math.cos(angle) * speed,
                 vy: Math.sin(angle) * speed,
                 alpha: 0.92,
-                size: 1.6 + Math.random() * 1.6,
-                color: r.color,
+                decay: 0.58 + Math.random() * 0.25,
+                size: 1.7 + Math.random() * 1.4,
+                color: rk.color,
+              });
+            }
+            for (let s = 0; s < innerCount; s += 1) {
+              const angle = (s / innerCount) * Math.PI * 2;
+              const speed = 34 + Math.random() * 20;
+              sparks.push({
+                x: rk.x,
+                y: rk.y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                alpha: 0.9,
+                decay: 0.72,
+                size: 1.4,
+                color: isDark ? '#FFF6DA' : '#FFFFFF',
               });
             }
             rockets.splice(i, 1);
@@ -260,11 +468,11 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
         }
         for (let i = sparks.length - 1; i >= 0; i -= 1) {
           const sp = sparks[i];
-          sp.x += sp.vx;
-          sp.y += sp.vy;
-          sp.vy += 0.03;
-          sp.vx *= 0.985;
-          sp.alpha -= 0.015;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vy += 42 * dt;
+          sp.vx *= Math.pow(0.28, dt);
+          sp.alpha -= sp.decay * dt;
           if (sp.alpha <= 0.02) {
             sparks.splice(i, 1);
             continue;
@@ -278,8 +486,6 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
           ctx.restore();
         }
       }
-
-      rafId = requestAnimationFrame(frame);
     };
 
     rafId = requestAnimationFrame(frame);

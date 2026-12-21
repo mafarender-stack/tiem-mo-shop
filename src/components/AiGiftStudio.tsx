@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ClipboardList, Copy, Instagram, ShieldCheck, ShoppingBag, Sparkles, Store } from 'lucide-react';
 import type { AiStatusResponse, InquiryItem, Product } from '../types';
 import { tryBrowserKeylessAiRecommendJson } from '../utils/browserFreeAi';
+import { MacOSSegmentedControl } from './MacOSSegmentedControl';
 import {
   copyTextSafely,
   formatPriceRangeOrFixed,
@@ -208,7 +209,7 @@ export function AiGiftStudio({
           </div>
         </div>
 
-        <div className="ai-studio-card">
+        <div className="ai-studio-card" data-liquid="" data-reveal="">
           <div className="studio-form">
             <div>
               <span className="studio-field-label">Mặt hàng bạn quan tâm (chọn nhiều hoặc bỏ trống)</span>
@@ -228,50 +229,35 @@ export function AiGiftStudio({
 
             <div>
               <span className="studio-field-label">Bạn tặng ai nè?</span>
-              <div className="studio-chips">
-                {RECIPIENTS.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`studio-chip ${recipient === item ? 'active' : ''}`}
-                    onClick={() => setRecipient(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+              <MacOSSegmentedControl
+                size="sm"
+                ariaLabel="Đối tượng tặng quà"
+                activeId={recipient}
+                onChange={setRecipient}
+                options={RECIPIENTS.map((item) => ({ id: item, label: item }))}
+              />
             </div>
 
             <div>
               <span className="studio-field-label">Ngân sách dự kiến (tính chuẩn theo tổng món)</span>
-              <div className="studio-chips">
-                {BUDGETS.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`studio-chip ${budget === item ? 'active' : ''}`}
-                    onClick={() => setBudget(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+              <MacOSSegmentedControl
+                size="sm"
+                ariaLabel="Ngân sách dự kiến"
+                activeId={budget}
+                onChange={setBudget}
+                options={BUDGETS.map((item) => ({ id: item, label: item }))}
+              />
             </div>
 
             <div>
               <span className="studio-field-label">Phong cách món quà</span>
-              <div className="studio-chips">
-                {STYLES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={`studio-chip ${style === item ? 'active' : ''}`}
-                    onClick={() => setStyle(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+              <MacOSSegmentedControl
+                size="sm"
+                ariaLabel="Phong cách món quà"
+                activeId={style}
+                onChange={setStyle}
+                options={STYLES.map((item) => ({ id: item, label: item }))}
+              />
             </div>
 
             <div>
@@ -286,8 +272,8 @@ export function AiGiftStudio({
                     marginBottom: '8px',
                     padding: '7px 10px',
                     borderRadius: '10px',
-                    border: '1px solid #f0c2ca',
-                    background: '#fff6f8',
+                    border: '1px solid var(--border-tint-rose)',
+                    background: 'var(--surface-tint-rose)',
                     fontSize: '12.5px',
                     color: 'var(--ain-burgundy)',
                     fontWeight: 600,
@@ -350,7 +336,7 @@ export function AiGiftStudio({
           </div>
 
           <div className="studio-result">
-            {error && <p style={{ margin: 0, color: '#b43c5c', fontSize: '13.5px' }}>{error}</p>}
+            {error && <p style={{ margin: 0, color: 'var(--color-danger-ink)', fontSize: '13.5px' }}>{error}</p>}
 
             {!result && !error && (
               <div style={{ color: 'var(--ink-muted)', fontSize: '14px', lineHeight: 1.65 }}>

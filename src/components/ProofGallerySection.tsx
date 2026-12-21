@@ -34,6 +34,9 @@ export function ProofGallerySection({ items, shopHandle = '@ain2026_' }: ProofGa
               key={item.id}
               type="button"
               className="proof-gallery-card"
+              data-liquid=""
+              data-tilt="soft"
+              data-reveal=""
               onClick={() => setZoomItem(item)}
             >
               <div className="proof-media-box">

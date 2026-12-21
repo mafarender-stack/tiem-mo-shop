@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Gift,
   GitCompare,
   Heart,
   Info,
@@ -12,7 +14,7 @@ import {
   Plus,
   Search,
   Share2,
-  Store,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
@@ -24,7 +26,7 @@ import {
 import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 import { getProductStockDisplay } from '../utils/productSpecs';
 
-const PAGE_SIZE = 3;
+const PAGE_SIZE = 9;
 
 export type BudgetFilter = 'all' | 'under200' | '200to400' | 'over400';
 export type SortOption = 'featured' | 'views_desc' | 'price_asc' | 'price_desc' | 'name_asc';
@@ -58,6 +60,8 @@ interface CatalogSectionProps {
   onTogglePick: (product: Product) => void;
   onToggleWishlist: (product: Product) => void;
   onShareWishlist?: () => void;
+  onOpenGreetingCard?: () => void;
+  onOpenSpotlight?: () => void;
 }
 
 const CATEGORY_NAMES: Record<string, string> = {
@@ -78,6 +82,143 @@ const BUDGET_OPTIONS: Array<{ id: BudgetFilter; label: string }> = [
 
 function formatPriceRange(product: Product): string {
   return formatPriceRangeOrFixed(product.price, product.priceMin, product.priceMax);
+}
+
+interface SlideOption {
+  id: string;
+  label: string;
+  count?: number;
+}
+
+interface LiquidSlideListProps {
+  items: SlideOption[];
+  activeId: string;
+  onSelect: (id: string) => void;
+  ariaLabel: string;
+  role?: string;
+  itemRole?: string;
+}
+
+/**
+ * macOS Tahoe 26 Finder-style vertical list with physical GPU-sliding
+ * active Ruby Liquid Glass lens + frosted hover lens.
+ */
+function LiquidSlideList({
+  items,
+  activeId,
+  onSelect,
+  ariaLabel,
+  role,
+  itemRole,
+}: LiquidSlideListProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const [activeRect, setActiveRect] = useState<{ y: number; x: number; w: number; h: number; ready: boolean }>({
+    y: 0,
+    x: 0,
+    w: 0,
+    h: 0,
+    ready: false,
+  });
+  const [hoverRect, setHoverRect] = useState<{ y: number; x: number; w: number; h: number; visible: boolean }>({
+    y: 0,
+    x: 0,
+    w: 0,
+    h: 0,
+    visible: false,
+  });
+
+  const measureActive = () => {
+    const btn = btnRefs.current[activeId];
+    if (!btn) return;
+    setActiveRect({
+      y: btn.offsetTop,
+      x: btn.offsetLeft,
+      w: btn.offsetWidth,
+      h: btn.offsetHeight,
+      ready: true,
+    });
+  };
+
+  useLayoutEffect(() => {
+    measureActive();
+  }, [activeId, items.length]);
+
+  useEffect(() => {
+    const onResize = () => measureActive();
+    window.addEventListener('resize', onResize);
+    const ro = listRef.current && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => measureActive())
+      : null;
+    if (ro && listRef.current) ro.observe(listRef.current);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
+  }, [activeId, items.length]);
+
+  return (
+    <div
+      ref={listRef}
+      className="flagship-rail-list macos-slide-list"
+      role={role}
+      aria-label={ariaLabel}
+      onMouseLeave={() => setHoverRect((r) => ({ ...r, visible: false }))}
+    >
+      <span
+        className={`macos-rail-hover-lens ${hoverRect.visible ? 'is-visible' : ''}`}
+        aria-hidden="true"
+        style={{
+          transform: `translate3d(${hoverRect.x}px, ${hoverRect.y}px, 0)`,
+          width: `${hoverRect.w}px`,
+          height: `${hoverRect.h}px`,
+        }}
+      />
+      {activeRect.ready && (
+        <span
+          className="macos-rail-active-lens"
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${activeRect.x}px, ${activeRect.y}px, 0)`,
+            width: `${activeRect.w}px`,
+            height: `${activeRect.h}px`,
+          }}
+        />
+      )}
+      {items.map((item) => {
+        const isActive = item.id === activeId;
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              btnRefs.current[item.id] = el;
+            }}
+            type="button"
+            role={itemRole}
+            aria-selected={itemRole === 'tab' ? isActive : undefined}
+            className={`flagship-rail-item ${isActive ? 'is-active' : ''}`}
+            onMouseEnter={(e) => {
+              const t = e.currentTarget;
+              setHoverRect({
+                y: t.offsetTop,
+                x: t.offsetLeft,
+                w: t.offsetWidth,
+                h: t.offsetHeight,
+                visible: true,
+              });
+            }}
+            onClick={() => onSelect(item.id)}
+          >
+            <span>{item.label}</span>
+            {typeof item.count === 'number' && (
+              <span className="flagship-rail-count">{item.count}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function CatalogSection({
@@ -108,10 +249,13 @@ export function CatalogSection({
   onTogglePick,
   onToggleWishlist,
   onShareWishlist,
+  onOpenGreetingCard,
+  onOpenSpotlight,
 }: CatalogSectionProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -155,147 +299,287 @@ export function CatalogSection({
     setCurrentPage(next);
   }
 
+  const hasActiveFilter =
+    activeCategory !== 'all' ||
+    budgetFilter !== 'all' ||
+    storeFilter !== 'all' ||
+    wishlistOnly ||
+    inStockOnly ||
+    searchQuery.trim().length > 0;
+
+  const extraFilterCount =
+    (budgetFilter !== 'all' ? 1 : 0) +
+    (storeFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'featured' ? 1 : 0) +
+    (wishlistOnly ? 1 : 0) +
+    (inStockOnly ? 1 : 0);
+
+  function resetAllFilters() {
+    onCategoryChange('all');
+    onBudgetChange('all');
+    onStoreFilterChange('all');
+    if (wishlistOnly) onWishlistOnlyToggle();
+    if (inStockOnly && onInStockOnlyToggle) onInStockOnlyToggle();
+    onSearchChange('');
+  }
+
   return (
-    <section id="san-pham" className="section">
+    <section id="san-pham" className="section flagship-catalog-section">
       <div className="container">
-        <div className="section-head">
-          <div>
-            <h2 className="section-title">Kệ đồ xinh hôm nay</h2>
-            <p className="section-desc">
-              Bấm vào từng món để xem chi tiết, chọn vào giỏ tham khảo hoặc nhắn thẳng sang Instagram{' '}
-              {shopHandle} để chốt đơn nhanh.
-            </p>
-          </div>
-          <span className="section-count-chip">{products.length} mẫu đang mở chọn</span>
-        </div>
-
-        <div className="catalog-controls">
-          <div className="controls-row">
-            <div className="pill-group" role="tablist" aria-label="Danh mục sản phẩm">
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeCategory === cat.id}
-                  className={`pill-btn ${activeCategory === cat.id ? 'active' : ''}`}
-                  onClick={() => onCategoryChange(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
+        <div className="macos-finder-window liquid-glass">
+          {/* Authentic macOS Tahoe Finder Unified Toolbar */}
+          <div className="macos-finder-toolbar">
+            <div className="macos-finder-toolbar-left">
+              <h2 className="flagship-catalog-title macos-finder-title">
+                Góc nhỏ Seoul dành riêng cho bạn
+              </h2>
             </div>
 
-            <div className="search-box">
-              <Search size={15} />
-              <input
-                ref={searchInputRef}
-                type="search"
-                className="search-input"
-                placeholder="Tìm ăn vặt, son tint, cardigan... (gõ / để tìm nhanh)"
-                value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                aria-label="Tìm sản phẩm"
-              />
+            <div className="macos-finder-toolbar-right">
+              <span className="flagship-count-label">
+                {products.length} / {(allProducts || products).length} sản phẩm
+              </span>
+              {hasActiveFilter && (
+                <button type="button" className="flagship-reset-btn" onClick={resetAllFilters}>
+                  <X size={13} />
+                  <span>Xóa bộ lọc</span>
+                </button>
+              )}
+              {onOpenSpotlight && (
+                <button
+                  type="button"
+                  className="macos-finder-spotlight-btn"
+                  onClick={onOpenSpotlight}
+                  title="Tìm kiếm nhanh Spotlight (⌘K)"
+                >
+                  <Search size={13} />
+                  <span>Tìm nhanh</span>
+                  <kbd>⌘K</kbd>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="catalog-tools-row">
-            <div className="pill-group" aria-label="Lọc theo mức giá">
-              {BUDGET_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`pill-btn subtle ${budgetFilter === opt.id ? 'active' : ''}`}
-                  onClick={() => onBudgetChange(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          <p className="macos-finder-subtitle">
+            Từng món xinh được AIN tuyển chọn tại store Hàn — cho vào túi tham khảo hoặc nhắn thẳng <strong>{shopHandle}</strong> để tụi mình tư vấn &amp; gói quà miễn phí nhé.
+          </p>
+
+          {/* Compact Mobile Search + Collapsible Filter Bar + Horizontal Categories */}
+          <div className="mobile-catalog-controls" aria-label="Tìm kiếm và lọc nhanh trên di động">
+            <div className="mobile-filter-bar">
+              <div className="mobile-search-box">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  className="search-input"
+                  placeholder="Tìm món xinh..."
+                  value={searchQuery}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  aria-label="Tìm sản phẩm"
+                />
+                {searchQuery.trim().length > 0 && (
+                  <button
+                    type="button"
+                    className="mobile-search-clear"
+                    onClick={() => onSearchChange('')}
+                    aria-label="Xóa từ khóa"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
-                className={`pill-btn subtle wishlist-filter-pill ${wishlistOnly ? 'active' : ''}`}
-                onClick={onWishlistOnlyToggle}
-                aria-pressed={wishlistOnly}
+                className={`mobile-filter-toggle ${mobileFiltersOpen || extraFilterCount > 0 ? 'is-active' : ''}`}
+                aria-expanded={mobileFiltersOpen}
+                aria-controls="mobile-filter-drawer"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
               >
-                <Heart size={13} fill={wishlistOnly ? 'currentColor' : 'none'} />
-                <span>Yêu thích ({wishlistCount})</span>
+                <SlidersHorizontal size={14} />
+                <span>Bộ lọc</span>
+                {extraFilterCount > 0 && <span className="mobile-filter-badge">{extraFilterCount}</span>}
+                <ChevronDown
+                  size={13}
+                  className={`mobile-filter-chevron ${mobileFiltersOpen ? 'is-open' : ''}`}
+                />
               </button>
-              {onInStockOnlyToggle && (
-                <button
-                  type="button"
-                  className={`pill-btn subtle ${inStockOnly ? 'active' : ''}`}
-                  onClick={onInStockOnlyToggle}
-                  aria-pressed={inStockOnly}
-                  title="Lọc nhanh các mẫu đang có sẵn giao ngay tại VN"
-                >
-                  <Check size={13} />
-                  <span>Có sẵn giao ngay</span>
-                </button>
-              )}
-              {wishlistCount > 0 && onShareWishlist && (
-                <button
-                  type="button"
-                  className="pill-btn subtle"
-                  onClick={onShareWishlist}
-                  title="Tạo link chia sẻ danh sách Yêu thích (không lưu dữ liệu cá nhân)"
-                >
-                  <Share2 size={13} />
-                  <span>Chia sẻ Wishlist</span>
-                </button>
-              )}
             </div>
 
-            <div className="catalog-selects">
-              <select
-                className="catalog-select"
-                aria-label="Lọc theo cửa hàng Hàn Quốc"
-                value={storeFilter}
-                onChange={(e) => onStoreFilterChange(e.target.value as StoreFilter)}
-              >
-                <option value="all">Tất cả cửa hàng Hàn</option>
-                {Object.entries(PRESET_STORES).map(([sid, meta]) => (
-                  <option key={sid} value={sid}>
-                    {meta.name}
-                  </option>
-                ))}
-                {Array.from(
-                  new Set(
-                    (allProducts || products)
-                      .flatMap((p) => (Array.isArray(p.stores) ? p.stores : []))
-                      .filter((sid) => sid && !PRESET_STORES[sid.toLowerCase()]),
-                  ),
-                ).map((customSid) => (
-                  <option key={customSid} value={customSid}>
-                    {customSid}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="catalog-select"
-                aria-label="Sắp xếp sản phẩm"
-                value={sortBy}
-                onChange={(e) => onSortChange(e.target.value as SortOption)}
-              >
-                <option value="featured">Sắp xếp: Nổi bật</option>
-                <option value="views_desc">Xem nhiều nhất</option>
-                <option value="price_asc">Giá: Thấp → Cao</option>
-                <option value="price_desc">Giá: Cao → Thấp</option>
-                <option value="name_asc">Tên A → Z</option>
-              </select>
+            <div className="mobile-cat-strip" role="tablist" aria-label="Danh mục sản phẩm">
+              {categories.map((cat) => {
+                const count =
+                  cat.id === 'all'
+                    ? (allProducts || products).length
+                    : (allProducts || products).filter((p) => p.category === cat.id).length;
+                const isActive = cat.id === activeCategory;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`mobile-cat-pill ${isActive ? 'is-active' : ''}`}
+                    onClick={() => onCategoryChange(cat.id)}
+                  >
+                    <span>{cat.label}</span>
+                    <span className="mobile-cat-count">{count}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </div>
 
-        <div className="intermediary-notice-bar" role="note" aria-label="Thông báo dịch vụ mua hộ trung gian">
-          <Info size={16} style={{ flexShrink: 0, color: 'var(--ain-burgundy)' }} />
-          <span>
-            <strong>Vai trò trung gian &amp; Miễn trừ trách nhiệm:</strong> Website chỉ cung cấp{' '}
-            <strong>dịch vụ mua hộ và vận chuyển trung gian</strong> từ Hàn Quốc theo yêu cầu —{' '}
-            <strong>không phải là cửa hàng phân phối chính thức</strong> hay đại lý ủy quyền của các thương hiệu hiển thị.
-          </span>
-        </div>
+          <div className="flagship-catalog-layout">
+            {/* Left Sticky macOS Vibrancy Sidebar (NO data-liquid so sticky & scroll never clip search input) */}
+            <aside
+              id="mobile-filter-drawer"
+              className={`flagship-filter-rail ${mobileFiltersOpen ? 'is-mobile-open' : ''}`}
+              aria-label="Bộ lọc sản phẩm"
+            >
+            <div className="flagship-rail-block flagship-desktop-filter-only">
+              <div className="flagship-rail-search">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  className="search-input"
+                  placeholder="Tìm món xinh... (phím /)"
+                  value={searchQuery}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  aria-label="Tìm sản phẩm"
+                />
+              </div>
+            </div>
+
+            <div className="flagship-rail-block flagship-desktop-filter-only">
+              <div className="flagship-rail-label">Danh mục</div>
+              <LiquidSlideList
+                role="tablist"
+                itemRole="tab"
+                ariaLabel="Danh mục sản phẩm"
+                activeId={activeCategory}
+                onSelect={onCategoryChange}
+                items={categories.map((cat) => ({
+                  id: cat.id,
+                  label: cat.label,
+                  count:
+                    cat.id === 'all'
+                      ? (allProducts || products).length
+                      : (allProducts || products).filter((p) => p.category === cat.id).length,
+                }))}
+              />
+            </div>
+
+            <div className="flagship-rail-block">
+              <div className="flagship-rail-label">Ngân sách</div>
+              <LiquidSlideList
+                ariaLabel="Lọc theo mức giá"
+                activeId={budgetFilter}
+                onSelect={(id) => onBudgetChange(id as BudgetFilter)}
+                items={BUDGET_OPTIONS}
+              />
+            </div>
+
+            <div className="flagship-rail-block">
+              <div className="flagship-rail-label">Tùy chọn nhanh</div>
+              <div className="flagship-rail-toggles">
+                {onInStockOnlyToggle && (
+                  <button
+                    type="button"
+                    className={`flagship-toggle-btn ${inStockOnly ? 'is-active' : ''}`}
+                    onClick={onInStockOnlyToggle}
+                    aria-pressed={inStockOnly}
+                  >
+                    <Check size={13} />
+                    <span>Có sẵn giao ngay</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`flagship-toggle-btn ${wishlistOnly ? 'is-active' : ''}`}
+                  onClick={onWishlistOnlyToggle}
+                  aria-pressed={wishlistOnly}
+                >
+                  <Heart size={13} fill={wishlistOnly ? 'currentColor' : 'none'} />
+                  <span>Yêu thích ({wishlistCount})</span>
+                </button>
+                {wishlistCount > 0 && onShareWishlist && (
+                  <button
+                    type="button"
+                    className="flagship-toggle-btn"
+                    onClick={onShareWishlist}
+                  >
+                    <Share2 size={13} />
+                    <span>Chia sẻ Wishlist</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flagship-rail-block">
+              <div className="flagship-rail-label">Cửa hàng &amp; Sắp xếp</div>
+              <div className="flagship-rail-selects">
+                <select
+                  className="catalog-select"
+                  aria-label="Lọc theo cửa hàng Hàn Quốc"
+                  value={storeFilter}
+                  onChange={(e) => onStoreFilterChange(e.target.value as StoreFilter)}
+                >
+                  <option value="all">Tất cả cửa hàng Hàn</option>
+                  {Object.entries(PRESET_STORES).map(([sid, meta]) => (
+                    <option key={sid} value={sid}>
+                      {meta.name}
+                    </option>
+                  ))}
+                  {Array.from(
+                    new Set(
+                      (allProducts || products)
+                        .flatMap((p) => (Array.isArray(p.stores) ? p.stores : []))
+                        .filter((sid) => sid && !PRESET_STORES[sid.toLowerCase()]),
+                    ),
+                  ).map((customSid) => (
+                    <option key={customSid} value={customSid}>
+                      {customSid}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="catalog-select"
+                  aria-label="Sắp xếp sản phẩm"
+                  value={sortBy}
+                  onChange={(e) => onSortChange(e.target.value as SortOption)}
+                >
+                  <option value="featured">Sắp xếp: Nổi bật</option>
+                  <option value="views_desc">Xem nhiều nhất</option>
+                  <option value="price_asc">Giá: Thấp → Cao</option>
+                  <option value="price_desc">Giá: Cao → Thấp</option>
+                  <option value="name_asc">Tên A → Z</option>
+                </select>
+              </div>
+            </div>
+
+            {onOpenGreetingCard && (
+              <button
+                type="button"
+                className="macos-rail-gift-btn"
+                onClick={onOpenGreetingCard}
+              >
+                <Gift size={14} />
+                <span>Thiết kế thiệp miễn phí</span>
+              </button>
+            )}
+
+            <div className="flagship-rail-legal" role="note">
+              <Info size={13} />
+              <span>
+                Dịch vụ mua hộ &amp; vận chuyển trung gian theo yêu cầu — không phải cửa hàng phân phối chính thức.
+              </span>
+            </div>
+          </aside>
+
+          {/* Right Product Gallery Column */}
+          <div className="flagship-gallery-col">
 
         {products.length === 0 ? (
           <div
@@ -325,6 +609,9 @@ export function CatalogSection({
                 <article
                   key={product.id}
                   className={`product-card ${stockMeta.isOutOfStock ? 'is-out-of-stock' : ''}`}
+                  data-liquid=""
+                  data-tilt="soft"
+                  data-reveal=""
                 >
                   <div className="product-card-media">
                     <button
@@ -411,34 +698,8 @@ export function CatalogSection({
                     </div>
 
                     {storeIds.length > 0 && (
-                      <div className="product-stores-row" aria-label="Nơi mua hộ tại Hàn Quốc">
-                        <span className="stores-label">
-                          <Store size={12} />
-                          <span>Mua hộ tại:</span>
-                        </span>
-                        {storeIds.map((sid) => {
-                          const meta = getStoreMeta(sid);
-                          return (
-                            <span
-                              key={sid}
-                              className="store-badge"
-                              style={{
-                                backgroundColor: meta.bg,
-                                color: meta.color,
-                                borderColor: meta.border,
-                              }}
-                            >
-                              <span
-                                className="store-logo-dot"
-                                style={{ backgroundColor: meta.dot }}
-                                aria-hidden="true"
-                              >
-                                {meta.shortMark}
-                              </span>
-                              <span>{meta.name}</span>
-                            </span>
-                          );
-                        })}
+                      <div className="macos-stores-line" aria-label="Nơi mua hộ tại Hàn Quốc">
+                        {storeIds.map((sid) => getStoreMeta(sid).name).join(' · ')}
                       </div>
                     )}
 
@@ -449,7 +710,7 @@ export function CatalogSection({
                         onClick={() => onQuickZalo(product)}
                       >
                         <Instagram size={15} />
-                        <span>{stockMeta.isOutOfStock ? 'Hỏi đợt về mới' : 'Mua qua Instagram'}</span>
+                        <span>{stockMeta.isOutOfStock ? 'Hỏi đợt về' : 'Mua qua IG'}</span>
                       </button>
 
                       <button
@@ -674,6 +935,12 @@ export function CatalogSection({
             </div>
           </div>
         )}
+        </div>
+        {/* End flagship-gallery-col */}
+        </div>
+        {/* End flagship-catalog-layout */}
+        </div>
+        {/* End macos-finder-window */}
       </div>
     </section>
   );

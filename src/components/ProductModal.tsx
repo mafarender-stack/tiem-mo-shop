@@ -263,7 +263,7 @@ export function ProductModal({
                     padding: '4px 11px',
                     borderRadius: '999px',
                     background: 'var(--tint-blush)',
-                    color: '#9e435d',
+                    color: 'var(--color-danger-ink)',
                     fontSize: '12px',
                     fontWeight: 600,
                   }}

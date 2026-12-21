@@ -1,23 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Calculator, ChevronRight, Gift, Heart, Instagram, Lock, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Gift, Heart, Instagram, Lock, ShieldCheck, X } from 'lucide-react';
 import { AiGiftStudio } from './components/AiGiftStudio';
 import { CartDrawer } from './components/CartDrawer';
-import {
-  CatalogSection,
-  type BudgetFilter,
-  type SortOption,
-  type StoreFilter,
-} from './components/CatalogSection';
+import { CatalogSection, type BudgetFilter, type SortOption, type StoreFilter } from './components/CatalogSection';
 import { ComboShowcaseSection } from './components/ComboShowcaseSection';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { GreetingCardModal } from './components/GreetingCardModal';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { KrwCalculatorSection } from './components/KrwCalculatorSection';
+import { MacOSDock } from './components/MacOSDock';
+import { MacOSSpotlight } from './components/MacOSSpotlight';
 import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal, type AdminTab } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
-import { PromoCutoffBar } from './components/PromoCutoffBar';
 import { ProofGallerySection } from './components/ProofGallerySection';
 import { QuickOrderForm } from './components/QuickOrderForm';
 import { SeasonalCanvas } from './components/SeasonalCanvas';
@@ -32,7 +28,9 @@ import type {
   ShopInfo,
   StoreZone,
 } from './types';
-import { getAutoSeason } from './utils/seasonalTheme';
+import { getAutoSeason, SEASON_META } from './utils/seasonalTheme';
+import { installAntiCopyProtection } from './utils/antiCopy';
+import { installLiquidSpecular, installScrollReveal } from './utils/liquidGlass';
 import {
   buildInstagramOrderMessage,
   copyTextSafely,
@@ -141,6 +139,7 @@ export function App() {
     }
   });
   const [cardModalOpen, setCardModalOpen] = useState(false);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [activeZone, setActiveZone] = useState<StoreZone>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('khu');
@@ -161,12 +160,100 @@ export function App() {
   const [unreadTickerItems, setUnreadTickerItems] = useState<Array<{ id: number; title: string; body: string }>>([]);
   const lastSeenAlertIdRef = useRef<number>(0);
   const [toastMsg, setToastMsg] = useState('');
+  const [comicSfx, setComicSfx] = useState<{ id: number; text: string } | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const [cartPulse, setCartPulse] = useState(false);
 
-  const resolvedSeason: SeasonId = useMemo(() => getAutoSeason(), []);
+  function triggerComicSfx(text: string) {
+    setComicSfx({ id: Date.now(), text });
+  }
+
+  useEffect(() => {
+    if (!comicSfx) return;
+    const t = setTimeout(() => setComicSfx(null), 1100);
+    return () => clearTimeout(t);
+  }, [comicSfx]);
+
+  const [resolvedSeason, setResolvedSeason] = useState<SeasonId>(() => getAutoSeason());
+
+  useEffect(() => {
+    // Remove any stale manual preview preference so season is always 100% automatic
+    try {
+      localStorage.removeItem('ain_season_fx_v1');
+    } catch {
+      // ignore storage errors
+    }
+
+    const syncAutoSeason = () => {
+      const next = getAutoSeason();
+      setResolvedSeason((prev) => (prev === next ? prev : next));
+    };
+
+    syncAutoSeason();
+    const timer = window.setInterval(syncAutoSeason, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', syncAutoSeason);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncAutoSeason);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.season = resolvedSeason;
   }, [resolvedSeason]);
+
+  useEffect(() => {
+    return installAntiCopyProtection((msg) => showToast(msg));
+  }, []);
+
+  useEffect(() => {
+    return installLiquidSpecular();
+  }, []);
+
+  useEffect(() => {
+    return installScrollReveal();
+  }, []);
+
+  function closeAllOverlays(
+    except?: 'product' | 'cart' | 'chat' | 'card' | 'settings' | 'spotlight',
+  ) {
+    if (except !== 'product') setInspectProduct(null);
+    if (except !== 'cart') setCartOpen(false);
+    if (except !== 'chat') setChatOpen(false);
+    if (except !== 'card') setCardModalOpen(false);
+    if (except !== 'settings') setSettingsOpen(false);
+    if (except !== 'spotlight') setSpotlightOpen(false);
+  }
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (spotlightOpen) {
+          setSpotlightOpen(false);
+        } else {
+          closeAllOverlays('spotlight');
+          setSpotlightOpen(true);
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        const hasOverlay =
+          Boolean(inspectProduct) ||
+          cartOpen ||
+          chatOpen ||
+          cardModalOpen ||
+          settingsOpen ||
+          spotlightOpen;
+        if (hasOverlay) {
+          e.preventDefault();
+          closeAllOverlays();
+        }
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [inspectProduct, cartOpen, chatOpen, cardModalOpen, settingsOpen, spotlightOpen]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
@@ -180,7 +267,7 @@ export function App() {
   useEffect(() => {
     const s = shopData.shop;
     const h = s.handle || '@ain2026_';
-    document.title = `${s.name} (${h}) — From Korea, with love · Seoul Porcelain Atelier`;
+    document.title = `${s.name} (${h}) — Gói Trọn Yêu Thương Từ Seoul`;
     const logoHref = s.logoImage || '/images/ain-logo.jpg?v=da4';
     document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
       el.setAttribute('href', logoHref);
@@ -311,10 +398,36 @@ export function App() {
   }, [shopData.products]);
 
   useEffect(() => {
-    const onScroll = () => setShowBackToTop(window.scrollY > 520);
+    let rafId = 0;
+    const updateScroll = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      const nextShow = y > 520;
+      setShowBackToTop((prev) => (prev === nextShow ? prev : nextShow));
+      if (progressBarRef.current) {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const ratio = Math.max(0, Math.min(1, y / max));
+        progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateScroll);
+      }
+    };
+    updateScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!cartPulse) return;
+    const t = setTimeout(() => setCartPulse(false), 420);
+    return () => clearTimeout(t);
+  }, [cartPulse]);
 
   useEffect(() => {
     try {
@@ -352,6 +465,7 @@ export function App() {
   }
 
   function handleInspectProduct(product: Product) {
+    closeAllOverlays('product');
     setInspectProduct(product);
     if (!product.isCustomPick) {
       setRecentIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 6));
@@ -363,6 +477,7 @@ export function App() {
     if (product.isCustomPick) return;
     setWishlistList((prev) => {
       const exists = prev.includes(product.id);
+      if (!exists) triggerComicSfx('Đã tim ♥');
       showToast(
         exists
           ? `Đã bỏ "${product.name}" khỏi Yêu thích`
@@ -456,6 +571,8 @@ export function App() {
         return prev.filter((i) => i.product.id !== product.id);
       }
       showToast(`Đã thêm "${product.name}" vào giỏ chọn món`);
+      triggerComicSfx('+1 món xinh~');
+      setCartPulse(true);
       return [...prev, { product, quantity: 1 }];
     });
   }
@@ -512,6 +629,7 @@ export function App() {
   }
 
   function handleSendComboToZalo(products: Product[], draftMessage: string) {
+    closeAllOverlays('chat');
     setInquiryItems(products.map((product) => ({ product, quantity: 1 })));
     setDraftNote(draftMessage);
     setChatTab('zalo');
@@ -520,6 +638,7 @@ export function App() {
   }
 
   function handleOpenCustomPick() {
+    closeAllOverlays('chat');
     setDraftNote(
       `Chào ${shopData.shop.name} (${shopData.shop.handle || '@ain2026_'}), mình muốn nhờ pick đồ Hàn Quốc (tên món / link / ảnh): ...\nNhờ shop kiểm tra hàng, gửi ảnh xác nhận và báo giá giúp mình nha!`,
     );
@@ -529,6 +648,7 @@ export function App() {
   }
 
   function navigateToZone(zone: StoreZone, targetSectionId?: string) {
+    closeAllOverlays();
     setActiveZone(zone);
     try {
       const params = new URLSearchParams(window.location.search);
@@ -588,6 +708,7 @@ export function App() {
         : `- Giá combo tham khảo: ${formatPriceRangeOrFixed(combo.comboPriceMin, combo.comboPriceMin, combo.comboPriceMax)} (*Giá mang tính chất tham khảo)`,
       `Nhờ shop kiểm tra mẫu & xác nhận chốt đơn giúp mình nha!`,
     ].join('\n');
+    closeAllOverlays('chat');
     setDraftNote(msg);
     setChatTab('zalo');
     setChatOpen(true);
@@ -595,6 +716,7 @@ export function App() {
   }
 
   function handleAskLiveFromSection(prefillMessage: string) {
+    closeAllOverlays('chat');
     setLivePrefillText(prefillMessage);
     setDraftNote(prefillMessage);
     setChatTab(isAdmin ? 'zalo' : 'live');
@@ -620,15 +742,26 @@ export function App() {
   }, [sharedWishIds, shopData.products]);
 
   function handleSendQuoteTextToIg(quoteMessage: string) {
+    closeAllOverlays('chat');
     setDraftNote(quoteMessage);
     setChatTab('zalo');
     setChatOpen(true);
     showToast('Đã đưa báo giá ước tính sang khung gửi Instagram!');
   }
 
+  const hasMobileSheet = Boolean(
+    inspectProduct || cartOpen || cardModalOpen || settingsOpen || spotlightOpen,
+  );
+
   return (
-    <>
-      <SeasonalCanvas season={resolvedSeason} enabled={true} />
+    <div className={`${cartPulse ? 'is-cart-pulsing' : ''}${hasMobileSheet ? ' has-mobile-sheet' : ''}`.trim()}>
+      <div className="liquid-ambient-stage" aria-hidden="true">
+        <span className="liquid-orb-bg orb-rose" />
+        <span className="liquid-orb-bg orb-champagne" />
+        <span className="liquid-orb-bg orb-pearl" />
+      </div>
+      <SeasonalCanvas season={resolvedSeason} enabled />
+      <div ref={progressBarRef} className="story-scroll-progress" aria-hidden="true" />
 
       <Navbar
         shopName={shopData.shop.name}
@@ -646,21 +779,32 @@ export function App() {
         unreadAlertsCount={unreadAlertsCount}
         unreadTickerItems={unreadTickerItems}
         onOpenAdmin={() => {
+          closeAllOverlays('settings');
           setAdminInitialTab('products');
           setSettingsOpen(true);
         }}
         onOpenNotifications={() => {
+          closeAllOverlays('settings');
           setAdminInitialTab('notifications');
           setSettingsOpen(true);
         }}
+        onOpenSpotlight={() => {
+          closeAllOverlays('spotlight');
+          setSpotlightOpen(true);
+        }}
+        seasonEmoji={SEASON_META[resolvedSeason].emoji}
+        seasonLabel={SEASON_META[resolvedSeason].shortLabel}
+        seasonTitle={`Tự động nhận biết theo ngày Việt Nam: ${SEASON_META[resolvedSeason].name} (${SEASON_META[resolvedSeason].dateRangeVi}) · ${SEASON_META[resolvedSeason].effectLabel}`}
         cartCount={cartTotalQty}
-        onOpenCart={() => setCartOpen(true)}
+        onOpenCart={() => {
+          closeAllOverlays('cart');
+          setCartOpen(true);
+        }}
         onOpenZalo={() => {
+          closeAllOverlays('cart');
           setCartOpen(true);
         }}
       />
-
-      <PromoCutoffBar shop={shopData.shop} />
 
       <main>
         <div key={activeZone} className="zone-stage">
@@ -669,41 +813,20 @@ export function App() {
               <Hero
                 shop={shopData.shop}
                 resolvedSeason={resolvedSeason}
-                featuredProducts={shopData.products.slice(0, 2)}
+                featuredProducts={shopData.products}
                 onInspectProduct={handleInspectProduct}
                 onExploreCatalog={() => navigateToZone('shop', 'san-pham')}
                 onOpenAiChat={() => navigateToZone('ai')}
                 onOpenCustomPick={handleOpenCustomPick}
+                onSelectCategory={(cat) => {
+                  setActiveCategory(cat);
+                  navigateToZone('shop', 'san-pham');
+                }}
+                onSearchSubmit={(q) => {
+                  setSearchQuery(q);
+                  navigateToZone('shop', 'san-pham');
+                }}
               />
-
-              <div className="ain-silk-marquee" role="note" aria-label="Cam kết tuyển chọn AIN Korea">
-                <div className="ain-silk-marquee-inner">
-                  <span className="ain-silk-marquee-track">
-                    <span>Tuyển chọn chính hãng tại Seoul</span>
-                    <span className="marquee-star" aria-hidden="true">✦</span>
-                    <span>Đủ ảnh bill store</span>
-                    <span className="marquee-star" aria-hidden="true">✦</span>
-                    <span>Đồ ăn vặt · Mỹ phẩm · Decor Hàn</span>
-                    <span className="marquee-star" aria-hidden="true">✦</span>
-                    <span>Gói quà &amp; viết thiệp tay miễn phí</span>
-                    <span className="marquee-star" aria-hidden="true">✦</span>
-                    <span>Nhắn đặt trực tiếp Instagram {shopData.shop.handle || '@ain2026_'}</span>
-                    <span className="marquee-star" aria-hidden="true">✦</span>
-                  </span>
-                  <span className="ain-silk-marquee-track" aria-hidden="true">
-                    <span>Tuyển chọn chính hãng tại Seoul</span>
-                    <span className="marquee-star">✦</span>
-                    <span>Đủ ảnh bill store</span>
-                    <span className="marquee-star">✦</span>
-                    <span>Đồ ăn vặt · Mỹ phẩm · Decor Hàn</span>
-                    <span className="marquee-star">✦</span>
-                    <span>Gói quà &amp; viết thiệp tay miễn phí</span>
-                    <span className="marquee-star">✦</span>
-                    <span>Nhắn đặt trực tiếp Instagram {shopData.shop.handle || '@ain2026_'}</span>
-                    <span className="marquee-star">✦</span>
-                  </span>
-                </div>
-              </div>
 
               {sharedWishProducts.length > 0 && (
                 <section className="container" style={{ marginTop: '14px' }}>
@@ -782,48 +905,15 @@ export function App() {
                 onTogglePick={togglePickProduct}
                 onToggleWishlist={handleToggleWishlist}
                 onShareWishlist={handleShareWishlist}
+                onOpenGreetingCard={() => {
+                  closeAllOverlays('card');
+                  setCardModalOpen(true);
+                }}
+                onOpenSpotlight={() => {
+                  closeAllOverlays('spotlight');
+                  setSpotlightOpen(true);
+                }}
               />
-
-              <section className="container zone-shortcuts-strip" aria-label="Khám phá thêm phân khu chức năng">
-                <div className="zone-shortcuts-head">
-                  <strong>Khám phá các khu tiện ích riêng</strong>
-                  <span>Tách gọn từng mục để bạn xem nhanh, không phải cuộn dài</span>
-                </div>
-                <div className="zone-shortcuts-grid">
-                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('combos')}>
-                    <Gift size={18} />
-                    <div>
-                      <strong>Combo Quà &amp; Ảnh Bill Thật</strong>
-                      <span>{(shopData.combos || []).length} set phối sẵn · Ảnh thực tế từ store</span>
-                    </div>
-                    <ChevronRight size={15} />
-                  </button>
-                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('calculator')}>
-                    <Calculator size={18} />
-                    <div>
-                      <strong>Máy Tính Giá Hàn &amp; Quét Link</strong>
-                      <span>Ước tính KRW → VND · Lịch săn Sale Hàn</span>
-                    </div>
-                    <ChevronRight size={15} />
-                  </button>
-                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('ai')}>
-                    <Sparkles size={18} />
-                    <div>
-                      <strong>AI Chọn Quà &amp; Viết Thiệp E-Card</strong>
-                      <span>Gợi ý theo ngân sách · 9 mẫu thiệp Hàn</span>
-                    </div>
-                    <ChevronRight size={15} />
-                  </button>
-                  <button type="button" className="zone-shortcut-card" onClick={() => navigateToZone('order')}>
-                    <Instagram size={18} />
-                    <div>
-                      <strong>Đặt Qua IG · Quy Trình &amp; Hỏi Đáp</strong>
-                      <span>Tạo tin nhắn chốt đơn · Cam kết minh bạch</span>
-                    </div>
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </section>
             </>
           )}
 
@@ -846,7 +936,7 @@ export function App() {
               />
 
               <section className="container" style={{ marginBottom: '22px' }}>
-                <div className="ecard-cta-strip">
+                <div className="ecard-cta-strip" data-liquid="" data-reveal="">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
                     <div>
@@ -856,7 +946,10 @@ export function App() {
                   <button
                     type="button"
                     className="btn-pick-card"
-                    onClick={() => setCardModalOpen(true)}
+                    onClick={() => {
+                      closeAllOverlays('card');
+                      setCardModalOpen(true);
+                    }}
                   >
                     <span>✨ Tạo thiệp chúc mừng</span>
                   </button>
@@ -888,7 +981,7 @@ export function App() {
               />
 
               <section className="container" style={{ marginBottom: '22px' }}>
-                <div className="ecard-cta-strip">
+                <div className="ecard-cta-strip" data-liquid="" data-reveal="">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <Heart size={18} style={{ color: 'var(--ain-burgundy)', flexShrink: 0 }} />
                     <div>
@@ -898,7 +991,10 @@ export function App() {
                   <button
                     type="button"
                     className="btn-pick-card"
-                    onClick={() => setCardModalOpen(true)}
+                    onClick={() => {
+                      closeAllOverlays('card');
+                      setCardModalOpen(true);
+                    }}
                   >
                     <span>✨ Tạo thiệp chúc mừng</span>
                   </button>
@@ -934,74 +1030,52 @@ export function App() {
 
       <footer className="footer">
         <div className="container">
-          <div className="footer-disclaimer-box" role="note" aria-label="Thông báo miễn trừ trách nhiệm và vai trò trung gian">
-            <div className="footer-disclaimer-title">
-              <ShieldCheck size={16} />
-              <span>Thông báo miễn trừ trách nhiệm &amp; Vai trò trung gian</span>
+          <div className="macos-footer-glass liquid-glass" data-liquid="">
+            <div className="macos-footer-brand-row">
+              <div className="macos-footer-brand">
+                <img
+                  src={shopData.shop.logoImage || '/images/ain-logo.jpg?v=da4'}
+                  alt={`${shopData.shop.name} — Gói Trọn Yêu Thương Từ Seoul`}
+                  className="footer-logo-img"
+                />
+                <div className="macos-footer-brand-copy">
+                  <strong>{shopData.shop.name} · Gói Trọn Yêu Thương Từ Seoul</strong>
+                  <span>
+                    Mỗi đơn hàng là một món quà nhỏ tụi mình gửi trọn tâm ý từ Hàn Quốc về Việt Nam ♡ · {shopData.shop.handle || '@ain2026_'} · {shopData.shop.hours}
+                    {shopData.shop.contactNote ? ` · ${shopData.shop.contactNote}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="macos-footer-admin-btn"
+                onClick={() => {
+                  closeAllOverlays('settings');
+                  setSettingsOpen(true);
+                }}
+              >
+                <Lock size={13} />
+                <span>Quản trị shop &amp; Đăng mẫu</span>
+              </button>
             </div>
-            <p className="footer-disclaimer-text">
-              Trang web <strong>{shopData.shop.name} ({shopData.shop.handle || '@ain2026_'})</strong> chỉ cung cấp{' '}
-              <strong>dịch vụ mua hộ (personal shopper) và vận chuyển trung gian</strong> từ Hàn Quốc về Việt Nam theo yêu cầu —{' '}
-              <strong>KHÔNG phải là cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc</strong> của bất kỳ thương hiệu hoặc chuỗi bán lẻ nào hiển thị (Olive Young, Daiso Korea, Musinsa, Lotte Mart, SPAO, ARTBOX...). Tên thương hiệu, logo chuỗi và ảnh minh họa chỉ dùng để chú thích nơi mua hộ tại store kèm ảnh bill gốc.
-            </p>
-            <p className="footer-disclaimer-text" style={{ marginTop: '8px' }}>
-              <strong>Mô hình trưng bày &amp; tư vấn (không giao dịch trên web):</strong> Website không có chức năng thanh toán trực tuyến và không tạo đơn hàng ràng buộc; giỏ chọn món chỉ giúp khách gom danh sách sản phẩm tham khảo để nhắn hỏi trực tiếp qua Instagram.{' '}
-              <strong>Chính sách bảo vệ dữ liệu Zero-PII:</strong> Không yêu cầu tài khoản khách, không thu thập hay lưu tên, SĐT, email hoặc địa chỉ khách lên cơ sở dữ liệu; tin nhắn hỏi đáp chỉ giữ tạm trên RAM tối đa 2 giờ và tự động che SĐT/Email nếu khách lỡ nhập.
-            </p>
+
+            <div className="footer-disclaimer-box" role="note" aria-label="Thông báo miễn trừ trách nhiệm và vai trò trung gian">
+              <div className="footer-disclaimer-title">
+                <ShieldCheck size={16} />
+                <span>Thông báo miễn trừ trách nhiệm &amp; Vai trò trung gian</span>
+              </div>
+              <p className="footer-disclaimer-text">
+                Trang web <strong>{shopData.shop.name} ({shopData.shop.handle || '@ain2026_'})</strong> chỉ cung cấp{' '}
+                <strong>dịch vụ mua hộ (personal shopper) và vận chuyển trung gian</strong> từ Hàn Quốc về Việt Nam theo yêu cầu —{' '}
+                <strong>KHÔNG phải là cửa hàng phân phối chính thức, đại lý ủy quyền hay đối tác trực thuộc</strong> của bất kỳ thương hiệu hoặc chuỗi bán lẻ nào hiển thị (Olive Young, Daiso Korea, Musinsa, Lotte Mart, SPAO, ARTBOX...). Tên thương hiệu, logo chuỗi và ảnh minh họa chỉ dùng để chú thích nơi mua hộ tại store kèm ảnh bill gốc.
+              </p>
+              <p className="footer-disclaimer-text" style={{ marginTop: '8px' }}>
+                <strong>Mô hình trưng bày &amp; tư vấn (không giao dịch trên web):</strong> Website không có chức năng thanh toán trực tuyến và không tạo đơn hàng ràng buộc; giỏ chọn món chỉ giúp khách gom danh sách sản phẩm tham khảo để nhắn hỏi trực tiếp qua Instagram.{' '}
+                <strong>Chính sách bảo vệ dữ liệu Zero-PII:</strong> Không yêu cầu tài khoản khách, không thu thập hay lưu tên, SĐT, email hoặc địa chỉ khách lên cơ sở dữ liệu; tin nhắn hỏi đáp chỉ giữ tạm trên RAM tối đa 2 giờ và tự động che SĐT/Email nếu khách lỡ nhập.
+              </p>
+            </div>
           </div>
-        </div>
-
-        <div className="container" style={{ marginBottom: '12px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {(
-            [
-              { id: 'shop', label: 'Đồ xinh' },
-              { id: 'combos', label: 'Combo & Bill thật' },
-              { id: 'calculator', label: 'Tính giá Hàn' },
-              { id: 'ai', label: 'AI chọn quà' },
-              { id: 'order', label: 'Đặt qua IG & Hỏi đáp' },
-            ] as const
-          ).map((z) => (
-            <button
-              key={z.id}
-              type="button"
-              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
-              onClick={() => navigateToZone(z.id)}
-            >
-              {z.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="container footer-inner">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <img
-              src={shopData.shop.logoImage || '/images/ain-logo.jpg?v=da4'}
-              alt={`${shopData.shop.name} Seoul Studio`}
-              className="footer-logo-img"
-            />
-            <span>
-              <strong>{shopData.shop.name} · Seoul Studio</strong> ({shopData.shop.handle || '@ain2026_'}) ·{' '}
-              {shopData.shop.hours} · Instagram {shopData.shop.handle || '@ain2026_'}
-              {shopData.shop.contactNote ? ` · ${shopData.shop.contactNote}` : ''} · Website trưng bày sản phẩm thuần túy, không thu thập và không lưu dữ liệu cá nhân người dùng.
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className="btn-pick-card"
-            onClick={() => setSettingsOpen(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '7px 12px',
-              borderRadius: '8px',
-              fontSize: '12.5px',
-            }}
-          >
-            <Lock size={13} />
-            <span>Quản trị shop &amp; Đăng mẫu</span>
-          </button>
         </div>
       </footer>
 
@@ -1034,6 +1108,7 @@ export function App() {
         onClearItems={() => setInquiryItems([])}
         onInspectProduct={handleInspectProduct}
         onOpenLiveChat={(prefillSummary) => {
+          closeAllOverlays('chat');
           setLivePrefillText(prefillSummary);
           setChatTab('live');
           setChatOpen(true);
@@ -1062,9 +1137,10 @@ export function App() {
         onInspectProduct={handleInspectProduct}
         onGoToQuickOrder={handlePrefillQuickOrder}
         isAdmin={isAdmin}
+        hideLauncher
         onPingSent={() => refreshAdminAlerts(false)}
         onOpenAdminChat={() => {
-          setChatOpen(false);
+          closeAllOverlays('settings');
           setAdminInitialTab('chat');
           setSettingsOpen(true);
         }}
@@ -1077,6 +1153,7 @@ export function App() {
         shopHandle={shopData.shop.handle}
         onClose={() => setCardModalOpen(false)}
         onAttachToIg={(note) => {
+          closeAllOverlays('chat');
           setDraftNote(note);
           setChatTab('zalo');
           setChatOpen(true);
@@ -1126,12 +1203,76 @@ export function App() {
         onToast={showToast}
       />
 
+      <MacOSDock
+        activeZone={activeZone}
+        combosCount={(shopData.combos || []).length}
+        cartCount={cartTotalQty}
+        isAdmin={isAdmin}
+        chatOpen={chatOpen}
+        avatarImage={shopData.shop.avatarImage}
+        onSelectZone={(z) => navigateToZone(z)}
+        onOpenSpotlight={() => {
+          if (spotlightOpen) {
+            setSpotlightOpen(false);
+          } else {
+            closeAllOverlays('spotlight');
+            setSpotlightOpen(true);
+          }
+        }}
+        onOpenGreetingCard={() => {
+          if (cardModalOpen) {
+            setCardModalOpen(false);
+          } else {
+            closeAllOverlays('card');
+            setCardModalOpen(true);
+          }
+        }}
+        onOpenCart={() => {
+          if (cartOpen) {
+            setCartOpen(false);
+          } else {
+            closeAllOverlays('cart');
+            setCartOpen(true);
+          }
+        }}
+        onToggleChat={() => {
+          if (chatOpen) {
+            setChatOpen(false);
+          } else {
+            closeAllOverlays('chat');
+            setChatOpen(true);
+          }
+        }}
+      />
+
+      <MacOSSpotlight
+        open={spotlightOpen}
+        products={shopData.products}
+        shopHandle={shopData.shop.handle}
+        darkMode={darkMode}
+        onClose={() => setSpotlightOpen(false)}
+        onInspectProduct={handleInspectProduct}
+        onSelectZone={(z) => navigateToZone(z)}
+        onOpenGreetingCard={() => {
+          closeAllOverlays('card');
+          setCardModalOpen(true);
+        }}
+        onOpenCustomPick={handleOpenCustomPick}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+      />
+
+      {comicSfx && (
+        <div key={comicSfx.id} className="comic-floating-sfx" role="status" aria-live="polite">
+          {comicSfx.text}
+        </div>
+      )}
+
       {toastMsg && (
         <div className="toast" role="status" aria-live="polite">
           {toastMsg}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

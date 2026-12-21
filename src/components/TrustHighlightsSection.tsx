@@ -35,7 +35,7 @@ export function TrustHighlightsSection(_props: TrustHighlightsSectionProps) {
           {PROMISES.map((item) => {
             const IconComp = item.icon;
             return (
-              <div key={item.title} className="trust-pillar-card">
+              <div key={item.title} className="trust-pillar-card" data-liquid="" data-tilt="soft" data-reveal="">
                 <span className="trust-pillar-icon" aria-hidden="true">
                   <IconComp size={18} />
                 </span>

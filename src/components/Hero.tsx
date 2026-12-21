@@ -1,7 +1,5 @@
-import { Clock, Instagram, ShieldCheck, Sparkles, Truck } from 'lucide-react';
+import { ArrowUpRight, Clock, Gift, Heart, PackageCheck, Receipt } from 'lucide-react';
 import type { Product, SeasonId, ShopInfo } from '../types';
-import { formatPriceRangeOrFixed } from '../utils/instagram';
-import { getSeasonBannerText, SEASON_META } from '../utils/seasonalTheme';
 
 interface HeroProps {
   shop: ShopInfo;
@@ -9,174 +7,158 @@ interface HeroProps {
   featuredProducts?: Product[];
   onInspectProduct?: (product: Product) => void;
   onExploreCatalog?: () => void;
-  onOpenAiChat: () => void;
+  onOpenAiChat?: () => void;
   onOpenCustomPick: () => void;
+  onSelectCategory?: (categoryId: string) => void;
+  onSearchSubmit?: (query: string) => void;
 }
+
+const CARE_PROMISES = [
+  {
+    icon: Receipt,
+    title: '100% Bill store gốc',
+    note: 'Ảnh mua lẻ từng món tại Seoul',
+  },
+  {
+    icon: Gift,
+    title: 'Gói nơ & thiệp tay 0đ',
+    note: 'Trao tận tay như món quà riêng',
+  },
+  {
+    icon: Clock,
+    title: 'Trực nhắn tới 2–3h sáng',
+    note: 'Tư vấn tận tình, chụp mẫu liền tay',
+  },
+  {
+    icon: PackageCheck,
+    title: 'Hàng về đều 7–14 ngày',
+    note: 'Cập nhật hành trình rõ từng đợt',
+  },
+];
 
 export function Hero({
   shop,
-  resolvedSeason,
   featuredProducts = [],
-  onInspectProduct,
   onExploreCatalog,
-  onOpenAiChat,
   onOpenCustomPick,
 }: HeroProps) {
-  const seasonMeta = SEASON_META[resolvedSeason];
-  const bannerText = getSeasonBannerText(resolvedSeason);
   const igHandle = shop.handle || '@ain2026_';
-  const peekItems = featuredProducts.slice(0, 2);
+  const count = featuredProducts.length;
 
   return (
-    <section id="top" className="hero">
-      <div className="hero-atelier-decor" aria-hidden="true">
-        <svg className="ain-sparkle sparkle-a" width="18" height="18" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M12 2L14.3 9.7L22 12L14.3 14.3L12 22L9.7 14.3L2 12L9.7 9.7L12 2Z"
-            fill="currentColor"
-          />
-        </svg>
-        <svg className="ain-sparkle sparkle-b" width="14" height="14" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M12 2L14.1 9.9L22 12L14.1 14.1L12 22L9.9 14.1L2 12L9.9 9.9L12 2Z"
-            fill="currentColor"
-          />
-        </svg>
-        <svg className="ain-sparkle sparkle-c" width="16" height="16" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-            fill="currentColor"
-          />
-        </svg>
-      </div>
+    <section id="top" className="macos-hero">
+      <div className="container">
+        <div className="macos-hero-grid">
+          {/* Left — Warm, Affectionate macOS Tahoe Editorial Column */}
+          <div className="macos-hero-copy" data-reveal="">
+            <div className="macos-love-pill liquid-glass" data-liquid="">
+              <span className="flagship-live-dot" aria-hidden="true" />
+              <span className="macos-love-kicker-serif">From Korea, with love</span>
+              <span className="macos-love-sep" aria-hidden="true">·</span>
+              <span>
+                {igHandle} · {shop.hours}
+              </span>
+            </div>
 
-      <div className="container hero-editorial-grid">
-        <div className="hero-copy-col">
-          <div className="hero-kicker-ribbon">
-            <span className="hero-atelier-dot" aria-hidden="true" />
-            <span>Seoul → Vietnam · Curated Select Atelier</span>
-            <span aria-hidden="true" style={{ opacity: 0.35 }}>·</span>
-            <span>
-              {seasonMeta.emoji} {bannerText}
-            </span>
-          </div>
+            <h1 className="macos-hero-title">
+              Gói trọn yêu thương,
+              <br />
+              từ Seoul về tay bạn.
+            </h1>
 
-          <h1 className="hero-title">
-            {shop.name} — Tuyển chọn <em className="hero-em-highlight">chính hãng</em> từ Seoul.
-          </h1>
+            <p className="macos-hero-lead">
+              Mỗi món quà từ Olive Young, Musinsa, Daiso hay Lotte Mart đều được AIN tự tay chọn kỹ, gói nơ xinh và gửi kèm ảnh bill store gốc từ Seoul.
+            </p>
 
-          <p className="hero-sub">
-            {shop.tagline}. Giá VND tham khảo minh bạch theo từng món, không thanh toán trên web — chọn danh sách hoặc gửi link store Hàn để chốt trực tiếp qua Instagram{' '}
-            <strong>{igHandle}</strong>.
-          </p>
-
-          <div className="hero-actions">
-            {onExploreCatalog ? (
-              <button type="button" className="btn-primary" onClick={onExploreCatalog}>
-                Khám phá đồ xinh
+            <div className="macos-hero-actions">
+              <button
+                type="button"
+                className="macos-btn-primary"
+                data-liquid=""
+                onClick={() => onExploreCatalog?.()}
+              >
+                <Heart size={15} fill="currentColor" aria-hidden="true" />
+                <span>Khám phá {count > 0 ? `${count} món xinh` : 'góc nhỏ Seoul'}</span>
               </button>
-            ) : (
-              <a href="#san-pham" className="btn-primary">
-                Khám phá đồ xinh
-              </a>
-            )}
-            <button type="button" className="btn-soft" onClick={onOpenCustomPick}>
-              <Instagram size={16} />
-              <span>Gửi link nhờ pick</span>
-            </button>
-            <button type="button" className="btn-soft" onClick={onOpenAiChat}>
-              <Sparkles size={16} />
-              <span>Hỏi AI chọn quà</span>
-            </button>
+              <button
+                type="button"
+                className="macos-btn-glass liquid-glass"
+                data-liquid=""
+                onClick={onOpenCustomPick}
+              >
+                <span>Nhờ AIN pick riêng</span>
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
           </div>
 
-          <div className="hero-spec-ledger">
-            <div className="hero-spec-item">
-              <span className="hero-spec-label">
-                <ShieldCheck size={13} />
-                <span>Nguồn gốc</span>
-              </span>
-              <span className="hero-spec-value">
-                {shop.location || 'Pick trực tiếp tại Seoul · Kèm bill gốc'}
-              </span>
-            </div>
-            <div className="hero-spec-item">
-              <span className="hero-spec-label">
-                <Clock size={13} />
-                <span>Giờ trực IG</span>
-              </span>
-              <span className="hero-spec-value">{shop.hours}</span>
-            </div>
-            <div className="hero-spec-item">
-              <span className="hero-spec-label">
-                <Truck size={13} />
-                <span>Đợt vận chuyển</span>
-              </span>
-              <span className="hero-spec-value">
-                {shop.contactNote || 'Đóng đợt Thứ 2 · Về sau 7–14 ngày'}
-              </span>
+          {/* Right — Authentic macOS Tahoe Preview Application Window */}
+          <div className="macos-hero-window-wrap" data-reveal="">
+            <div className="macos-window macos-showcase-frame liquid-glass" data-liquid="" data-tilt="hero">
+              <div className="macos-window-titlebar">
+                <span className="macos-window-title">AIN Boutique — From Seoul, with love</span>
+                <button
+                  type="button"
+                  className="macos-window-badge macos-window-badge-btn"
+                  title="Khám phá bộ sưu tập"
+                  onClick={() => onExploreCatalog?.()}
+                >
+                  <i aria-hidden="true" />
+                  Seoul Live
+                </button>
+              </div>
+
+              <div className="macos-showcase-media">
+                <img
+                  src={shop.heroImage || '/images/hero-boutique.jpg'}
+                  alt={`Góc nhỏ ${shop.name || 'AIN'} — gói trọn yêu thương từ Seoul`}
+                  className="macos-showcase-photo"
+                  style={{ objectPosition: shop.heroImagePosition || '50% 50%' }}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallbackApplied) {
+                      img.dataset.fallbackApplied = '1';
+                      img.src = '/images/hero-boutique.jpg';
+                    }
+                  }}
+                />
+                <div className="macos-love-seal" aria-hidden="true">
+                  <Heart size={11} fill="currentColor" />
+                  <span>From Seoul, with love</span>
+                </div>
+                <div className="macos-glass-dock macos-glass-dock-warm" aria-label="Cam kết dịch vụ AIN">
+                  <span>Bill store gốc Seoul</span>
+                  <i aria-hidden="true" />
+                  <span>Gói quà &amp; thiệp 0đ</span>
+                  <i aria-hidden="true" />
+                  <span>Về sau 7–14 ngày</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="hero-media">
-          {peekItems[0] && (
-            <button
-              type="button"
-              className="hero-polaroid-peek peek-left"
-              onClick={() => onInspectProduct?.(peekItems[0])}
-              title={`Xem nhanh ${peekItems[0].name}`}
-            >
-              <div className="polaroid-img-wrap">
-                <img src={peekItems[0].image} alt={peekItems[0].name} />
+        {/* Single-Row Loving Care Liquid Glass Ribbon */}
+        <div
+          className="macos-love-ribbon liquid-glass"
+          data-liquid=""
+          data-reveal=""
+          aria-label="Tâm ý chăm sóc từng đơn hàng của AIN"
+        >
+          {CARE_PROMISES.map((item) => {
+            const IconComp = item.icon;
+            return (
+              <div key={item.title} className="macos-love-ribbon-item">
+                <span className="macos-love-ribbon-icon" aria-hidden="true">
+                  <IconComp size={16} />
+                </span>
+                <div className="macos-love-ribbon-copy">
+                  <strong>{item.title}</strong>
+                  <span>{item.note}</span>
+                </div>
               </div>
-              <span className="polaroid-caption">{peekItems[0].name}</span>
-              <span className="polaroid-price">
-                {formatPriceRangeOrFixed(peekItems[0].price, peekItems[0].priceMin, peekItems[0].priceMax)}
-              </span>
-            </button>
-          )}
-
-          {peekItems[1] && (
-            <button
-              type="button"
-              className="hero-polaroid-peek peek-right"
-              onClick={() => onInspectProduct?.(peekItems[1])}
-              title={`Xem nhanh ${peekItems[1].name}`}
-            >
-              <div className="polaroid-img-wrap">
-                <img src={peekItems[1].image} alt={peekItems[1].name} />
-              </div>
-              <span className="polaroid-caption">{peekItems[1].name}</span>
-              <span className="polaroid-price">
-                {formatPriceRangeOrFixed(peekItems[1].price, peekItems[1].priceMin, peekItems[1].priceMax)}
-              </span>
-            </button>
-          )}
-
-          <div className="hero-frame">
-            <img
-              src={shop.heroImage || '/images/hero-boutique.jpg'}
-              alt={`Góc trưng bày ${shop.name || 'AIN'} — đồ ăn vặt, mỹ phẩm, đồ trang trí và lưu niệm Hàn Quốc`}
-              style={{ objectPosition: shop.heroImagePosition || '50% 50%' }}
-              onError={(e) => {
-                const img = e.currentTarget;
-                if (!img.dataset.fallbackApplied) {
-                  img.dataset.fallbackApplied = '1';
-                  img.src = '/images/hero-boutique.jpg';
-                }
-              }}
-            />
-            <div className="hero-satin-seal" aria-hidden="true">
-              ♥ AIN · SEOUL
-            </div>
-            <div className="hero-status-chip">
-              <span className="status-dot" aria-hidden="true" />
-              <span>
-                Instagram {igHandle} · {shop.hours}
-              </span>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
     </section>

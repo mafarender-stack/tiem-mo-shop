@@ -925,7 +925,8 @@ app.use((req, res, next) => {
 app.use(cors());
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -4151,7 +4152,7 @@ function renderHtmlWithOg(rawHtml, req, bundle) {
 
   const pageTitle = matchedProduct
     ? `${matchedProduct.name} (${matchedPriceLabel}) · ${shopName} (${igHandle})`
-    : `${shopName} (${igHandle}) — From Korea, with love · Dịch vụ mua hộ Hàn Quốc`;
+    : `${shopName} (${igHandle}) — Gói Trọn Yêu Thương Từ Seoul`;
 
   const pageDesc = matchedProduct
     ? `${matchedProduct.shortDesc || matchedProduct.description || matchedProduct.name} · ${matchedIsFixed ? 'Giá cố định' : 'Giá tham khảo'}: ${matchedPriceLabel}. Website chỉ cung cấp dịch vụ mua hộ, vận chuyển trung gian qua Instagram ${igHandle}.`
@@ -4257,6 +4258,35 @@ app.get('/sitemap.xml', async (req, res) => {
 });
 
 if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+  // Block known offline site-cloners & cross-domain asset hotlinking from rival shops
+  const CLONER_UA_RE = /HTTrack|WebCopy|SiteSucker|Cyotek|Offline Explorer|Teleport Pro|WebZIP|Scrapy/i;
+  const ALLOWED_BOT_RE = /facebookexternalhit|instagram|twitterbot|googlebot|zalo|bingbot/i;
+  app.use((req, res, next) => {
+    if (req.path === '/api/health' || req.path === '/health/ready') return next();
+    const ua = String(req.headers['user-agent'] || '');
+    if (CLONER_UA_RE.test(ua)) {
+      return res.status(403).type('text/plain').send('Forbidden');
+    }
+    if (/^\/(assets|images)\//i.test(req.path)) {
+      if (/^\/assets\//i.test(req.path)) {
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+      }
+      const referer = String(req.headers.referer || '').trim();
+      if (referer && !ALLOWED_BOT_RE.test(ua)) {
+        try {
+          const refHost = new URL(referer).hostname.toLowerCase();
+          const curHost = String(req.headers.host || '').toLowerCase().split(':')[0];
+          if (refHost && curHost && refHost !== curHost) {
+            return res.status(403).type('text/plain').send('Hotlinking forbidden');
+          }
+        } catch {
+          // malformed referer ignored
+        }
+      }
+    }
+    return next();
+  });
+
   const sendRenderedHtml = async (req, res) => {
     try {
       const [{ bundle }, rawHtml] = await Promise.all([

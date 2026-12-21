@@ -447,14 +447,14 @@ export function AdminOpsTools({
                     gap: '8px',
                     padding: '6px 10px',
                     borderRadius: '9px',
-                    background: '#fffafa',
+                    background: 'var(--surface-tint-soft)',
                     border: '1px solid var(--border-soft)',
                     fontSize: '12.5px',
                   }}
                 >
                   <span>
                     <strong>@{acc.username}</strong> ({acc.displayName}) ·{' '}
-                    <span style={{ color: acc.role === 'owner' ? 'var(--ain-burgundy)' : '#13613c', fontWeight: 700 }}>
+                    <span style={{ color: acc.role === 'owner' ? 'var(--ain-burgundy)' : 'var(--color-success-ink)', fontWeight: 700 }}>
                       {acc.role === 'owner' ? 'Chủ shop (Owner)' : 'Nhân viên (Staff)'}
                     </span>
                   </span>
@@ -462,7 +462,7 @@ export function AdminOpsTools({
                     <button
                       type="button"
                       className="btn-pick-card"
-                      style={{ padding: '4px 8px', color: '#a1253a' }}
+                      style={{ padding: '4px 8px', color: 'var(--color-danger-ink)' }}
                       onClick={() => void handleDeleteStaff(acc.id, acc.username)}
                       aria-label={`Xoá @${acc.username}`}
                     >
@@ -495,7 +495,7 @@ export function AdminOpsTools({
                   <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>Chưa có thao tác nào được ghi.</span>
                 ) : (
                   logs.map((l) => (
-                    <div key={l.id} style={{ fontSize: '12px', padding: '5px 8px', background: '#fffafa', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
+                    <div key={l.id} style={{ fontSize: '12px', padding: '5px 8px', background: 'var(--surface-tint-soft)', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
                       <strong>@{l.actor}</strong> [{l.action}] {l.target ? `· ${l.target}` : ''}{' '}
                       {l.detail ? `(${l.detail})` : ''} ·{' '}
                       <span style={{ color: 'var(--ink-muted)' }}>

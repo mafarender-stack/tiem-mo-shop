@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, MessageCircle, Search, Sparkles, Store, X } from 'lucide-react';
 import type { ShopInfo } from '../types';
 import { formatVnd } from '../utils/instagram';
+import { MacOSSegmentedControl } from './MacOSSegmentedControl';
 
 interface KrwCalculatorSectionProps {
   shop: ShopInfo;
@@ -297,21 +298,18 @@ export function KrwCalculatorSection({
           </div>
         </div>
 
-        <div className="krw-calc-card">
+        <div className="krw-calc-card" data-liquid="" data-reveal="">
           <div className="krw-calc-form">
             <div>
               <span className="studio-field-label">Chọn store chính hãng tại Hàn (hoặc bấm Shop khác)</span>
-              <div className="studio-chips">
-                {STORE_CHOICES.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className={`studio-chip ${storeName === st ? 'active' : ''}`}
-                    onClick={() => setStoreName(st)}
-                  >
-                    {st}
-                  </button>
-                ))}
+              <div className="macos-calc-stores-row">
+                <MacOSSegmentedControl
+                  size="sm"
+                  ariaLabel="Chọn store chính hãng tại Hàn"
+                  activeId={STORE_CHOICES.includes(storeName) ? storeName : ''}
+                  onChange={(st) => setStoreName(st)}
+                  options={STORE_CHOICES.map((st) => ({ id: st, label: st }))}
+                />
                 {!STORE_CHOICES.includes(storeName) && storeName && (
                   <span className="studio-chip active">{storeName}</span>
                 )}
@@ -427,18 +425,16 @@ export function KrwCalculatorSection({
               </label>
             </div>
 
-            <div className="quick-msg-chips">
-              {KRW_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="quick-msg-chip"
-                  onClick={() => setKrwAmount(String(preset))}
-                >
-                  ₩{preset.toLocaleString('en-US')}
-                </button>
-              ))}
-            </div>
+            <MacOSSegmentedControl
+              size="sm"
+              ariaLabel="Chọn nhanh mức giá Won"
+              activeId={KRW_PRESETS.some((p) => String(p) === krwAmount.trim()) ? krwAmount.trim() : ''}
+              onChange={(val) => setKrwAmount(val)}
+              options={KRW_PRESETS.map((preset) => ({
+                id: String(preset),
+                label: `₩${preset.toLocaleString('en-US')}`,
+              }))}
+            />
 
             <label className="krw-input-label">
               <span>Tên món hoặc mô tả ngắn (tùy chọn — giúp shop check nhanh hơn)</span>

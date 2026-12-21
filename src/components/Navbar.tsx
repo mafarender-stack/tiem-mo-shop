@@ -1,19 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bell, Download, Lock, Moon, ShoppingBag, Sun } from 'lucide-react';
+import { Bell, Download, Lock, Moon, Sun } from 'lucide-react';
 import type { StoreZone } from '../types';
-
-function formatSeoulClock(): string {
-  try {
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Seoul',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date());
-  } catch {
-    return '--:--';
-  }
-}
 
 interface UnreadTickerItem {
   id: number;
@@ -38,26 +25,43 @@ interface NavbarProps {
   unreadTickerItems?: UnreadTickerItem[];
   onOpenAdmin: () => void;
   onOpenNotifications?: () => void;
+  onOpenSpotlight?: () => void;
+  seasonEmoji?: string;
+  seasonLabel?: string;
+  seasonTitle?: string;
   cartCount?: number;
   onOpenCart?: () => void;
   onOpenZalo?: () => void;
 }
 
 const ZONE_TABS: Array<{ id: StoreZone; label: string }> = [
-  { id: 'shop', label: 'Đồ xinh' },
-  { id: 'combos', label: 'Combo' },
-  { id: 'calculator', label: 'Tính giá Hàn' },
-  { id: 'ai', label: 'AI chọn quà' },
+  { id: 'shop', label: 'Bộ sưu tập' },
+  { id: 'combos', label: 'Combo quà' },
+  { id: 'calculator', label: 'Tính giá Won' },
+  { id: 'ai', label: 'Tư vấn AI' },
   { id: 'order', label: 'Đặt qua IG' },
 ];
 
+function getSeoulTime(): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Seoul',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '';
+  }
+}
+
 export function Navbar({
   shopName,
-  shopHandle = '@ain2026_',
+  shopHandle: _shopHandle = '@ain2026_',
   shopLogo = '/images/ain-logo.jpg?v=da4',
   activeZone,
   combosCount = 0,
-  selectedCount,
+  selectedCount: _selectedCount,
   isAdmin = false,
   darkMode = false,
   onSelectZone,
@@ -68,169 +72,155 @@ export function Navbar({
   unreadTickerItems = [],
   onOpenAdmin,
   onOpenNotifications,
-  cartCount,
-  onOpenCart,
-  onOpenZalo,
+  onOpenSpotlight: _onOpenSpotlight,
+  seasonEmoji = '❄️',
+  seasonLabel,
+  seasonTitle = 'Hiệu ứng tự động theo mùa',
+  cartCount: _cartCount,
+  onOpenCart: _onOpenCart,
+  onOpenZalo: _onOpenZalo,
 }: NavbarProps) {
-  const [seoulTime, setSeoulTime] = useState<string>(() => formatSeoulClock());
+  const [seoulTime, setSeoulTime] = useState<string>(() => getSeoulTime());
+  const activeLabel = ZONE_TABS.find((z) => z.id === activeZone)?.label || 'Bộ sưu tập';
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setSeoulTime(formatSeoulClock());
+      setSeoulTime(getSeoulTime());
     }, 30000);
     return () => window.clearInterval(id);
   }, []);
 
   return (
-    <header className="navbar">
-      <div className="seoul-dispatch-bar">
-        <div className="container seoul-dispatch-inner">
-          <span className="seoul-clock-badge">
-            <span className="seoul-pulse-dot" aria-hidden="true" />
-            <span>SEOUL · {seoulTime} KST</span>
-          </span>
-          <span className="seoul-dispatch-copy">
-            Tuyển chọn chính hãng tại Hàn · Đủ ảnh bill store · Không trung gian giá ảo
-          </span>
+    <>
+      <header className="macos-menubar" aria-label="Thanh trạng thái macOS">
+        <div className="macos-menubar-inner">
+          <div className="macos-menubar-left">
+            <a
+              href="#top"
+              className="flagship-brand"
+              onClick={(e) => {
+                e.preventDefault();
+                onSelectZone('shop');
+              }}
+            >
+              <img
+                src={shopLogo || '/images/ain-logo.jpg?v=da4'}
+                alt={`${shopName} — Gói Trọn Yêu Thương Từ Seoul`}
+                className="flagship-brand-logo"
+              />
+              <span className="flagship-brand-word">{shopName}</span>
+              <span className="flagship-brand-love">with love</span>
+            </a>
+
+            <span className="macos-menubar-context" aria-live="polite">
+              Đang xem: <strong>{activeLabel}</strong>
+            </span>
+          </div>
+
+          <div className="macos-menubar-right">
+            {seasonLabel && (
+              <span
+                className="macos-menubar-season"
+                role="status"
+                title={seasonTitle}
+                aria-label={seasonTitle}
+              >
+                <span aria-hidden="true">{seasonEmoji}</span>
+                <span className="macos-season-label">{seasonLabel}</span>
+              </span>
+            )}
+            {seoulTime && (
+              <span className="macos-menubar-clock" title="Giờ Hàn Quốc (Seoul, KST)">
+                Seoul {seoulTime}
+              </span>
+            )}
+            {onToggleDarkMode && (
+              <button
+                type="button"
+                className="macos-menubar-icon"
+                onClick={onToggleDarkMode}
+                title={darkMode ? 'Giao diện Sáng' : 'Giao diện Tối'}
+                aria-label={darkMode ? 'Chế độ Sáng' : 'Chế độ Tối'}
+              >
+                {darkMode ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+            )}
+            {canInstallApp && onInstallApp && (
+              <button
+                type="button"
+                className="macos-menubar-icon"
+                onClick={onInstallApp}
+                title="Cài ứng dụng AIN"
+                aria-label="Cài ứng dụng"
+              >
+                <Download size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="macos-menubar-icon"
+              onClick={onOpenAdmin}
+              title="Quản trị cửa hàng"
+              aria-label="Quản trị cửa hàng"
+            >
+              <Lock size={13} />
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className={`macos-menubar-icon ${unreadAlertsCount > 0 ? 'has-unread' : ''}`}
+                onClick={() => onOpenNotifications?.()}
+                title="Thông báo mới"
+                aria-label={`Thông báo (${unreadAlertsCount} chưa đọc)`}
+              >
+                <Bell size={14} />
+                {unreadAlertsCount > 0 && (
+                  <span className="flagship-bell-dot">
+                    {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
+
       {isAdmin && unreadAlertsCount > 0 && unreadTickerItems.length > 0 && (
         <button
           type="button"
-          className="order-marquee-bar"
+          className="macos-notif-pill"
           onClick={() => onOpenNotifications?.()}
           title="Bấm để mở hộp thông báo tín hiệu khách bấm IG"
         >
-          <span className="order-marquee-track">
-            {unreadTickerItems.map((item) => (
-              <span key={item.id}>
-                🔔 {item.title}: {item.body}
-              </span>
-            ))}
+          <span className="macos-notif-dot" aria-hidden="true" />
+          <span className="macos-notif-text">
+            {unreadTickerItems[0].title}: {unreadTickerItems[0].body}
+            {unreadAlertsCount > 1 ? ` (+${unreadAlertsCount - 1})` : ''}
           </span>
         </button>
       )}
-      <div className="season-ribbon-bar" aria-hidden="true" />
-      <div className="container navbar-inner">
-        <a
-          href="#top"
-          className="brand"
-          onClick={(e) => {
-            e.preventDefault();
-            onSelectZone('shop');
-          }}
-        >
-          <span className="brand-mark">
-            <img
-              src={shopLogo || '/images/ain-logo.jpg?v=da4'}
-              alt={`${shopName} Seoul Studio Select Shop`}
-              className="brand-logo-img"
-            />
-          </span>
-          <span>{shopName}</span>
-          {shopHandle && <span className="brand-handle">{shopHandle}</span>}
-        </a>
 
-        <nav className="nav-links" aria-label="Phân khu chức năng chính">
-          {ZONE_TABS.map((z) => (
-            <button
-              key={z.id}
-              type="button"
-              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
-              aria-current={activeZone === z.id ? 'page' : undefined}
-              onClick={() => onSelectZone(z.id)}
-            >
-              <span>{z.label}</span>
-              {z.id === 'combos' && combosCount > 0 && (
-                <span className="nav-zone-mini">{combosCount}</span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        <div className="nav-actions-right">
-          {onToggleDarkMode && (
-            <button
-              type="button"
-              className="nav-admin-btn"
-              onClick={onToggleDarkMode}
-              title={darkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Ban đêm dịu mắt'}
-              aria-label={darkMode ? 'Chế độ Sáng' : 'Chế độ Ban đêm'}
-              style={{ paddingInline: '10px' }}
-            >
-              {darkMode ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-          )}
-          {canInstallApp && onInstallApp && (
-            <button
-              type="button"
-              className="nav-admin-btn"
-              onClick={onInstallApp}
-              title="Cài AIN Shop thành App trên điện thoại / máy tính"
-            >
-              <Download size={14} />
-              <span className="nav-admin-label">Cài App</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="nav-admin-btn"
-            onClick={onOpenAdmin}
-            title="Quản trị shop & Đăng mẫu"
-          >
-            <Lock size={14} />
-            <span className="nav-admin-label">Quản trị</span>
-          </button>
-
-          {isAdmin && (
-            <button
-              type="button"
-              className={`nav-admin-bell ${unreadAlertsCount > 0 ? 'has-unread' : ''}`}
-              onClick={() => onOpenNotifications?.()}
-              title="Thông báo tín hiệu tin nhắn mới"
-              aria-label={`Thông báo tín hiệu (${unreadAlertsCount} chưa đọc)`}
-            >
-              <Bell size={16} />
-              {unreadAlertsCount > 0 && (
-                <span className="nav-bell-badge">
-                  {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
-                </span>
-              )}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="nav-zalo-btn nav-cart-btn"
-            onClick={() => (onOpenCart ? onOpenCart() : onOpenZalo?.())}
-            title="Giỏ chọn món tham khảo (không thanh toán / không chốt đơn trên web)"
-          >
-            <ShoppingBag size={16} />
-            <span>Giỏ chọn món</span>
-            <span className="nav-count-pill">{cartCount ?? selectedCount}</span>
-          </button>
+      <div className="container flagship-mobile-nav">
+        <div className="flagship-mobile-pill liquid-glass" role="tablist" aria-label="Chọn khu vực">
+          <div className="flagship-mobile-scroll">
+            {ZONE_TABS.map((z) => (
+              <button
+                key={z.id}
+                type="button"
+                role="tab"
+                aria-selected={activeZone === z.id}
+                className={`flagship-nav-link ${activeZone === z.id ? 'is-active' : ''}`}
+                onClick={() => onSelectZone(z.id)}
+              >
+                <span>{z.label}</span>
+                {z.id === 'combos' && combosCount > 0 && (
+                  <span className="flagship-nav-count">{combosCount}</span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-
-      <div className="mobile-zone-bar">
-        <div className="container mobile-zone-scroll" role="tablist" aria-label="Chọn khu vực mua sắm">
-          {ZONE_TABS.map((z) => (
-            <button
-              key={z.id}
-              type="button"
-              role="tab"
-              aria-selected={activeZone === z.id}
-              className={`nav-zone-btn ${activeZone === z.id ? 'active' : ''}`}
-              onClick={() => onSelectZone(z.id)}
-            >
-              <span>{z.label}</span>
-              {z.id === 'combos' && combosCount > 0 && (
-                <span className="nav-zone-mini">{combosCount}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-    </header>
+    </>
   );
 }

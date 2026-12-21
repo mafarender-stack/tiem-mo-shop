@@ -74,6 +74,7 @@ interface FloatingChatZaloProps {
   onInspectProduct: (product: Product) => void;
   onGoToQuickOrder?: (productSummary: string) => void;
   isAdmin?: boolean;
+  hideLauncher?: boolean;
   onPingSent?: () => void;
   onOpenAdminChat?: () => void;
   onToast: (msg: string) => void;
@@ -139,6 +140,7 @@ export function FloatingChatZalo({
   onInspectProduct,
   onGoToQuickOrder,
   isAdmin = false,
+  hideLauncher = false,
   onPingSent,
   onOpenAdminChat,
   onToast,
@@ -502,6 +504,7 @@ export function FloatingChatZalo({
   }
 
   if (!open) {
+    if (hideLauncher) return null;
     return (
       <button
         type="button"
@@ -599,8 +602,8 @@ export function FloatingChatZalo({
                         type="button"
                         onClick={onOpenAdminChat}
                         style={{
-                          border: '1px solid rgba(143, 21, 38, 0.35)',
-                          background: '#ffffff',
+                          border: '1px solid var(--border-tint-rose)',
+                          background: 'var(--surface-chip)',
                           color: 'var(--ain-burgundy)',
                           borderRadius: '999px',
                           padding: '3px 9px',
@@ -722,7 +725,7 @@ export function FloatingChatZalo({
           <>
             <div className="chatbox-body" style={{ flex: 1 }}>
               <div className="live-privacy-note">
-                <ShieldCheck size={14} style={{ flexShrink: 0, color: '#13613c' }} />
+                <ShieldCheck size={14} style={{ flexShrink: 0, color: 'var(--color-success-ink)' }} />
                 <span>
                   Nhắn tin trực tiếp với chủ shop trên web (tự xoá sau 2 giờ). Cần gửi địa chỉ/SĐT chốt đơn hãy bấm sang <strong>Nhắn IG</strong>.
                 </span>
@@ -1023,8 +1026,8 @@ export function FloatingChatZalo({
                   marginBottom: '8px',
                   padding: '6px 10px',
                   borderRadius: '9px',
-                  border: '1px solid #f0c2ca',
-                  background: '#fff6f8',
+                  border: '1px solid var(--border-tint-rose)',
+                  background: 'var(--surface-tint-rose)',
                   fontSize: '12px',
                   color: 'var(--ain-burgundy)',
                   fontWeight: 600,
@@ -1102,8 +1105,8 @@ export function FloatingChatZalo({
                           gap: '5px',
                           padding: '5px 10px',
                           borderRadius: '8px',
-                          border: '1px solid rgba(143, 21, 38, 0.25)',
-                          background: '#ffffff',
+                          border: '1px solid var(--border-tint-rose)',
+                          background: 'var(--surface-chip)',
                           color: 'var(--ain-burgundy)',
                           fontSize: '12px',
                           fontWeight: 600,
@@ -1123,8 +1126,8 @@ export function FloatingChatZalo({
                           gap: '5px',
                           padding: '5px 10px',
                           borderRadius: '8px',
-                          border: '1px solid rgba(143, 21, 38, 0.25)',
-                          background: '#ffffff',
+                          border: '1px solid var(--border-tint-rose)',
+                          background: 'var(--surface-chip)',
                           color: 'var(--ain-burgundy)',
                           fontSize: '12px',
                           fontWeight: 600,
