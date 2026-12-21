@@ -4114,9 +4114,29 @@ main {
     overflow: hidden;
   }
 
-  .flagship-gallery-col .product-short,
-  .flagship-gallery-col .macos-stores-line {
+  .flagship-gallery-col .product-short {
     display: none;
+  }
+
+  .flagship-gallery-col .product-stores-row {
+    gap: 4px;
+    margin: 2px 0 4px;
+  }
+
+  .flagship-gallery-col .stores-label {
+    display: none;
+  }
+
+  .flagship-gallery-col .store-badge {
+    font-size: 9.5px;
+    padding: 2px 6px 2px 3px;
+    gap: 4px;
+  }
+
+  .flagship-gallery-col .store-logo-dot {
+    width: 14px;
+    height: 14px;
+    font-size: 7.5px;
   }
 
   .flagship-gallery-col .variant-count-chip {

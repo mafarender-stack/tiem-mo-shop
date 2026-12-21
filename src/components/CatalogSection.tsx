@@ -15,6 +15,7 @@ import {
   Search,
   Share2,
   SlidersHorizontal,
+  Store,
   X,
 } from 'lucide-react';
 import type { CategoryItem, Product, StoreId } from '../types';
@@ -698,8 +699,34 @@ export function CatalogSection({
                     </div>
 
                     {storeIds.length > 0 && (
-                      <div className="macos-stores-line" aria-label="Nơi mua hộ tại Hàn Quốc">
-                        {storeIds.map((sid) => getStoreMeta(sid).name).join(' · ')}
+                      <div className="product-stores-row" aria-label="Nơi mua hộ tại Hàn Quốc">
+                        <span className="stores-label">
+                          <Store size={12} />
+                          <span>Mua hộ tại:</span>
+                        </span>
+                        {storeIds.map((sid) => {
+                          const meta = getStoreMeta(sid);
+                          return (
+                            <span
+                              key={sid}
+                              className="store-badge"
+                              style={{
+                                backgroundColor: meta.bg,
+                                color: meta.color,
+                                borderColor: meta.border,
+                              }}
+                            >
+                              <span
+                                className="store-logo-dot"
+                                style={{ backgroundColor: meta.dot }}
+                                aria-hidden="true"
+                              >
+                                {meta.shortMark}
+                              </span>
+                              <span>{meta.name}</span>
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
 
