@@ -26,6 +26,7 @@ interface MacOSDockProps {
 }
 
 const MAG_RADIUS = 128;
+const TOUCH_MAG_RADIUS = 112;
 
 export function MacOSDock({
   activeZone,
@@ -43,58 +44,176 @@ export function MacOSDock({
   const dockRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const bounceTimers = useRef<Record<number, number>>({});
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     const dock = dockRef.current;
     if (!dock || typeof window === 'undefined') return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
-    if (reduced || coarse) return;
+    if (reduced) return;
 
     let rafId = 0;
     let pointerX = 0;
     let active = false;
+    let isTouchWave = false;
+    let isDraggingTouch = false;
+    let touchStartX = 0;
+    let touchMoved = false;
+    let focusedIdx = -1;
+
+    const clearFocusClass = () => {
+      const items = itemRefs.current;
+      for (let i = 0; i < items.length; i++) {
+        items[i]?.classList.remove('is-scrub-focus');
+      }
+      focusedIdx = -1;
+    };
 
     const applyMagnify = () => {
       rafId = 0;
       const items = itemRefs.current;
+      if (!active) {
+        for (let i = 0; i < items.length; i++) {
+          const btn = items[i];
+          if (btn) btn.style.transform = '';
+        }
+        clearFocusClass();
+        dock.classList.remove('is-scrubbing');
+        return;
+      }
+
+      const radius = isTouchWave ? TOUCH_MAG_RADIUS : MAG_RADIUS;
+      const maxBoost = isTouchWave ? 0.36 : 0.44;
+      const liftMul = isTouchWave ? -22 : -26;
+
+      let closestIdx = -1;
+      let closestDist = Infinity;
+
       for (let i = 0; i < items.length; i++) {
         const btn = items[i];
-        if (!btn) continue;
-        if (!active) {
-          btn.style.transform = '';
-          continue;
-        }
+        if (!btn || btn.offsetParent === null) continue;
         const rect = btn.getBoundingClientRect();
         const centerX = rect.left + rect.width / 2;
         const d = Math.abs(pointerX - centerX);
-        if (d < MAG_RADIUS) {
-          const factor = Math.cos((d / MAG_RADIUS) * (Math.PI / 2));
-          const scale = 1 + 0.44 * factor;
-          const lift = (scale - 1) * -26;
+        if (d < closestDist) {
+          closestDist = d;
+          closestIdx = i;
+        }
+        if (d < radius) {
+          const factor = Math.cos((d / radius) * (Math.PI / 2));
+          const scale = 1 + maxBoost * factor;
+          const lift = (scale - 1) * liftMul;
           btn.style.transform = `translate3d(0, ${lift.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         } else {
           btn.style.transform = '';
         }
       }
+
+      if (isTouchWave && closestIdx !== -1 && closestDist < radius) {
+        if (focusedIdx !== closestIdx) {
+          clearFocusClass();
+          focusedIdx = closestIdx;
+          items[closestIdx]?.classList.add('is-scrub-focus');
+        }
+      } else {
+        clearFocusClass();
+      }
     };
 
-    const onMove = (e: PointerEvent) => {
+    const scheduleApply = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(applyMagnify);
+    };
+
+    // Desktop mouse hover wave
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       pointerX = e.clientX;
+      isTouchWave = false;
       active = true;
-      if (!rafId) rafId = window.requestAnimationFrame(applyMagnify);
+      scheduleApply();
     };
 
-    const onLeave = () => {
+    const onPointerLeave = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
       active = false;
-      if (!rafId) rafId = window.requestAnimationFrame(applyMagnify);
+      scheduleApply();
     };
 
-    dock.addEventListener('pointermove', onMove, { passive: true });
-    dock.addEventListener('pointerleave', onLeave, { passive: true });
+    // Mobile & tablet finger-slide scrubbing wave (smooth cosine magnification + label preview)
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const x = e.touches[0].clientX;
+      touchStartX = x;
+      touchMoved = false;
+      isDraggingTouch = true;
+      isTouchWave = true;
+      pointerX = x;
+      active = true;
+      dock.classList.add('is-scrubbing');
+      scheduleApply();
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isDraggingTouch || e.touches.length !== 1) return;
+      const x = e.touches[0].clientX;
+      if (Math.abs(x - touchStartX) > 10) {
+        touchMoved = true;
+      }
+      e.preventDefault();
+      pointerX = x;
+      isTouchWave = true;
+      active = true;
+      scheduleApply();
+    };
+
+    const finishTouch = (triggerTarget: boolean) => {
+      if (!isDraggingTouch) return;
+      const releaseIdx = focusedIdx;
+      const shouldFire = triggerTarget && touchMoved && releaseIdx >= 0;
+      isDraggingTouch = false;
+      touchMoved = false;
+      active = false;
+      isTouchWave = false;
+      scheduleApply();
+      if (shouldFire) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 220);
+        const btn = itemRefs.current[releaseIdx];
+        if (btn && btn.offsetParent !== null) {
+          btn.click();
+        }
+      }
+    };
+
+    const onTouchEnd = () => finishTouch(true);
+    const onTouchCancel = () => finishTouch(false);
+
+    // Ensure touch-scrub release triggers even if click would otherwise double-fire
+    const onClickCapture = (e: MouseEvent) => {
+      if (suppressClickRef.current && e.isTrusted) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClickRef.current = false;
+      }
+    };
+
+    dock.addEventListener('pointermove', onPointerMove, { passive: true });
+    dock.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    dock.addEventListener('touchstart', onTouchStart, { passive: true });
+    dock.addEventListener('touchmove', onTouchMove, { passive: false });
+    dock.addEventListener('touchend', onTouchEnd, { passive: true });
+    dock.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    dock.addEventListener('click', onClickCapture, true);
     return () => {
-      dock.removeEventListener('pointermove', onMove);
-      dock.removeEventListener('pointerleave', onLeave);
+      dock.removeEventListener('pointermove', onPointerMove);
+      dock.removeEventListener('pointerleave', onPointerLeave);
+      dock.removeEventListener('touchstart', onTouchStart);
+      dock.removeEventListener('touchmove', onTouchMove);
+      dock.removeEventListener('touchend', onTouchEnd);
+      dock.removeEventListener('touchcancel', onTouchCancel);
+      dock.removeEventListener('click', onClickCapture, true);
       if (rafId) window.cancelAnimationFrame(rafId);
       Object.values(bounceTimers.current).forEach((id) => window.clearTimeout(id));
     };

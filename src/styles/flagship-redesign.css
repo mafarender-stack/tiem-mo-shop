@@ -2066,6 +2066,9 @@ main {
 
 .macos-dock {
   pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   display: inline-flex;
   align-items: flex-end;
   gap: 8px;
@@ -3793,8 +3796,19 @@ main {
     transform: scale(0.91);
   }
 
+  .macos-dock.is-scrubbing .macos-dock-item:active {
+    transform: none;
+  }
+
   .macos-dock-tooltip {
-    display: none !important;
+    opacity: 0;
+    pointer-events: none;
+    bottom: calc(100% + 14px);
+  }
+
+  .macos-dock-item.is-scrub-focus .macos-dock-tooltip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
   }
 
   .has-mobile-sheet .macos-dock-shell {
