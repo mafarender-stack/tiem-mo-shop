@@ -376,11 +376,11 @@ export function AiGiftStudio({
                       fontWeight: 700,
                       padding: '3px 9px',
                       borderRadius: '999px',
-                      background: isResultAdmin ? '#fdf2f4' : '#f4f7f5',
-                      color: isResultAdmin ? 'var(--ain-burgundy)' : '#256045',
+                      background: isResultAdmin ? 'var(--surface-tint-rose)' : 'var(--color-success-bg)',
+                      color: isResultAdmin ? 'var(--ain-burgundy)' : 'var(--color-success-ink)',
                       border: isResultAdmin
-                        ? '1px solid rgba(143, 21, 38, 0.25)'
-                        : '1px solid rgba(37, 96, 69, 0.18)',
+                        ? '1px solid var(--border-tint-rose)'
+                        : '1px solid var(--color-success-border)',
                     }}
                   >
                     {isResultAdmin ? 'Chủ shop (Admin)' : 'Khách hàng'}

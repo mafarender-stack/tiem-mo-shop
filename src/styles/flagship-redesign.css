@@ -2629,6 +2629,39 @@ main {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Prevent horizontal blowout/clipping inside secondary-zone CSS Grids (AI Studio, Calculator, Quick Order) */
+.ai-studio-card > *,
+.krw-calc-card > *,
+.quick-order-card > *,
+.studio-form > *,
+.studio-result > *,
+.krw-calc-form > *,
+.krw-calc-result > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.studio-form,
+.studio-result,
+.krw-calc-form,
+.krw-calc-result,
+.studio-analysis-box,
+.studio-gift-note {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.studio-result p,
+.studio-analysis-box,
+.studio-gift-note {
+  overflow-wrap: anywhere;
 }
 
 .combo-card,
@@ -3459,8 +3492,14 @@ main {
   }
 
   .macos-hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
+  }
+
+  .ai-studio-card,
+  .krw-calc-card,
+  .quick-order-card {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .macos-utility-grid {
@@ -4209,6 +4248,28 @@ main {
   }
 
   /* Pagination & Compare Bar on Mobile */
+  .ai-studio-card,
+  .krw-calc-card,
+  .quick-order-card {
+    padding: 14px 12px;
+    border-radius: 20px;
+  }
+
+  .studio-result {
+    padding: 14px 12px;
+    border-radius: 16px;
+  }
+
+  .studio-result button {
+    max-width: 100%;
+  }
+
+  .macos-seg {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
   .catalog-pagination-bar {
     flex-direction: column;
     gap: 8px;
