@@ -942,6 +942,164 @@ function stripProductTag(text) {
     .trim();
 }
 
+function extractImageQueryTag(text) {
+  const m = String(text || '').match(/\[IMAGE_QUERY:\s*([^\]]+)\]/i);
+  if (!m) return '';
+  const q = String(m[1] || '').trim().replace(/^["']|["']$/g, '').slice(0, 120);
+  if (!q || /^(none|empty|khong|không)$/i.test(q)) return '';
+  return q;
+}
+
+function stripImageQueryTag(text) {
+  return String(text || '')
+    .replace(/\[IMAGE_QUERY:\s*[^\]]*\]/gi, '')
+    .trim();
+}
+
+const visualSearchCache = new Map();
+const VISUAL_CACHE_MAX = 120;
+const VISUAL_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function detectImageRequest(normText) {
+  if (!normText) return false;
+  return /\b(hinh anh|xem anh|cho anh|gui anh|tim anh|tao anh|ve anh|anh mau|anh decor|anh goi y|anh tham khao|anh minh hoa|xem hinh|cho hinh|gui hinh|hinh mau|hinh decor|coi anh|coi hinh|show anh|moodboard|swatch|outfit|lookbook|kieu toc)\b/.test(
+    normText,
+  );
+}
+
+function buildVisualQueryFromVietnamese(rawText, style = '', categories = []) {
+  const norm = normalizeAscii(`${rawText} ${style} ${(Array.isArray(categories) ? categories : []).join(' ')}`);
+  if (/\b(decor|ban hoc|goc hoc|phong ngu|desk)\b/.test(norm)) {
+    const tone = /\b(pastel|hong|pink|mint|kem|cream)\b/.test(norm) ? 'pastel pink aesthetic' : 'cozy aesthetic';
+    return `korean study desk decor ${tone} cute`;
+  }
+  if (/\b(den|lamp|tulip)\b/.test(norm)) return 'korean tulip lamp aesthetic desk decor';
+  if (/\b(nen|candle|diffuser|tinh dau)\b/.test(norm)) return 'korean aesthetic scented candle room decor';
+  if (/\b(son|lip|tint|romand|peripera|fwee)\b/.test(norm)) return 'korean glossy lip tint swatch aesthetic';
+  if (/\b(ma hong|blush|phan)\b/.test(norm)) return 'korean pastel blush makeup aesthetic';
+  if (/\b(mat na|mask|skincare|duong da|kem duong|serum|toner)\b/.test(norm)) return 'korean skincare aesthetic flatlay olive young';
+  if (/\b(cardigan|ao len|sweater)\b/.test(norm)) return 'korean pastel knit cardigan outfit lookbook';
+  if (/\b(khan|scarf)\b/.test(norm)) return 'korean aesthetic knit scarf winter outfit';
+  if (/\b(quan ao|outfit|phoi do|vay|ao)\b/.test(norm)) return 'korean cute casual outfit lookbook aesthetic';
+  if (/\b(tui|tote|bag)\b/.test(norm)) return 'korean cute canvas tote bag aesthetic';
+  if (/\b(moc khoa|keychain|gau|tho|plush)\b/.test(norm)) return 'korean cute plush keychain bag charm aesthetic';
+  if (/\b(ly|coc|mug)\b/.test(norm)) return 'korean cute ceramic mug aesthetic cafe';
+  if (/\b(an vat|snack|banh|keo)\b/.test(norm)) return 'korean snacks cute packaging aesthetic';
+  if (/\b(qua|gift|hop qua)\b/.test(norm)) return 'korean aesthetic cute gift box wrapping ribbon';
+  if (/\b(meo|cat|kitten)\b/.test(norm)) return 'cute cat wearing hat aesthetic photo';
+  if (/\b(cho|dog|puppy)\b/.test(norm)) return 'cute puppy aesthetic photo';
+
+  const cleaned = String(rawText || '')
+    .replace(/\b(cho\s+(toi|minh|em|ban)|xem\s+(nao|thu|di)|1\s*so|mot\s*so|vai|hinh\s*anh|anh\s*mau|xem\s*anh|gui\s*anh|tim\s*anh|tao\s*anh)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+  return cleaned || 'korean aesthetic cute gift decor';
+}
+
+function getLocalVisualFallback(normText, categoryHint = '') {
+  const n = normalizeAscii(`${normText} ${categoryHint}`);
+  const studioSets = {
+    decor: [
+      { url: '/images/prod-tulip-lamp.jpg', caption: 'Gợi ý đèn hoa tulip decor góc bàn' },
+      { url: '/images/prod-candle.jpg', caption: 'Nến thơm dịu nhẹ tạo góc chill' },
+      { url: '/images/prod-reed-diffuser.jpg', caption: 'Tinh dầu khuếch tán phòng học' },
+      { url: '/images/prod-snowglobe.jpg', caption: 'Quả cầu tuyết xinh trang trí kệ' },
+    ],
+    cosmetic: [
+      { url: '/images/prod-korean-liptint.jpg', caption: 'Son tint bóng chuẩn Hàn' },
+      { url: '/images/prod-pastel-blush.jpg', caption: 'Má hồng tông pastel trong trẻo' },
+      { url: '/images/prod-skincare-mask.jpg', caption: 'Mặt nạ dưỡng ẩm Olive Young' },
+      { url: '/images/prod-cica-toner-cream.jpg', caption: 'Chăm sóc da dịu nhẹ Hàn Quốc' },
+    ],
+    fashion: [
+      { url: '/images/prod-knit-cardigan.jpg', caption: 'Áo cardigan len mềm chuẩn Hàn' },
+      { url: '/images/prod-pastel-scarf.jpg', caption: 'Khăn choàng pastel ấm áp' },
+      { url: '/images/prod-seoul-tshirt.jpg', caption: 'Áo thun phong cách Seoul' },
+      { url: '/images/prod-socks-ribbon.jpg', caption: 'Tất nơ xinh xắn phối outfit' },
+    ],
+    snack: [
+      { url: '/images/prod-hbaf-snacks.jpg', caption: 'Hạnh nhân bơ mật ong HBAF Hàn' },
+      { url: '/images/prod-peach-jelly.jpg', caption: 'Kẹo dẻo đào thơm ngọt' },
+      { url: '/images/prod-freeze-dried-strawberry.jpg', caption: 'Dâu sấy giòn phủ sữa chua' },
+      { url: '/images/prod-honey-chips.jpg', caption: 'Snack khoai tây bơ mật ong' },
+    ],
+    gift: [
+      { url: '/images/prod-ceramic-mug.jpg', caption: 'Ly sứ thỏ kem xinh để bàn' },
+      { url: '/images/prod-plush-keychain.jpg', caption: 'Móc khóa bông dễ thương' },
+      { url: '/images/prod-bear-totebag.jpg', caption: 'Túi tote gấu canvas Hàn Quốc' },
+      { url: '/images/prod-gift-box.jpg', caption: 'Hộp quà thắt nơ pastel 0đ' },
+    ],
+  };
+
+  let bucket = studioSets.gift;
+  if (/\b(decor|ban hoc|desk|phong|lamp|den|nen|candle|qua cau|tinh dau)\b/.test(n)) bucket = studioSets.decor;
+  else if (/\b(cosmetic|my pham|son|lip|blush|skincare|mask|mat na|kem|serum|toner)\b/.test(n)) bucket = studioSets.cosmetic;
+  else if (/\b(fashion|quan ao|ao|cardigan|khan|scarf|outfit|vay|tat|giay)\b/.test(n)) bucket = studioSets.fashion;
+  else if (/\b(snack|an vat|banh|keo|dau|dao|hanh nhan)\b/.test(n)) bucket = studioSets.snack;
+
+  return bucket.map((it) => ({ ...it, source: 'shop_studio' }));
+}
+
+async function searchVisualInspirationImages(rawQuery, maxCount = 4, fallbackHint = '') {
+  const cleanQuery = String(rawQuery || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const safeMax = Math.max(1, Math.min(4, Number(maxCount) || 4));
+  if (!cleanQuery) {
+    return getLocalVisualFallback(fallbackHint).slice(0, safeMax);
+  }
+
+  const cacheKey = `${cleanQuery.toLowerCase()}|${safeMax}`;
+  const cached = visualSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < VISUAL_CACHE_TTL_MS) {
+    return cached.items;
+  }
+
+  let items = [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4_500);
+  try {
+    const searchUrl = `https://www.bing.com/images/async?q=${encodeURIComponent(cleanQuery)}&first=1&count=12&mmasync=1&adlt=strict`;
+    const resp = await fetch(searchUrl, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9,vi;q=0.8',
+      },
+    });
+    if (resp.ok) {
+      const html = await resp.text();
+      const matches = html.match(/https:\/\/tse[1-4]\.mm\.bing\.net\/th\/id\/OIP\.[A-Za-z0-9_-]+/g) || [];
+      const uniqueBases = Array.from(new Set(matches)).slice(0, safeMax);
+      items = uniqueBases.map((baseUrl, idx) => ({
+        url: `${baseUrl}?w=480&h=480&c=7&rs=1&p=0`,
+        caption: `Gợi ý tham khảo #${idx + 1}`,
+        source: 'web_ref',
+      }));
+    }
+  } catch {
+    // Fallback to curated local studio photos
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (items.length < Math.min(2, safeMax)) {
+    const fallback = getLocalVisualFallback(`${fallbackHint} ${cleanQuery}`);
+    for (const fb of fallback) {
+      if (items.length >= safeMax) break;
+      if (!items.some((x) => x.url === fb.url)) items.push(fb);
+    }
+  }
+
+  const finalItems = items.slice(0, safeMax);
+  visualSearchCache.set(cacheKey, { ts: Date.now(), items: finalItems });
+  if (visualSearchCache.size > VISUAL_CACHE_MAX) {
+    const firstKey = visualSearchCache.keys().next().value;
+    visualSearchCache.delete(firstKey);
+  }
+  return finalItems;
+}
+
 const app = express();
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').toLowerCase().split(':')[0];
@@ -3557,6 +3715,7 @@ app.post('/api/ai/chat', async (req, res) => {
       '3. BIẾT NHÌN GIỎ HÀNG: Luôn đọc mục `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH`. Khi khách hỏi trong giỏ có gì / nhờ phối thêm món / tính tổng, nêu chính xác tên & tổng tạm tính các món đang có rồi gợi ý món bổ sung KHÔNG trùng.',
       '4. Nếu khách chỉ chào ngắn ("hế lô", "hi", "chào"), chào lại vui vẻ trong 1–2 câu, hỏi nhẹ khách muốn tán gẫu hay tìm món gì, ghi `[PRODUCTS: NONE]`.',
       '5. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Súc tích 2–4 câu. Nếu có món trong kho THẬT SỰ khớp nhu cầu, ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID thật) ở dòng cuối; còn lại ghi `[PRODUCTS: NONE]`.',
+      '6. HIỂN THỊ ẢNH THAM KHẢO TRỰC QUAN: Nếu khách muốn xem hình ảnh, ảnh mẫu, decor, outfit, swatch son, kiểu tóc hay ảnh bất kỳ chủ đề nào (vd: "cho xem ảnh decor bàn học pastel", "xem ảnh mèo cute đội mũ"), hãy trả lời tự nhiên VÀ thêm 1 dòng cuối `[IMAGE_QUERY: <từ khóa tiếng Anh ngắn gọn đẹp mắt, vd: pastel korean study desk decor aesthetic>]`. Nếu khách không xin ảnh thì bỏ qua dòng này.',
       '',
       cartInfo.promptText,
       '',
@@ -3599,7 +3758,7 @@ app.post('/api/ai/chat', async (req, res) => {
     };
 
     const result = await sharedRouter.routeCompletion({
-      task: 'ain_smart_chat_v5',
+      task: 'ain_smart_chat_v6',
       systemPrompt,
       userPrompt,
       maxTokens: 420,
@@ -3608,6 +3767,7 @@ app.post('/api/ai/chat', async (req, res) => {
       localFallbackFn: buildChatLocalFallback,
     });
 
+    const llmImageQuery = extractImageQueryTag(result.text);
     let parsedIds = (isOffTopic || isGreeting)
       ? []
       : fallbackMatchedIds.length > 0
@@ -3617,7 +3777,7 @@ app.post('/api/ai/chat', async (req, res) => {
     if (isOffTopic || isGreeting) parsedIds = [];
 
     let cleanReply = sanitizeVietnameseAiText(
-      stripProductTag(result.text)
+      stripImageQueryTag(stripProductTag(result.text))
         .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
         .replace(/\bZalo\b/gi, `Instagram ${igHandle}`)
         .replace(/Form đặt hàng nhanh/gi, 'mục "Soạn đơn gửi IG"'),
@@ -3629,6 +3789,14 @@ app.post('/api/ai/chat', async (req, res) => {
     }
 
     const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
+    const wantsVisualImages = Boolean(llmImageQuery) || detectImageRequest(normMsg);
+    const visualImages = wantsVisualImages
+      ? await searchVisualInspirationImages(
+          llmImageQuery || buildVisualQueryFromVietnamese(userMsg),
+          4,
+          userMsg,
+        )
+      : [];
 
     res.json({
       ok: true,
@@ -3636,6 +3804,7 @@ app.post('/api/ai/chat', async (req, res) => {
       roleLabel: callerLabel,
       reply: cleanReply,
       matchedProducts,
+      visualImages,
       provider: result.provider,
       provider_name: result.provider_name,
       model: result.model,
@@ -3889,13 +4058,13 @@ app.post('/api/ai/recommend', async (req, res) => {
       'NGUYÊN TẮC CỐT LÕI:',
       '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách và `GIỎ HÀNG HIỆN TẠI`. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip khi khách đang hỏi chuyện khác hoặc đùa vui.',
       '2. Chọn CHÍNH XÁC 1 trong 3 mode:',
-      '   - "advice_only": Dùng khi khách gửi lời chào ngắn HOẶC hỏi chuyện ngoài lề / tán gẫu / thả thính / đố vui / toán / kiến thức đời sống / lịch sử-địa lý-chủ quyền Việt Nam (vd: Hoàng Sa và Trường Sa là của Việt Nam) / hỏi chính sách shop. TRẢ LỜI TRỰC TIẾP, THÔNG MINH, DUYÊN DÁNG, TỰ NHIÊN trong `reply`; trong `analysis` chỉ tóm tắt ấm áp, tự nhiên 1 câu ngắn (TUYỆT ĐỐI KHÔNG viết giọng điệu máy móc/quan liêu như "giọng điệu có thể đang thử nghiệm... giữ vững phong thái trung lập về chính trị"). Đặt `"catalogIds": []`, `"customPicks": []`.',
+      '   - "advice_only": Dùng khi khách gửi lời chào ngắn HOẶC hỏi chuyện ngoài lề / tán gẫu / thả thính / đố vui / toán / kiến thức đời sống / lịch sử-địa lý-chủ quyền Việt Nam (vd: Hoàng Sa và Trường Sa là của Việt Nam) / hỏi chính sách shop / xin ảnh ý tưởng decor/outfit. TRẢ LỜI TRỰC TIẾP, THÔNG MINH, DUYÊN DÁNG, TỰ NHIÊN trong `reply`; trong `analysis` chỉ tóm tắt ấm áp, tự nhiên 1 câu ngắn (TUYỆT ĐỐI KHÔNG viết giọng điệu máy móc/quan liêu như "giọng điệu có thể đang thử nghiệm... giữ vững phong thái trung lập về chính trị"). Nếu khách xin hình ảnh/mẫu tham khảo (decor, outfit, swatch...), BẮT BUỘC điền `"imageQuery"` tiếng Anh ngắn gọn đẹp mắt để hệ thống trả ảnh thật ngay.',
       '   - "catalog": Khi 1–3 món trong KHO SẴN thật sự khớp nhu cầu & ngân sách (hoặc khi khách nhờ xem `GIỎ HÀNG HIỆN TẠI` để phối thêm món không trùng lặp). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds".',
-      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể CHƯA CÓ trong kho (vd: son, đồ ăn vặt, da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vừa tầm giá vào "customPicks".',
+      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể CHƯA CÓ trong kho (vd: son, đồ ăn vặt, đèn/decor bàn học pastel tại ARTBOX/Butter Shop/Daiso Korea, da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vừa tầm giá vào "customPicks" VÀ có thể điền thêm `"imageQuery"` nếu khách muốn xem ảnh ý tưởng/moodboard.',
       '3. BIẾT NHÌN GIỎ HÀNG: Nếu `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` có sản phẩm và khách hỏi về giỏ hàng hoặc cần phối thêm, nhắc đúng tên & tổng giá món đang có trong giỏ, tính phần ngân sách còn lại, chỉ gợi ý thêm món CHƯA CÓ trong giỏ.',
       '4. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Xưng hô "AIN" / "mình" – "bạn" (tuyệt đối không xưng "tôi").',
       '5. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
-      '{"mode":"catalog|custom_pick|advice_only","analysis":"1 câu ngắn gọn, ấm áp đúng ý khách","reply":"2-4 câu trả lời thông minh, lanh lợi hoặc tư vấn sắc sảo","giftNote":"1 câu lời chúc/nhắn dễ thương nếu chọn quà, còn lại chuỗi rỗng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
+      '{"mode":"catalog|custom_pick|advice_only","analysis":"1 câu ngắn gọn, ấm áp đúng ý khách","reply":"2-4 câu trả lời thông minh, lanh lợi hoặc tư vấn sắc sảo","giftNote":"1 câu lời chúc/nhắn dễ thương nếu chọn quà, còn lại chuỗi rỗng","imageQuery":"từ khóa tiếng Anh ngắn để tìm ảnh tham khảo nếu khách xin ảnh/decor/outfit/swatch, còn lại chuỗi rỗng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
       '',
       cartInfo.promptText,
       '',
@@ -4013,10 +4182,10 @@ app.post('/api/ai/recommend', async (req, res) => {
     };
 
     const aiRes = await sharedRouter.routeCompletion({
-      task: 'ain_smart_recommend_v6',
+      task: 'ain_smart_recommend_v7',
       systemPrompt: jsonSystemPrompt,
       userPrompt: jsonUserPrompt,
-      maxTokens: 620,
+      maxTokens: 660,
       temperature: 0.5,
       maxTotalMs: 15_000,
       expectJson: true,
@@ -4124,6 +4293,35 @@ app.post('/api/ai/recommend', async (req, res) => {
           userDesc || reply,
         ].join('\n');
 
+    const rawImageQuery = typeof parsed.imageQuery === 'string' ? parsed.imageQuery.trim() : '';
+    const wantsVisualImages = Boolean(rawImageQuery) || detectImageRequest(normDesc);
+    const visualPromise = wantsVisualImages
+      ? searchVisualInspirationImages(
+          rawImageQuery || buildVisualQueryFromVietnamese(userDesc, style, selectedCats),
+          4,
+          `${userDesc} ${selectedCats.join(' ')}`,
+        )
+      : Promise.resolve([]);
+
+    const customPickPhotoPromises = picked.map(async (p) => {
+      if (!p.isCustomPick) return p;
+      const imgs = await searchVisualInspirationImages(
+        `${p.name} ${p.customStoreName || 'korea'}`,
+        1,
+        `${p.category} ${p.name}`,
+      );
+      if (imgs[0]?.url) {
+        return { ...p, image: imgs[0].url };
+      }
+      return p;
+    });
+
+    const [visualImages, hydratedPicked] = await Promise.all([
+      visualPromise,
+      Promise.all(customPickPhotoPromises),
+    ]);
+    picked = hydratedPicked;
+
     res.json({
       ok: true,
       role: callerRole,
@@ -4138,6 +4336,7 @@ app.post('/api/ai/recommend', async (req, res) => {
       analysis,
       reply,
       giftNote,
+      visualImages,
       igDraft,
       zaloDraft: igDraft,
       provider: aiRes.provider,

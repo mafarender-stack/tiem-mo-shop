@@ -146,6 +146,12 @@ export interface InquiryItem {
   quantity: number;
 }
 
+export interface AiVisualImage {
+  url: string;
+  caption: string;
+  source?: string;
+}
+
 export interface AiStatusResponse {
   ok: boolean;
   allow_paid_overage: boolean;

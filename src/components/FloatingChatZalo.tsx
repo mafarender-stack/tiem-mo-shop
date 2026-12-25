@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   Copy,
@@ -11,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
+import type { AiStatusResponse, AiVisualImage, InquiryItem, Product, ShopInfo } from '../types';
 import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
 import { getOrCreateLiveRoomId, LIVE_ROOM_STORAGE_KEY } from '../utils/liveRoom';
 import {
@@ -85,6 +86,7 @@ interface AiMessage {
   role: 'user' | 'bot';
   text: string;
   matchedProducts?: Product[];
+  visualImages?: AiVisualImage[];
   model?: string;
 }
 
@@ -95,7 +97,7 @@ const QUICK_ZALO_CHIPS = [
 ];
 
 const QUICK_AI_PROMPTS = [
-  'Tư vấn skincare / quà tầm 300k',
+  'Decor bàn học pastel, cho xem ảnh mẫu',
   'Nhìn giỏ hàng của mình & phối thêm',
   'Kể câu đùa vui hoặc thả thính nhẹ đi!',
 ];
@@ -164,7 +166,20 @@ export function FloatingChatZalo({
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [liveModel, setLiveModel] = useState('');
+  const [zoomImage, setZoomImage] = useState<AiVisualImage | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!zoomImage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setZoomImage(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [zoomImage]);
   const qrRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -468,6 +483,7 @@ export function FloatingChatZalo({
           role: 'bot',
           text: finalReply,
           matchedProducts: finalMatched,
+          visualImages: Array.isArray(data.visualImages) ? data.visualImages : [],
           model: finalModel,
         },
       ]);
@@ -1055,6 +1071,34 @@ export function FloatingChatZalo({
                 <div key={msg.id} className={`ai-bubble ${msg.role}`}>
                   <div>{msg.text}</div>
 
+                  {msg.role === 'bot' && Array.isArray(msg.visualImages) && msg.visualImages.length > 0 && (
+                    <div className="ai-chat-visual-grid">
+                      {msg.visualImages.map((img, idx) => (
+                        <button
+                          key={`${img.url}-${idx}`}
+                          type="button"
+                          className="ai-chat-visual-btn"
+                          onClick={() => setZoomImage(img)}
+                          aria-label={`Phóng to ${img.caption || `ảnh gợi ý ${idx + 1}`}`}
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.caption || `Ảnh gợi ý ${idx + 1}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const el = e.currentTarget;
+                              if (!el.dataset.fb) {
+                                el.dataset.fb = '1';
+                                el.src = '/images/prod-tulip-lamp.jpg';
+                              }
+                            }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {msg.role === 'bot' && msg.matchedProducts && msg.matchedProducts.length > 0 && (
                     <div className="ai-matched-products">
                       {msg.matchedProducts.map((p) => (
@@ -1187,6 +1231,53 @@ export function FloatingChatZalo({
             </button>
           </form>
         </>
+      )}
+
+      {zoomImage && typeof document !== 'undefined' && createPortal(
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to ảnh gợi ý"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setZoomImage(null);
+          }}
+        >
+          <div className="ai-lightbox-card">
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setZoomImage(null)}
+              aria-label="Đóng ảnh"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={zoomImage.url}
+              alt={zoomImage.caption || 'Ảnh gợi ý tham khảo'}
+              className="ai-lightbox-img"
+              referrerPolicy="no-referrer"
+            />
+            <div className="ai-lightbox-foot">
+              <span>{zoomImage.caption || 'Ảnh gợi ý tham khảo ý tưởng'}</span>
+              <button
+                type="button"
+                className="btn-zalo-card"
+                onClick={() => {
+                  const cap = zoomImage.caption || 'mẫu tham khảo';
+                  setZoomImage(null);
+                  onDraftNoteChange(`Mình thích mẫu "${cap}" từ Trợ lý AI — nhờ ${igDisplay} tìm & pick đồ tương tự tại Hàn giúp mình nhé!`);
+                  onTabChange('zalo');
+                  onToast('Đã chuyển yêu cầu tìm mẫu sang khung gửi Instagram!');
+                }}
+              >
+                <Instagram size={15} />
+                <span>Nhờ AIN tìm &amp; pick mẫu giống ảnh này</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
     </aside>
   );

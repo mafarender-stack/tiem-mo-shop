@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardList, Copy, Instagram, ShieldCheck, ShoppingBag, Sparkles, Store } from 'lucide-react';
-import type { AiStatusResponse, InquiryItem, Product } from '../types';
+import { createPortal } from 'react-dom';
+import { Check, ClipboardList, Copy, Instagram, ShieldCheck, ShoppingBag, Sparkles, Store, X } from 'lucide-react';
+import type { AiStatusResponse, AiVisualImage, InquiryItem, Product } from '../types';
 import { tryBrowserKeylessAiRecommendJson } from '../utils/browserFreeAi';
 import { MacOSSegmentedControl } from './MacOSSegmentedControl';
 import {
@@ -39,8 +40,8 @@ const GIFT_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'other', label: 'Khác' },
 ];
 const QUICK_DESCRIPTIONS = [
+  'Decor góc bàn học tông pastel, cho xem ảnh gợi ý',
   'Thích đồ ăn vặt Hàn & son dưỡng nhẹ môi',
-  'Decor góc bàn học tông pastel xinh xắn',
   'Áo hoặc khăn choàng ấm áp dịp Noel',
 ];
 const ADMIN_QUICK_DESCRIPTIONS = [
@@ -60,6 +61,7 @@ interface RecommendResult {
   analysis?: string;
   reply: string;
   giftNote: string;
+  visualImages?: AiVisualImage[];
   zaloDraft: string;
   provider_name: string;
   model: string;
@@ -88,12 +90,23 @@ export function AiGiftStudio({
   const [error, setError] = useState('');
   const [result, setResult] = useState<RecommendResult | null>(null);
   const [copiedAdminText, setCopiedAdminText] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<AiVisualImage | null>(null);
 
   useEffect(() => {
     setResult(null);
     setError('');
     setCopiedAdminText(false);
+    setLightboxImage(null);
   }, [isAdmin]);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImage(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxImage]);
 
   function toggleCategory(catId: string) {
     setSelectedCategories((prev) =>
@@ -426,6 +439,44 @@ export function AiGiftStudio({
                   {result.reply}
                 </p>
 
+                {Array.isArray(result.visualImages) && result.visualImages.length > 0 && (
+                  <div className="ai-visual-gallery-wrap">
+                    <div className="ai-visual-gallery-head">
+                      <Sparkles size={13} />
+                      <span>Ảnh gợi ý tham khảo ý tưởng ({result.visualImages.length} ảnh)</span>
+                    </div>
+                    <div className="ai-visual-gallery">
+                      {result.visualImages.map((img, idx) => (
+                        <button
+                          key={`${img.url}-${idx}`}
+                          type="button"
+                          className="ai-visual-card"
+                          onClick={() => setLightboxImage(img)}
+                          aria-label={`Phóng to ${img.caption || `ảnh gợi ý ${idx + 1}`}`}
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.caption || `Ảnh gợi ý ${idx + 1}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const el = e.currentTarget;
+                              if (!el.dataset.fb) {
+                                el.dataset.fb = '1';
+                                el.src = '/images/prod-tulip-lamp.jpg';
+                              }
+                            }}
+                          />
+                          <span className="ai-visual-caption">{img.caption || `Gợi ý #${idx + 1}`}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="ai-visual-note">
+                      Ảnh tham khảo ý tưởng — bấm vào để phóng to hoặc nhờ AIN tìm &amp; pick mẫu tương tự tại store Hàn kèm bill.
+                    </p>
+                  </div>
+                )}
+
                 {result.products.length > 0 ? (
                   <>
                     <div className="studio-picked-list">
@@ -436,13 +487,24 @@ export function AiGiftStudio({
                           style={{ cursor: 'pointer' }}
                           onClick={() => onInspectProduct(p)}
                         >
-                          {p.isCustomPick ? (
+                          {p.isCustomPick && !p.image ? (
                             <div className="custom-pick-thumb" aria-hidden="true">
                               <Store size={18} />
                               <span>AIN PICK HÀN</span>
                             </div>
                           ) : (
-                            <img src={p.image} alt={p.name} />
+                            <img
+                              src={p.image}
+                              alt={p.name}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const el = e.currentTarget;
+                                if (!el.dataset.fb) {
+                                  el.dataset.fb = '1';
+                                  el.src = '/images/prod-gift-box.jpg';
+                                }
+                              }}
+                            />
                           )}
                           <div style={{ flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -601,6 +663,54 @@ export function AiGiftStudio({
           </div>
         </div>
       </div>
+
+      {lightboxImage && typeof document !== 'undefined' && createPortal(
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to ảnh gợi ý"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLightboxImage(null);
+          }}
+        >
+          <div className="ai-lightbox-card">
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setLightboxImage(null)}
+              aria-label="Đóng ảnh"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.caption || 'Ảnh gợi ý tham khảo'}
+              className="ai-lightbox-img"
+              referrerPolicy="no-referrer"
+            />
+            <div className="ai-lightbox-foot">
+              <span>{lightboxImage.caption || 'Ảnh gợi ý tham khảo ý tưởng'}</span>
+              <button
+                type="button"
+                className="btn-zalo-card"
+                onClick={() => {
+                  const cap = lightboxImage.caption || 'mẫu tham khảo';
+                  setLightboxImage(null);
+                  onSendComboToZalo(
+                    [],
+                    `Chào ${shopName} (${shopHandle}), mình thích ý tưởng "${cap}" (${description.trim() || 'từ mục Tư vấn AI'}) — nhờ shop tìm & pick mẫu tương tự tại store Hàn giúp mình nhé!`,
+                  );
+                }}
+              >
+                <Instagram size={15} />
+                <span>Nhờ AIN tìm &amp; pick mẫu giống ảnh này</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </section>
   );
 }
