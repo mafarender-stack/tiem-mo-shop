@@ -65,7 +65,8 @@ import {
   invalidateShopCache,
   laneMiddleware,
 } from './trafficRouter.mjs';
-import { localShopRagReply, sharedRouter } from './zopalishAiRouter.mjs';
+import { extractDocumentText } from './documentParser.mjs';
+import { localShopRagReply, redactAndSanitize, sharedRouter } from './zopalishAiRouter.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -962,9 +963,102 @@ const VISUAL_CACHE_TTL_MS = 30 * 60 * 1000;
 
 function detectImageRequest(normText) {
   if (!normText) return false;
-  return /\b(hinh anh|xem anh|cho anh|gui anh|tim anh|tao anh|ve anh|anh mau|anh decor|anh goi y|anh tham khao|anh minh hoa|xem hinh|cho hinh|gui hinh|hinh mau|hinh decor|coi anh|coi hinh|show anh|moodboard|swatch|outfit|lookbook|kieu toc)\b/.test(
+  return /\b(hinh anh|xem anh|cho anh|gui anh|tim anh|tao anh|ve anh|anh mau|anh decor|anh goi y|anh tham khao|anh minh hoa|xem hinh|cho hinh|gui hinh|hinh mau|hinh decor|coi anh|coi hinh|show anh|moodboard|swatch|outfit|lookbook|kieu toc|thiet ke|sau decor|phoi goc|phoi phong|bai tri|sap xep)\b/.test(
     normText,
   );
+}
+
+function detectDecorIntent(normText) {
+  if (!normText) return false;
+  return /\b(decor|thiet ke|trang tri|ban hoc|goc hoc|phong ngu|phong khach|ke sach|ban lam viec|goc lam viec|ke my pham|bai tri|phoi mau|phoi goc|sau decor|makeover|desk|room)\b/.test(
+    normText,
+  );
+}
+
+const MAX_AI_IMAGES = 2;
+const MAX_AI_IMAGE_BYTES = 650 * 1024;
+const ALLOWED_AI_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+async function parseAiAttachments(body = {}) {
+  const rawImages = Array.isArray(body?.images) ? body.images.slice(0, MAX_AI_IMAGES) : [];
+  const images = [];
+  const notices = [];
+  const metaParts = [];
+
+  for (let idx = 0; idx < rawImages.length; idx += 1) {
+    const item = rawImages[idx];
+    const dataUrl = String(item?.dataUrl || '').trim();
+    if (!dataUrl) continue;
+    const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match) {
+      notices.push(`Ảnh #${idx + 1} sai định dạng (chỉ hỗ trợ JPG/PNG/WebP).`);
+      continue;
+    }
+    const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    const base64 = match[2].replace(/\s+/g, '');
+    const decodedBytes = Math.round((base64.length * 3) / 4);
+    if (decodedBytes === 0 || decodedBytes > MAX_AI_IMAGE_BYTES) {
+      notices.push(`Ảnh #${idx + 1} quá lớn (tối đa 650KB sau nén).`);
+      continue;
+    }
+    const name = String(item?.name || `anh-${idx + 1}.jpg`).replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+    const visualMeta = sanitizeVietnameseAiText(String(item?.visualMeta || '')).slice(0, 160);
+    images.push({ name, mimeType, base64, visualMeta, decodedBytes });
+    metaParts.push(
+      `Ảnh #${images.length} (${name})${visualMeta ? `: ${visualMeta}` : ''}`,
+    );
+  }
+
+  let docResult = null;
+  if (body?.document && typeof body.document === 'object') {
+    const rawDoc = body.document;
+    const extracted = await extractDocumentText({
+      name: rawDoc.name || 'tai-lieu',
+      mimeType: rawDoc.mimeType || '',
+      textContent: typeof rawDoc.textContent === 'string' ? rawDoc.textContent : '',
+      base64Data: typeof rawDoc.base64Data === 'string' ? rawDoc.base64Data : '',
+    });
+    if (extracted.ok) {
+      const sanitized = redactAndSanitize(extracted.text);
+      docResult = {
+        ...extracted,
+        text: sanitized.cleaned.slice(0, 3500),
+      };
+      notices.push(
+        `Đã đọc tài liệu "${docResult.fileName}" (${docResult.charCount} ký tự${docResult.truncated ? ', rút gọn' : ''})`,
+      );
+    } else if (extracted.warning) {
+      notices.push(extracted.warning);
+    }
+  }
+
+  const promptSections = [];
+  if (images.length > 0) {
+    promptSections.push(
+      `ẢNH ĐÍNH KÈM CỦA NGƯỜI DÙNG (${images.length} ảnh — đã xử lý tạm trong RAM, KHÔNG lưu trữ):\n${metaParts.map((m) => `- ${m}`).join('\n')}`,
+    );
+  }
+  if (docResult) {
+    promptSections.push(
+      `NỘI DUNG TÀI LIỆU ĐÍNH KÈM ("${docResult.fileName}"):\n${docResult.text}`,
+    );
+  }
+
+  return {
+    images,
+    document: docResult,
+    notices,
+    visualMetaSummary: images.map((i) => i.visualMeta).filter(Boolean).join('; '),
+    attachmentPromptBlock: promptSections.join('\n\n'),
+  };
+}
+
+function sanitizeDecorSteps(rawSteps) {
+  if (!Array.isArray(rawSteps)) return [];
+  return rawSteps
+    .map((s) => sanitizeVietnameseAiText(String(s || '')))
+    .filter((s) => s.length >= 6 && s.length <= 240)
+    .slice(0, 4);
 }
 
 function buildVisualQueryFromVietnamese(rawText, style = '', categories = []) {
@@ -1122,7 +1216,7 @@ app.use((_req, res, next) => {
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   next();
 });
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 const ADMIN_COOKIE_NAME = 'ain_admin_session';
 const imageMemoryCache = new Map();
@@ -3574,9 +3668,20 @@ function hasCustomerLeakForAdmin(text) {
 app.post('/api/ai/chat', async (req, res) => {
   try {
     const { message, history = [], cartItems = [] } = req.body || {};
-    const userMsg = String(message || '').trim();
+    const attachments = await parseAiAttachments(req.body);
+    const hasAttachments = attachments.images.length > 0 || Boolean(attachments.document);
+    const rawUserMsg = String(message || '').trim();
+    const userMsg =
+      rawUserMsg ||
+      (attachments.images.length > 0 && attachments.document
+        ? 'Hãy xem ảnh mình đính kèm kết hợp tài liệu này và tư vấn decor / gợi ý món phù hợp giúp mình nhé.'
+        : attachments.images.length > 0
+          ? 'Hãy xem ảnh mình chụp này, nhận xét và gợi ý cách decor hoặc tìm mẫu tương tự giúp mình nhé.'
+          : attachments.document
+            ? 'Hãy đọc tài liệu đính kèm này và tóm tắt, tư vấn gợi ý phù hợp giúp mình nhé.'
+            : '');
     if (!userMsg) {
-      return res.status(400).json({ error: 'Bạn hãy nhập câu hỏi cho trợ lý AIN nha.' });
+      return res.status(400).json({ error: 'Bạn hãy nhập câu hỏi hoặc đính kèm ảnh/tài liệu cho trợ lý AIN nha.' });
     }
 
     const adminSession = await resolveOptionalAdminSession(req);
@@ -3620,15 +3725,25 @@ app.post('/api/ai/chat', async (req, res) => {
         catalogBlock,
       ].join('\n');
 
-      const adminUserPrompt = historySnippet
-        ? `Lịch sử gần đây:\n${historySnippet}\n\nTin nhắn hiện tại của Chủ shop (@${adminSession.username}): ${userMsg}`
-        : `Tin nhắn hiện tại của Chủ shop (@${adminSession.username}): ${userMsg}`;
+      const adminUserPrompt = [
+        historySnippet ? `Lịch sử gần đây:\n${historySnippet}` : '',
+        attachments.attachmentPromptBlock,
+        `Tin nhắn hiện tại của Chủ shop (@${adminSession.username}): ${userMsg}`,
+      ].filter(Boolean).join('\n\n');
 
       let adminFallbackIds = [];
       const buildAdminChatFallback = () => {
-        if (isGreeting) {
+        if (isGreeting && !hasAttachments) {
           adminFallbackIds = [];
           return `Chào Chủ shop (${adminName})! Trợ lý AIN đang ở chế độ hỗ trợ Chủ shop — kho hiện có ${ops.totalProducts} mẫu sẵn (${ops.byCategoryText}), ${ops.unreadChats} tin nhắn khách chờ trả lời và ${ops.unreadAlerts} thông báo mới. Chủ shop muốn em viết caption Instagram, soạn mẫu trả lời khách hay gợi ý combo đăng bài hôm nay ạ?`;
+        }
+        if (hasAttachments) {
+          adminFallbackIds = [];
+          const attachHint = [
+            attachments.images.length > 0 ? `${attachments.images.length} ảnh (${attachments.visualMetaSummary || 'đã tiếp nhận'})` : '',
+            attachments.document ? `file "${attachments.document.fileName}" (${attachments.document.charCount} ký tự)` : '',
+          ].filter(Boolean).join(' và ');
+          return `Trợ lý AIN đã nhận ${attachHint} của Chủ shop (${adminName}). Hiện cổng AI xem ảnh miễn phí tạm quá tải nhẹ, Chủ shop gửi lại sau vài giây hoặc mô tả thêm ý tưởng để em hỗ trợ viết bài / phối combo đăng ${igHandle} ngay ạ!`;
         }
         if (/(tinh trang|bao cao|tom tat|kho|tin nhan|thong bao|hom nay|so lieu|phong chat)/.test(normMsg)) {
           adminFallbackIds = [];
@@ -3652,39 +3767,73 @@ app.post('/api/ai/chat', async (req, res) => {
         return `Trợ lý AIN đã ghi nhận yêu cầu của Chủ shop (${adminName}): "${userMsg}". Hiện hệ thống đang bật chế độ Chủ shop — anh/chị có thể nhờ em tóm tắt kho/tin nhắn chờ, viết caption Instagram, soạn câu trả lời khách hoặc ghép combo đăng bán nhé!`;
       };
 
-      const result = await sharedRouter.routeCompletion({
-        task: 'ain_admin_chat_v2',
-        systemPrompt: adminSystemPrompt,
-        userPrompt: adminUserPrompt,
-        maxTokens: 480,
-        temperature: 0.45,
-        maxTotalMs: 14_000,
-        localFallbackFn: buildAdminChatFallback,
-      });
+      const result =
+        attachments.images.length > 0
+          ? await sharedRouter.routeVisionCompletion({
+              task: 'ain_admin_chat_v3_vision',
+              systemPrompt: `${adminSystemPrompt}\n6. Khi Chủ shop đính kèm ảnh/tài liệu, hãy phân tích trực tiếp nội dung nhìn thấy (màu sắc, sản phẩm, chữ trong file) để hỗ trợ định giá, viết caption IG hoặc tư vấn decor.`,
+              userPrompt: adminUserPrompt,
+              images: attachments.images,
+              maxTokens: 520,
+              temperature: 0.45,
+              maxTotalMs: 20_000,
+              localFallbackFn: buildAdminChatFallback,
+            })
+          : await sharedRouter.routeCompletion({
+              task: 'ain_admin_chat_v3',
+              systemPrompt: adminSystemPrompt,
+              userPrompt: adminUserPrompt,
+              maxTokens: 480,
+              temperature: 0.45,
+              maxTotalMs: 14_000,
+              allowCache: !hasAttachments,
+              localFallbackFn: buildAdminChatFallback,
+            });
 
+      const llmImgQ = extractImageQueryTag(result.text);
       let replyText = sanitizeVietnameseAiText(
-        stripProductTag(result.text)
+        stripImageQueryTag(stripProductTag(result.text))
           .replace(/ZaloPay/gi, 'chuyển khoản ngân hàng')
           .replace(/\bZalo\b/gi, `Instagram ${igHandle}`),
       );
-      let parsedIds = isGreeting
+      let parsedIds = isGreeting && !hasAttachments
         ? []
         : adminFallbackIds.length > 0
           ? adminFallbackIds
           : extractProductIdsFromText(result.text, data.products);
 
-      if ((isGreeting && parsedIds.length > 0) || hasCustomerLeakForAdmin(replyText) || !replyText) {
+      if ((isGreeting && !hasAttachments && parsedIds.length > 0) || hasCustomerLeakForAdmin(replyText) || !replyText) {
         replyText = sanitizeVietnameseAiText(buildAdminChatFallback());
-        parsedIds = isGreeting ? [] : adminFallbackIds;
+        parsedIds = isGreeting && !hasAttachments ? [] : adminFallbackIds;
       }
 
       const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
+      const adminVisualWants = Boolean(llmImgQ) || detectImageRequest(normMsg) || (attachments.images.length > 0 && detectDecorIntent(normMsg));
+      const adminVisualImages = adminVisualWants
+        ? await searchVisualInspirationImages(
+            llmImgQ || buildVisualQueryFromVietnamese(`${userMsg} ${attachments.visualMetaSummary}`),
+            4,
+            userMsg,
+          )
+        : [];
+      const adminNotices = [...attachments.notices];
+      if (attachments.images.length > 0) {
+        adminNotices.unshift(
+          result.vision_used
+            ? `AI Vision đã nhìn trực tiếp ${attachments.images.length} ảnh`
+            : 'Phân tích nhanh theo mô tả màu sắc/ánh sáng ảnh (cổng Vision free đang bận)',
+        );
+      }
+
       return res.json({
         ok: true,
         role: callerRole,
         roleLabel: callerLabel,
         reply: replyText,
         matchedProducts,
+        visualImages: adminVisualImages,
+        visionUsed: Boolean(result.vision_used),
+        attachmentNotices: adminNotices,
         provider: result.provider,
         provider_name: result.provider_name,
         model: result.model,
@@ -3695,7 +3844,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
     const cartInfo = formatCartBlock(cartItems, data.products);
     const isCartAsk = !isGreeting && detectCartIntent(normMsg);
-    const isOffTopic = !isGreeting && !isCartAsk && detectOffTopicOrNonShop(normMsg, data.products);
+    const isOffTopic = !isGreeting && !isCartAsk && !hasAttachments && detectOffTopicOrNonShop(normMsg, data.products);
 
     const historySnippet = Array.isArray(history)
       ? history
@@ -3715,7 +3864,8 @@ app.post('/api/ai/chat', async (req, res) => {
       '3. BIẾT NHÌN GIỎ HÀNG: Luôn đọc mục `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH`. Khi khách hỏi trong giỏ có gì / nhờ phối thêm món / tính tổng, nêu chính xác tên & tổng tạm tính các món đang có rồi gợi ý món bổ sung KHÔNG trùng.',
       '4. Nếu khách chỉ chào ngắn ("hế lô", "hi", "chào"), chào lại vui vẻ trong 1–2 câu, hỏi nhẹ khách muốn tán gẫu hay tìm món gì, ghi `[PRODUCTS: NONE]`.',
       '5. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Súc tích 2–4 câu. Nếu có món trong kho THẬT SỰ khớp nhu cầu, ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID thật) ở dòng cuối; còn lại ghi `[PRODUCTS: NONE]`.',
-      '6. HIỂN THỊ ẢNH THAM KHẢO TRỰC QUAN: Nếu khách muốn xem hình ảnh, ảnh mẫu, decor, outfit, swatch son, kiểu tóc hay ảnh bất kỳ chủ đề nào (vd: "cho xem ảnh decor bàn học pastel", "xem ảnh mèo cute đội mũ"), hãy trả lời tự nhiên VÀ thêm 1 dòng cuối `[IMAGE_QUERY: <từ khóa tiếng Anh ngắn gọn đẹp mắt, vd: pastel korean study desk decor aesthetic>]`. Nếu khách không xin ảnh thì bỏ qua dòng này.',
+      '6. HIỂN THỊ ẢNH THAM KHẢO TRỰC QUAN: Nếu khách muốn xem hình ảnh, ảnh mẫu, decor, outfit, swatch son, kiểu tóc, ảnh sau decor hoặc gửi ảnh phòng/bàn nhờ thiết kế, hãy trả lời tự nhiên VÀ thêm 1 dòng cuối `[IMAGE_QUERY: <từ khóa tiếng Anh ngắn gọn đẹp mắt, vd: pastel korean study desk decor aesthetic>]`. Nếu khách không cần ảnh thì bỏ qua dòng này.',
+      '7. PHÂN TÍCH ẢNH & TÀI LIỆU ĐÍNH KÈM: Nếu khách gửi ảnh chụp góc bàn/phòng/món đồ, hãy nêu cụ thể bạn thấy gì trong ảnh (màu sắc, ánh sáng, vật dụng), tư vấn 2–3 gợi ý bài trí vị trí (trái/giữa/phải/tường/đèn) hoặc nhận diện hãng/món đồ Hàn cần pick hộ. Nếu khách gửi tài liệu (brief, danh sách quà, ngân sách), hãy đọc kỹ và bám sát nội dung trong file để tư vấn. Nếu khách xin gợi ý decor/phối góc, luôn thêm dòng `[IMAGE_QUERY: ...]` cuối câu để hiện 4 ảnh mẫu concept sau decor cùng tông.',
       '',
       cartInfo.promptText,
       '',
@@ -3723,15 +3873,27 @@ app.post('/api/ai/chat', async (req, res) => {
       catalogBlock,
     ].join('\n');
 
-    const userPrompt = historySnippet
-      ? `Lịch sử gần đây:\n${historySnippet}\n\n${cartInfo.promptText}\n\nCâu hỏi hiện tại của khách: ${userMsg}`
-      : `${cartInfo.promptText}\n\nCâu hỏi hiện tại của khách: ${userMsg}`;
+    const userPrompt = [
+      historySnippet ? `Lịch sử gần đây:\n${historySnippet}` : '',
+      cartInfo.promptText,
+      attachments.attachmentPromptBlock,
+      `Câu hỏi hiện tại của khách: ${userMsg}`,
+    ].filter(Boolean).join('\n\n');
 
     let fallbackMatchedIds = [];
     const buildChatLocalFallback = () => {
-      if (isGreeting) {
+      if (isGreeting && !hasAttachments) {
         fallbackMatchedIds = [];
         return `Hế lô bạn ơi! Mình là trợ lý AI của ${data.shop.name} (${igHandle}) nè. Bạn đang muốn tìm đồ ăn vặt, mỹ phẩm, phụ kiện xinh hay nhờ pick món Hàn Quốc theo yêu cầu thì cứ nhắn mình gợi ý nha!`;
+      }
+      if (attachments.images.length > 0) {
+        fallbackMatchedIds = [];
+        const metaNote = attachments.visualMetaSummary ? ` (${attachments.visualMetaSummary})` : '';
+        return `AIN đã nhận ảnh bạn gửi${metaNote}! Gợi ý nhanh để góc chụp trông xinh kiểu Hàn hơn: giữ nền gọn theo 1–2 tông chủ đạo, đặt đèn ấm hoặc cây mini ở góc trái phía sau để tạo chiều sâu, thêm khay đựng gọn đồ nhỏ phía phải. Mình đính kèm 4 ảnh concept cùng tông bên dưới để bạn tham khảo, hoặc bấm "Nhờ AIN tìm & pick mẫu giống ảnh này" gửi sang ${igHandle} nha!`;
+      }
+      if (attachments.document) {
+        fallbackMatchedIds = [];
+        return `AIN đã đọc file "${attachments.document.fileName}" (${attachments.document.charCount} ký tự) nhưng cổng AI đang hơi bận nhẹ. Bạn nhắn thêm câu hỏi cụ thể hoặc gửi trực tiếp yêu cầu sang ${igHandle} để shop tư vấn chi tiết giúp bạn nhé!`;
       }
       if (isOffTopic) {
         fallbackMatchedIds = [];
@@ -3757,24 +3919,37 @@ app.post('/api/ai/chat', async (req, res) => {
       return local.reply;
     };
 
-    const result = await sharedRouter.routeCompletion({
-      task: 'ain_smart_chat_v6',
-      systemPrompt,
-      userPrompt,
-      maxTokens: 420,
-      temperature: 0.55,
-      maxTotalMs: 14_000,
-      localFallbackFn: buildChatLocalFallback,
-    });
+    const result =
+      attachments.images.length > 0
+        ? await sharedRouter.routeVisionCompletion({
+            task: 'ain_smart_chat_v7_vision',
+            systemPrompt,
+            userPrompt,
+            images: attachments.images,
+            maxTokens: 520,
+            temperature: 0.5,
+            maxTotalMs: 20_000,
+            localFallbackFn: buildChatLocalFallback,
+          })
+        : await sharedRouter.routeCompletion({
+            task: 'ain_smart_chat_v7',
+            systemPrompt,
+            userPrompt,
+            maxTokens: 460,
+            temperature: 0.55,
+            maxTotalMs: 14_000,
+            allowCache: !hasAttachments,
+            localFallbackFn: buildChatLocalFallback,
+          });
 
     const llmImageQuery = extractImageQueryTag(result.text);
-    let parsedIds = (isOffTopic || isGreeting)
+    let parsedIds = (isOffTopic || (isGreeting && !hasAttachments))
       ? []
       : fallbackMatchedIds.length > 0
         ? fallbackMatchedIds
         : extractProductIdsFromText(result.text, data.products);
 
-    if (isOffTopic || isGreeting) parsedIds = [];
+    if (isOffTopic || (isGreeting && !hasAttachments)) parsedIds = [];
 
     let cleanReply = sanitizeVietnameseAiText(
       stripImageQueryTag(stripProductTag(result.text))
@@ -3783,20 +3958,32 @@ app.post('/api/ai/chat', async (req, res) => {
         .replace(/Form đặt hàng nhanh/gi, 'mục "Soạn đơn gửi IG"'),
     );
 
-    if (isGreeting && (cleanReply.length > 260 || /chu shop|admin/i.test(normalizeAscii(cleanReply)))) {
+    if (isGreeting && !hasAttachments && (cleanReply.length > 260 || /chu shop|admin/i.test(normalizeAscii(cleanReply)))) {
       cleanReply = sanitizeVietnameseAiText(buildChatLocalFallback());
       parsedIds = [];
     }
 
     const matchedProducts = data.products.filter((p) => parsedIds.includes(p.id));
-    const wantsVisualImages = Boolean(llmImageQuery) || detectImageRequest(normMsg);
+    const wantsVisualImages =
+      Boolean(llmImageQuery) ||
+      detectImageRequest(normMsg) ||
+      (attachments.images.length > 0 && (detectDecorIntent(normMsg) || !rawUserMsg));
     const visualImages = wantsVisualImages
       ? await searchVisualInspirationImages(
-          llmImageQuery || buildVisualQueryFromVietnamese(userMsg),
+          llmImageQuery || buildVisualQueryFromVietnamese(`${userMsg} ${attachments.visualMetaSummary}`),
           4,
           userMsg,
         )
       : [];
+
+    const attachmentNotices = [...attachments.notices];
+    if (attachments.images.length > 0) {
+      attachmentNotices.unshift(
+        result.vision_used
+          ? `AI Vision đã đọc ${attachments.images.length} ảnh trực tiếp`
+          : 'Phân tích theo tông màu & ánh sáng ảnh (cổng Vision free đang bận)',
+      );
+    }
 
     res.json({
       ok: true,
@@ -3805,6 +3992,8 @@ app.post('/api/ai/chat', async (req, res) => {
       reply: cleanReply,
       matchedProducts,
       visualImages,
+      visionUsed: Boolean(result.vision_used),
+      attachmentNotices,
       provider: result.provider,
       provider_name: result.provider_name,
       model: result.model,
@@ -3827,7 +4016,16 @@ app.post('/api/ai/recommend', async (req, res) => {
       note = '',
       cartItems = [],
     } = req.body || {};
-    const userDesc = String(description || note || '').trim();
+    const attachments = await parseAiAttachments(req.body);
+    const hasAttachments = attachments.images.length > 0 || Boolean(attachments.document);
+    const rawUserDesc = String(description || note || '').trim();
+    const userDesc =
+      rawUserDesc ||
+      (attachments.images.length > 0
+        ? 'Phân tích ảnh mình đính kèm và đề xuất cách decor / phối đồ kiểu Hàn hợp gu nhé.'
+        : attachments.document
+          ? 'Đọc nội dung tài liệu mình đính kèm và gợi ý combo / phương án phù hợp nhất nhé.'
+          : '');
     const selectedCats = Array.isArray(categories) ? categories.map(String) : [];
 
     const adminSession = await resolveOptionalAdminSession(req);
@@ -3875,9 +4073,9 @@ app.post('/api/ai/recommend', async (req, res) => {
     const occasion = detectOccasionIntent(userDesc);
     const friendlyTarget = friendlyRecipient(recipient);
     const normDesc = normalizeAscii(userDesc);
-    const isGreeting = Boolean(userDesc) && isCasualGreeting(normDesc) && selectedCats.length === 0;
+    const isGreeting = Boolean(rawUserDesc) && !hasAttachments && isCasualGreeting(normDesc) && selectedCats.length === 0;
     const isCartAsk = !isGreeting && detectCartIntent(normDesc);
-    const isOffTopic = !isGreeting && !isCartAsk && detectOffTopicOrNonShop(normDesc, data.products);
+    const isOffTopic = !isGreeting && !isCartAsk && !hasAttachments && detectOffTopicOrNonShop(normDesc, data.products);
 
     if (callerRole === 'admin') {
       const ops = buildAdminOpsSnapshot(data);
@@ -3902,8 +4100,9 @@ app.post('/api/ai/recommend', async (req, res) => {
       const adminJsonUserPrompt = [
         `Vai trò: CHỦ SHOP / ADMIN (${adminName}, @${adminSession.username})`,
         `Thông số form tham chiếu (nếu Chủ shop cần dựng combo bán): Đối tượng="${recipient}" | Ngân sách="${budget}" (tối đa ${formatVnd(maxBudget)}) | Nhóm="${selectedCatText}" | Phong cách="${style}"`,
+        attachments.attachmentPromptBlock,
         `Nội dung Chủ shop nhập: ${userDesc || 'Chủ shop cần lọc gợi ý combo mẫu từ kho theo các tiêu chí form để tư vấn khách / đăng bài.'}`,
-      ].join('\n');
+      ].filter(Boolean).join('\n\n');
 
       const buildAdminFallbackJsonString = () => {
         if (isGreeting) {
@@ -3962,16 +4161,30 @@ app.post('/api/ai/recommend', async (req, res) => {
         });
       };
 
-      const aiRes = await sharedRouter.routeCompletion({
-        task: 'ain_admin_recommend_v2',
-        systemPrompt: adminJsonSystemPrompt,
-        userPrompt: adminJsonUserPrompt,
-        maxTokens: 620,
-        temperature: 0.45,
-        maxTotalMs: 14_000,
-        expectJson: true,
-        localFallbackFn: buildAdminFallbackJsonString,
-      });
+      const aiRes =
+        attachments.images.length > 0
+          ? await sharedRouter.routeVisionCompletion({
+              task: 'ain_admin_recommend_v3_vision',
+              systemPrompt: `${adminJsonSystemPrompt}\nNếu Chủ shop đính kèm ảnh/tài liệu, đọc kỹ nội dung đó và bổ sung "visionSummary", "decorSteps" (nếu là ảnh decor/không gian), "imageQuery" (tiếng Anh ngắn) vào JSON trả về.`,
+              userPrompt: adminJsonUserPrompt,
+              images: attachments.images,
+              maxTokens: 700,
+              temperature: 0.45,
+              maxTotalMs: 20_000,
+              expectJson: true,
+              localFallbackFn: buildAdminFallbackJsonString,
+            })
+          : await sharedRouter.routeCompletion({
+              task: 'ain_admin_recommend_v3',
+              systemPrompt: adminJsonSystemPrompt,
+              userPrompt: adminJsonUserPrompt,
+              maxTokens: 640,
+              temperature: 0.45,
+              maxTotalMs: 14_000,
+              allowCache: !hasAttachments,
+              expectJson: true,
+              localFallbackFn: buildAdminFallbackJsonString,
+            });
 
       let parsed = extractJsonObject(aiRes.text);
       const parsedJoined = parsed ? `${parsed.analysis || ''} ${parsed.reply || ''}` : '';
@@ -4029,6 +4242,26 @@ app.post('/api/ai/recommend', async (req, res) => {
           ].join('\n')
         : reply;
 
+      const adminVisualQuery = typeof parsed.imageQuery === 'string' ? parsed.imageQuery.trim() : '';
+      const adminWantsVisual = Boolean(adminVisualQuery) || detectImageRequest(normDesc) || attachments.images.length > 0;
+      const adminVisualImages = adminWantsVisual
+        ? await searchVisualInspirationImages(
+            adminVisualQuery || buildVisualQueryFromVietnamese(`${userDesc} ${attachments.visualMetaSummary}`, style, selectedCats),
+            4,
+            userDesc,
+          )
+        : [];
+      const adminVisionSummary = sanitizeVietnameseAiText(String(parsed.visionSummary || ''));
+      const adminDecorSteps = sanitizeDecorSteps(parsed.decorSteps);
+      const adminNotices = [...attachments.notices];
+      if (attachments.images.length > 0) {
+        adminNotices.unshift(
+          aiRes.vision_used
+            ? `AI Vision đã đọc ${attachments.images.length} ảnh trực tiếp`
+            : 'Phân tích theo tông màu & ánh sáng ảnh (cổng Vision free đang bận)',
+        );
+      }
+
       return res.json({
         ok: true,
         role: callerRole,
@@ -4043,6 +4276,15 @@ app.post('/api/ai/recommend', async (req, res) => {
         analysis,
         reply,
         giftNote,
+        visionSummary: adminVisionSummary,
+        decorSteps: adminDecorSteps,
+        visualImages: adminVisualImages,
+        afterPreviewImage:
+          attachments.images.length > 0 && adminVisualImages[0]?.url
+            ? { url: adminVisualImages[0].url, caption: adminVisualImages[0].caption || 'Concept sau decor gợi ý', isAiEdited: false }
+            : null,
+        visionUsed: Boolean(aiRes.vision_used),
+        attachmentNotices: adminNotices,
         igDraft: adminCopyDraft,
         zaloDraft: adminCopyDraft,
         provider: aiRes.provider,
@@ -4063,8 +4305,9 @@ app.post('/api/ai/recommend', async (req, res) => {
       '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể CHƯA CÓ trong kho (vd: son, đồ ăn vặt, đèn/decor bàn học pastel tại ARTBOX/Butter Shop/Daiso Korea, da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vừa tầm giá vào "customPicks" VÀ có thể điền thêm `"imageQuery"` nếu khách muốn xem ảnh ý tưởng/moodboard.',
       '3. BIẾT NHÌN GIỎ HÀNG: Nếu `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` có sản phẩm và khách hỏi về giỏ hàng hoặc cần phối thêm, nhắc đúng tên & tổng giá món đang có trong giỏ, tính phần ngân sách còn lại, chỉ gợi ý thêm món CHƯA CÓ trong giỏ.',
       '4. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Xưng hô "AIN" / "mình" – "bạn" (tuyệt đối không xưng "tôi").',
-      '5. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
-      '{"mode":"catalog|custom_pick|advice_only","analysis":"1 câu ngắn gọn, ấm áp đúng ý khách","reply":"2-4 câu trả lời thông minh, lanh lợi hoặc tư vấn sắc sảo","giftNote":"1 câu lời chúc/nhắn dễ thương nếu chọn quà, còn lại chuỗi rỗng","imageQuery":"từ khóa tiếng Anh ngắn để tìm ảnh tham khảo nếu khách xin ảnh/decor/outfit/swatch, còn lại chuỗi rỗng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
+      '5. PHÂN TÍCH ẢNH & TÀI LIỆU KHÁCH TẢI LÊN: Khi khách gửi ảnh phòng/bàn/kệ/món đồ, hãy mô tả ngắn bạn thấy gì trong `visionSummary`, viết 3–4 bước bài trí cực cụ thể theo từng vị trí (góc trái, góc phải, giữa bàn, ánh sáng, tường) vào mảng `decorSteps`, và điền `imageQuery` tiếng Anh thật khớp (vd: "cozy pastel korean desk makeover after decor") để hệ thống trả 4 ảnh concept "Sau decor". Nếu khách gửi file tài liệu (danh sách quà, brief, ngân sách), hãy đọc kỹ và bám sát từng ý trong file.',
+      '6. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
+      '{"mode":"catalog|custom_pick|advice_only","analysis":"1 câu ngắn gọn, ấm áp đúng ý khách","visionSummary":"1-2 câu mô tả điều nhìn thấy trong ảnh hoặc tóm tắt nhanh file đính kèm (để trống nếu không có file)","reply":"2-4 câu trả lời thông minh, lanh lợi hoặc tư vấn sắc sảo","giftNote":"1 câu lời chúc/nhắn dễ thương nếu chọn quà, còn lại chuỗi rỗng","imageQuery":"từ khóa tiếng Anh ngắn để tìm ảnh tham khảo/concept sau decor nếu khách xin ảnh hoặc gửi ảnh decor, còn lại chuỗi rỗng","decorSteps":["bước bố trí cụ thể 1","bước bố trí cụ thể 2","bước bố trí cụ thể 3"],"catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
       '',
       cartInfo.promptText,
       '',
@@ -4075,16 +4318,53 @@ app.post('/api/ai/recommend', async (req, res) => {
     const jsonUserPrompt = [
       `Form: Người nhận="${recipient}" | Ngân sách tối đa=${formatVnd(maxBudget)} (${budget}) | Nhóm chip=${selectedCatText} | Gu="${style}"`,
       cartInfo.promptText,
+      attachments.attachmentPromptBlock,
       `Mô tả / câu hỏi của khách: ${userDesc || 'Khách muốn AI chọn combo quà chuẩn gu theo các mục đã chọn (hoặc phối tiếp theo giỏ hiện tại).'}`,
-    ].join('\n');
+    ].filter(Boolean).join('\n\n');
 
     const buildFallbackJsonString = () => {
-      if (isGreeting) {
+      if (isGreeting && !hasAttachments) {
         return JSON.stringify({
           mode: 'advice_only',
           analysis: `Khách vừa gửi lời chào mở đầu ("${userDesc}") để trò chuyện với trợ lý AIN.`,
           reply: `Hế lô bạn ơi! Trợ lý AIN rất vui được đón bạn ghé shop. Bạn muốn tìm đồ ăn vặt, mỹ phẩm, đồ trang trí, lưu niệm, quần áo hay nhờ pick món Hàn Quốc theo yêu cầu thì cứ chọn nhóm hoặc nhắn gu cho mình tư vấn nhé!`,
           giftNote: '',
+          catalogIds: [],
+          customPicks: [],
+        });
+      }
+
+      if (attachments.images.length > 0 && (detectDecorIntent(normDesc) || !rawUserDesc)) {
+        const metaNote = attachments.visualMetaSummary ? ` (${attachments.visualMetaSummary})` : '';
+        return JSON.stringify({
+          mode: 'custom_pick',
+          analysis: `Thiết kế lại không gian theo ảnh bạn chụp${metaNote} với phong cách ${style} trong tầm ${budget}.`,
+          visionSummary: `AIN đã tiếp nhận ${attachments.images.length} ảnh của bạn${metaNote}. Mình đề xuất phương án phối màu & bài trí để góc chụp hài hòa, ấm cúng kiểu Hàn hơn.`,
+          reply: `Dựa trên tông ảnh và phong cách ${style}, bạn nên giữ nền sạch theo 1 tông sáng chủ đạo, tạo điểm nhấn bằng ánh đèn vàng ấm và 2–3 phụ kiện nhỏ xinh cùng hệ màu. Mình đã ghép sẵn 4 ảnh concept "Sau decor" để bạn kéo thanh so sánh Trước / Sau trực tiếp ở dưới nha!`,
+          giftNote: '',
+          imageQuery: buildVisualQueryFromVietnamese(`${userDesc} ${attachments.visualMetaSummary}`, style, selectedCats),
+          decorSteps: [
+            'Góc trái phía sau: Đặt 1 đèn bàn/đèn hoa tulip ánh vàng ấm để tạo chiều sâu và làm dịu khung hình.',
+            'Trung tâm: Giữ mặt bàn trống thoáng, thêm tấm lót vải/da tông pastel hoặc kem để gom vùng làm việc.',
+            'Góc phải: Gom đồ nhỏ vào khay acrylic/hộp bút gỗ gọn gàng kèm 1 lọ nến thơm hoặc cây mini.',
+            'Mảng tường phía sau: Dán 2–3 tấm postcard/lưới treo ảnh đơn sắc để liên kết tổng thể.',
+          ],
+          catalogIds: [],
+          customPicks: [
+            { name: 'Đèn ngủ hoa tulip pastel decor Hàn', priceMin: 120000, priceMax: 195000, store: 'ARTBOX', unit: 'cái', category: 'decor' },
+            { name: 'Khay đựng đồ bàn học tối giản', priceMin: 65000, priceMax: 130000, store: 'Daiso Korea', unit: 'cái', category: 'decor' },
+          ],
+        });
+      }
+
+      if (attachments.document && !rawUserDesc) {
+        return JSON.stringify({
+          mode: 'advice_only',
+          analysis: `Đã đọc file tài liệu "${attachments.document.fileName}" (${attachments.document.charCount} ký tự) để hỗ trợ bạn.`,
+          visionSummary: `Tài liệu "${attachments.document.fileName}" đã được đọc tạm thời trong RAM (${attachments.document.charCount} ký tự).`,
+          reply: `Mình đã tiếp nhận nội dung file "${attachments.document.fileName}". Hiện cổng AI miễn phí đang hơi bận nhẹ nên bạn bấm thử lại sau vài giây hoặc nhắn thêm 1 câu tóm tắt điều bạn ưu tiên để AIN phối đúng ý nhất nha!`,
+          giftNote: '',
+          decorSteps: [],
           catalogIds: [],
           customPicks: [],
         });
@@ -4181,16 +4461,30 @@ app.post('/api/ai/recommend', async (req, res) => {
       });
     };
 
-    const aiRes = await sharedRouter.routeCompletion({
-      task: 'ain_smart_recommend_v7',
-      systemPrompt: jsonSystemPrompt,
-      userPrompt: jsonUserPrompt,
-      maxTokens: 660,
-      temperature: 0.5,
-      maxTotalMs: 15_000,
-      expectJson: true,
-      localFallbackFn: buildFallbackJsonString,
-    });
+    const aiRes =
+      attachments.images.length > 0
+        ? await sharedRouter.routeVisionCompletion({
+            task: 'ain_smart_recommend_v8_vision',
+            systemPrompt: jsonSystemPrompt,
+            userPrompt: jsonUserPrompt,
+            images: attachments.images,
+            maxTokens: 760,
+            temperature: 0.45,
+            maxTotalMs: 20_000,
+            expectJson: true,
+            localFallbackFn: buildFallbackJsonString,
+          })
+        : await sharedRouter.routeCompletion({
+            task: 'ain_smart_recommend_v8',
+            systemPrompt: jsonSystemPrompt,
+            userPrompt: jsonUserPrompt,
+            maxTokens: 680,
+            temperature: 0.5,
+            maxTotalMs: 15_000,
+            allowCache: !hasAttachments,
+            expectJson: true,
+            localFallbackFn: buildFallbackJsonString,
+          });
 
     let parsed = extractJsonObject(aiRes.text);
     if (!parsed) {
@@ -4294,14 +4588,23 @@ app.post('/api/ai/recommend', async (req, res) => {
         ].join('\n');
 
     const rawImageQuery = typeof parsed.imageQuery === 'string' ? parsed.imageQuery.trim() : '';
-    const wantsVisualImages = Boolean(rawImageQuery) || detectImageRequest(normDesc);
+    const isDecorFlow = detectDecorIntent(normDesc) || selectedCats.includes('decor') || (attachments.images.length > 0 && !rawUserDesc);
+    const wantsVisualImages = Boolean(rawImageQuery) || detectImageRequest(normDesc) || attachments.images.length > 0;
     const visualPromise = wantsVisualImages
       ? searchVisualInspirationImages(
-          rawImageQuery || buildVisualQueryFromVietnamese(userDesc, style, selectedCats),
+          rawImageQuery || buildVisualQueryFromVietnamese(`${userDesc} ${attachments.visualMetaSummary}`, style, selectedCats),
           4,
           `${userDesc} ${selectedCats.join(' ')}`,
         )
       : Promise.resolve([]);
+
+    const geminiAfterPromise =
+      attachments.images.length > 0 && isDecorFlow
+        ? sharedRouter.tryFreeGeminiAfterDecor({
+            image: attachments.images[0],
+            stylePrompt: `${style} · ${userDesc}`,
+          })
+        : Promise.resolve(null);
 
     const customPickPhotoPromises = picked.map(async (p) => {
       if (!p.isCustomPick) return p;
@@ -4316,11 +4619,34 @@ app.post('/api/ai/recommend', async (req, res) => {
       return p;
     });
 
-    const [visualImages, hydratedPicked] = await Promise.all([
+    const [visualImages, geminiAfter, hydratedPicked] = await Promise.all([
       visualPromise,
+      geminiAfterPromise,
       Promise.all(customPickPhotoPromises),
     ]);
     picked = hydratedPicked;
+
+    const visionSummary = sanitizeVietnameseAiText(String(parsed.visionSummary || ''));
+    const decorSteps = sanitizeDecorSteps(parsed.decorSteps);
+    const afterPreviewImage =
+      geminiAfter && geminiAfter.url
+        ? { url: geminiAfter.url, caption: 'Ảnh AI dựng thử sau decor', isAiEdited: true }
+        : attachments.images.length > 0 && visualImages[0]?.url
+          ? {
+              url: visualImages[0].url,
+              caption: visualImages[0].caption || 'Concept sau decor cùng tông',
+              isAiEdited: false,
+            }
+          : null;
+
+    const attachmentNotices = [...attachments.notices];
+    if (attachments.images.length > 0) {
+      attachmentNotices.unshift(
+        aiRes.vision_used
+          ? `AI Vision đã đọc ${attachments.images.length} ảnh trực tiếp`
+          : 'Phân tích theo tông màu & ánh sáng ảnh (cổng Vision free đang bận)',
+      );
+    }
 
     res.json({
       ok: true,
@@ -4334,9 +4660,14 @@ app.post('/api/ai/recommend', async (req, res) => {
       totalMax,
       maxBudget,
       analysis,
+      visionSummary,
+      decorSteps,
       reply,
       giftNote,
       visualImages,
+      afterPreviewImage,
+      visionUsed: Boolean(aiRes.vision_used),
+      attachmentNotices,
       igDraft,
       zaloDraft: igDraft,
       provider: aiRes.provider,

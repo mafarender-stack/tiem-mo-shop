@@ -152,6 +152,30 @@ export interface AiVisualImage {
   source?: string;
 }
 
+export interface AiImageAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+  sizeBytes: number;
+  visualMeta: string;
+}
+
+export interface AiDocumentAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  textContent?: string;
+  base64Data?: string;
+}
+
+export interface AiAfterPreview {
+  url: string;
+  caption: string;
+  isAiEdited: boolean;
+}
+
 export interface AiStatusResponse {
   ok: boolean;
   allow_paid_overage: boolean;
