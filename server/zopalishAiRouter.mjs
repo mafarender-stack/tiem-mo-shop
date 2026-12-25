@@ -105,6 +105,20 @@ export const PROVIDER_REGISTRY = {
     timeoutMs: 14_000,
     statusDefault: 'READY_WHEN_KEY_CONFIGURED',
   },
+  kilo_solar_mini_free: {
+    id: 'kilo_solar_mini_free',
+    displayName: 'Kilo Free Gateway — Upstage Solar Mini 4.5 (:free)',
+    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
+    modelId: 'upstage/solar-mini-4-5-free',
+    envKeys: ['KILO_API_KEY'],
+    anonymousAuth: 'anonymous',
+    disableReasoning: true,
+    freeTierVerified: true,
+    costPer1mUsd: 0.0,
+    rpmLimit: 25,
+    timeoutMs: 8_500,
+    statusDefault: 'READY_KEYLESS',
+  },
   kilo_nemotron_lightning_free: {
     id: 'kilo_nemotron_lightning_free',
     displayName: 'Kilo Free Gateway — Nemotron 3.5 Lightning (:free)',
@@ -116,7 +130,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 13_500,
+    timeoutMs: 9_000,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_super_vl_free: {
@@ -130,7 +144,7 @@ export const PROVIDER_REGISTRY = {
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
-    timeoutMs: 9_000,
+    timeoutMs: 8_500,
     statusDefault: 'READY_KEYLESS',
   },
   kilo_nemotron_ultra_free: {
@@ -194,11 +208,9 @@ export const ROUTING_PRIORITY = [
   'openrouter_nemotron_free',
   'groq_free',
   'gemini_free',
-  'kilo_nemotron_lightning_free',
+  'kilo_solar_mini_free',
   'kilo_nemotron_super_vl_free',
-  'pollinations_free',
-  'kilo_nemotron_ultra_free',
-  'kilo_gemma4_free',
+  'kilo_nemotron_lightning_free',
   'hf_free',
   'tiemmo_local_rag',
 ];
@@ -273,19 +285,15 @@ export function localShopRagReply(userMessage, products = []) {
   const budget = extractBudgetFromText(q);
 
   // Conversational handling for greetings & store policy questions
-  const isGreeting = /^(chào|hello|hi|alo|shop ơi|bé mơ|xin chào)\b/i.test(q) && q.length < 36;
+  const isGreeting = /^(chào|hello|hi|alo|shop ơi|bé mơ|xin chào|hế lô|he lo|yo)\b/i.test(q) && q.length < 36;
   if (isGreeting) {
-    const picks = [
-      products.find((p) => p.id === 'ly-su-tho-kem'),
-      products.find((p) => p.id === 'hop-dau-tay-da-lat'),
-      products.find((p) => p.id === 'day-chuyen-co-bon-la'),
-    ].filter(Boolean);
+    const picks = products.slice(0, 3);
     const lines = picks.map((p) => `• ${p.name} (${formatVnd(p.price)} / ${p.unit}): ${p.shortDesc}`);
     return {
       reply: [
-        'Dạ chào bạn! Trợ lý nhà AIN (@ain2026_) đang trực hỗ trợ nè, hôm nay shop có nhiều món xinh lắm:',
+        'Dạ chào bạn! Trợ lý nhà AIN (@ain2026_) đang trực hỗ trợ nè, hôm nay shop có vài món đang sẵn:',
         ...lines,
-        'Ngoài đồ trưng bày sẵn giá, AIN còn nhận pick đồ Hàn chính hãng 100% có bill store nha. Bạn muốn tìm quà tầm giá nào để mình chọn giúp nhé?',
+        'Ngoài đồ trưng bày sẵn, AIN còn nhận pick đồ Hàn chính hãng 100% có bill store nha. Bạn muốn tán gẫu, hỏi gì hay tìm quà tầm giá nào cứ nhắn mình nhé!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -293,14 +301,11 @@ export function localShopRagReply(userMessage, products = []) {
 
   const isPolicyAsk = /(ship|giao hàng|vận chuyển|zalo|instagram|ig|dm|nhắn tin|thanh toán|chuyển khoản|gói quà|viết thiệp|mở cửa|địa chỉ|bill|chính hãng|pick|hàn)/i.test(q);
   if (isPolicyAsk && budget === null) {
-    const picks = [
-      products.find((p) => p.id === 'hop-qua-mo-ngot-ngao'),
-      products.find((p) => p.id === 'gio-hoa-qua-may-nang-som'),
-    ].filter(Boolean);
+    const picks = products.slice(0, 2);
     return {
       reply: [
-        'Dạ AIN (@ain2026_) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @ain2026_ (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc bạn kéo xuống mục "Soạn đơn gửi IG" ở dưới nhé!',
-        'Shop cam kết chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha — bạn bấm "Hỏi qua IG" hoặc kéo xuống "Soạn đơn gửi IG" nhé!',
+        'Dạ AIN (@ain2026_) KHÔNG thu tiền trên web mà chốt đơn trực tiếp qua Instagram DM @ain2026_ (Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng) hoặc bạn vào mục "Đặt qua IG" nhé!',
+        'Shop cam kết chính hãng 100%, gửi kèm ảnh bill store Hàn Quốc & gói quà viết thiệp tay 0đ. Đồ có sẵn giao nhanh nội thành, còn hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo nha!',
       ].join('\n'),
       matchedIds: picks.map((p) => p.id),
     };
@@ -347,11 +352,7 @@ export function localShopRagReply(userMessage, products = []) {
 
   let picks = scored.filter((s) => s.score > 0).slice(0, 3).map((s) => s.product);
   if (picks.length === 0) {
-    picks = [
-      products.find((p) => p.id === 'ly-su-tho-kem'),
-      products.find((p) => p.id === 'hop-dau-tay-da-lat'),
-      products.find((p) => p.id === 'day-chuyen-co-bon-la'),
-    ].filter(Boolean);
+    picks = products.slice(0, 3);
   }
 
   if (budget !== null && picks.length > 1) {

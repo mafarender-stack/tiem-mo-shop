@@ -219,10 +219,15 @@ function formatServerPriceRangeOrFixed(price, priceMin, priceMax) {
 
 function cleanAiProse(text) {
   return String(text || '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\s+\*/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\*{2,3}([^*\n]+)\*{2,3}/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^#{1,4}\s+/gm, '')
+    .replace(/\*{2,3}/g, '')
+    .replace(/[ \t]+\*(?=\s|$)/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -268,10 +273,34 @@ function matchCatalogProductsInProse(proseText, products, maxItems = 3) {
 
 function buildCompactCatalogBlock(products) {
   return products
-    .map(
-      (p) =>
-        `- [${p.id}] ${p.name} | ${p.category} | ${formatServerPriceRangeOrFixed(p.price, p.priceMin, p.priceMax)}`,
-    )
+    .map((p) => {
+      const priceStr = formatServerPriceRangeOrFixed(p.price, p.priceMin, p.priceMax);
+      const isFixed = isServerFixedPrice(p.price, p.priceMin, p.priceMax);
+      const qty = Number(p.stockQuantity);
+      const stockStr =
+        p.stockStatus === 'out' || p.stockStatus === 'out_of_stock'
+          ? 'hết hàng'
+          : p.stockStatus === 'in_stock'
+            ? Number.isFinite(qty) && qty > 0
+              ? `còn hàng (SL ${qty})`
+              : 'còn hàng sẵn'
+            : 'nhận pick';
+      const storesStr = Array.isArray(p.stores) && p.stores.length > 0 ? p.stores.join(', ') : 'Hàn Quốc';
+      const shortStr = String(p.shortDesc || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+      const extras = [];
+      if (p.dimensions) extras.push(`size: ${String(p.dimensions).slice(0, 28)}`);
+      if (p.shelfLife) extras.push(`HSD: ${String(p.shelfLife).slice(0, 24)}`);
+      if (Array.isArray(p.variants) && p.variants.length > 0) {
+        extras.push(
+          `loại: ${p.variants
+            .slice(0, 3)
+            .map((v) => String(v?.label || '').trim())
+            .filter(Boolean)
+            .join('/')}`,
+        );
+      }
+      return `- [${p.id}] ${p.name} | ${p.category} | ${priceStr}${isFixed ? ' (cố định)' : ' (tham khảo)'} | kho: ${stockStr} | store: ${storesStr}${shortStr ? ` | ${shortStr}` : ''}${extras.length ? ` | ${extras.join(', ')}` : ''}`;
+    })
     .join('\n');
 }
 
@@ -371,6 +400,9 @@ function detectOffTopicOrNonShop(normText, products) {
 function buildWittyOffTopicReply(userText, igHandle) {
   const snippet = String(userText || '').trim().slice(0, 60);
   const norm = normalizeAscii(userText);
+  if (/\b(hoang sa|truong sa)\b/.test(norm)) {
+    return 'Hoàng Sa và Trường Sa là của Việt Nam bạn nhé! 🇻🇳 Khi nào cần mình hỗ trợ chọn quà hay pick đồ Hàn Quốc chính hãng từ Seoul thì cứ ới mình nha.';
+  }
   if (/\b(nem|pho|bun|com tam|banh mi|hu tieu|chao|xoi|goi cuon|banh xeo|lau|oc|kem|lkem|che|sinh to|ca phe|cafe|pizza|ga ran|sushi|mi cay)\b/.test(norm) || /\b(muon an|them an)\b/.test(norm)) {
     return `Haha nghe "${snippet}" là thấy thèm ngang luôn á, nhưng mà AIN nhà mình chuyên pick đồ ăn vặt đóng gói, mỹ phẩm, decor, lưu niệm, quần áo chính hãng từ Hàn Quốc chứ không bán món tươi/lạnh hay đồ ăn hàng quán đó đâu nè! Nếu bạn muốn nhâm nhi đồ giòn ngọt chuẩn vị Seoul hay nhờ pick món Hàn có bill store thì cứ ới mình, còn "${snippet}" chắc phải nhờ bạn ghé quán quen gần nhà cho đúng điệu rồi nha ^^`;
   }
@@ -3368,7 +3400,8 @@ function buildAdminOpsSnapshot(data) {
 function sanitizeVietnameseAiText(text) {
   return cleanAiProse(text)
     .replace(/\bongoing\b/gi, '')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -3406,22 +3439,22 @@ app.post('/api/ai/chat', async (req, res) => {
       const ops = buildAdminOpsSnapshot(data);
       const historySnippet = Array.isArray(history)
         ? history
-            .slice(-6)
-            .map((m) => `${m.role === 'user' ? 'Chủ shop' : 'Trợ lý AIN'}: ${String(m.text || '').slice(0, 220)}`)
+            .slice(-8)
+            .map((m) => `${m.role === 'user' ? 'Chủ shop' : 'Trợ lý AIN'}: ${String(m.text || '').slice(0, 260)}`)
             .join('\n')
         : '';
 
       const adminSystemPrompt = [
-        `Bạn là Trợ lý nội bộ chuyên nghiệp của shop "${data.shop.name}" (${igHandle}) — đang trò chuyện trực tiếp với CHỦ SHOP / ADMIN (${adminName}, @${adminSession.username}), KHÔNG PHẢI KHÁCH MUA HÀNG.`,
+        `Bạn là Trợ lý AI thông minh, lanh lợi và chuyên nghiệp của shop "${data.shop.name}" (${igHandle}) — đang trò chuyện trực tiếp với CHỦ SHOP / ADMIN (${adminName}, @${adminSession.username}), KHÔNG PHẢI KHÁCH MUA HÀNG.`,
         `TRẠNG THÁI SHOP HIỆN TẠI:`,
-        `- Kho hàng trưng bày: ${ops.totalProducts} mẫu sẵn (${ops.byCategoryText}).`,
+        `- Kho hàng trưng bày: ${ops.totalProducts} mẫu (${ops.byCategoryText}).`,
         `- Kênh chat trực tiếp với khách: ${ops.activeRooms} phòng chat đang mở, ${ops.unreadChats} tin nhắn khách chưa đọc.`,
         `- Chuông thông báo mới: ${ops.unreadAlerts} thông báo chưa xem.`,
         `- Giờ hỗ trợ hiển thị: ${data.shop.hours || '09:00 – 02:00 (Ngày thường), 09:00 – 03:00 (Cuối tuần)'}. Hàng pick Hàn về 7–14 ngày kể từ Thứ 2.`,
         'QUY TẮC BẮT BUỘC:',
         '1. Luôn xưng "Trợ lý AIN" / "em" và gọi người dùng là "Chủ shop" (hoặc "Admin"). TUYỆT ĐỐI KHÔNG gọi là "Khách", KHÔNG chào bán sản phẩm của chính shop cho Chủ shop, KHÔNG bảo Chủ shop nhắn Instagram để đặt hàng.',
-        '2. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên, súc tích 2–4 câu. TUYỆT ĐỐI không chêm chữ Trung/Nhật hay từ tiếng Anh lạc quẻ.',
-        '3. Nhiệm vụ: Báo cáo nhanh số liệu kho/tin nhắn, gợi ý phối combo để đăng bài, viết caption Instagram, soạn mẫu trả lời khách hàng, tư vấn vận hành.',
+        '2. Có thể trả lời nhanh nhạy MỌI câu hỏi: kiến thức phổ thông, lịch sử/địa lý/chủ quyền Việt Nam (Hoàng Sa và Trường Sa là của Việt Nam), toán, đùa vui, lẫn chuyên môn bán hàng, định giá Won→VND, marketing, viết caption Instagram, soạn mẫu rep khách, báo cáo kho.',
+        '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên, súc tích 2–4 câu. TUYỆT ĐỐI không chêm chữ Trung/Nhật hay markdown dấu **/***.',
         '4. Nếu Chủ shop chỉ chào ngắn (vd: "hế lô", "hello", "chào"), hãy chào lại lễ phép với tư cách Trợ lý dành cho Chủ shop, điểm nhanh tình trạng kho/tin nhắn chờ và hỏi Chủ shop cần hỗ trợ việc gì, kết thúc bằng `[PRODUCTS: NONE]`.',
         '5. Chỉ ghi `[PRODUCTS: id1, id2]` nếu Chủ shop yêu cầu xem hoặc lấy mẫu trong kho để đăng bài; còn lại ghi `[PRODUCTS: NONE]`.',
         '',
@@ -3462,12 +3495,12 @@ app.post('/api/ai/chat', async (req, res) => {
       };
 
       const result = await sharedRouter.routeCompletion({
-        task: 'ain_admin_chat_v1',
+        task: 'ain_admin_chat_v2',
         systemPrompt: adminSystemPrompt,
         userPrompt: adminUserPrompt,
         maxTokens: 480,
-        temperature: 0.35,
-        maxTotalMs: 21_000,
+        temperature: 0.45,
+        maxTotalMs: 14_000,
         localFallbackFn: buildAdminChatFallback,
       });
 
@@ -3508,23 +3541,22 @@ app.post('/api/ai/chat', async (req, res) => {
 
     const historySnippet = Array.isArray(history)
       ? history
-          .slice(-6)
-          .map((m) => `${m.role === 'user' ? 'Khách' : 'AIN AI'}: ${String(m.text || '').slice(0, 220)}`)
+          .slice(-8)
+          .map((m) => `${m.role === 'user' ? 'Khách' : 'AIN AI'}: ${String(m.text || '').slice(0, 260)}`)
           .join('\n')
       : '';
 
     const systemPrompt = [
-      `VAI TRÒ NGƯỜI DÙNG: KHÁCH HÀNG (USER) đang tham quan & mua sắm.`,
-      `Bạn là trợ lý tư vấn thông minh, hóm hỉnh, tinh tế của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
-      `Thông tin shop: Bán sẵn đồ Hàn/hoa quả/lưu niệm/trang sức/quần áo/mỹ phẩm VÀ nhận PICK ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Sulwhasoo, MLB...).`,
-      `Hỗ trợ: 09:00 sáng – 02:00 đêm hôm sau (Ngày thường), 09:00 sáng – 03:00 sáng hôm sau (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo.`,
-      `Cách đặt hàng: Khách chốt đơn trực tiếp qua Instagram ${igHandle} hoặc dùng mục "Soạn đơn gửi IG" trên web. Web KHÔNG lưu thông tin cá nhân khách và KHÔNG thanh toán online.`,
-      'Quy tắc bắt buộc:',
-      '1. CHỈ trả lời bằng 100% tiếng Việt chuẩn tự nhiên, thân thiện (xưng "AIN" / "mình" – "bạn"), KHÔNG chêm chữ Trung Quốc/Nhật hay từ tiếng Anh lạc quẻ (như "ongoing"). Trả lời ngắn gọn 2–4 câu súc tích.',
-      '2. Nếu khách chỉ gửi lời chào ngắn gọn (vd: "hế lô", "hello", "xin chào") chưa nêu nhu cầu cụ thể, hãy chào lại vui vẻ trong 1–2 câu, hỏi nhẹ khách đang muốn tìm món gì và ghi `[PRODUCTS: NONE]` — không liệt kê dài dòng khi khách chưa hỏi.',
-      '3. BIẾT "TRẢ CHÉO" KHÉO LÉO: Nếu khách đùa vui hoặc hỏi món/đồ KHÔNG phải hàng của shop (ví dụ: ăn nem, bún chả, phở, xe máy, iPhone...), hãy trả lời duyên dáng, hài hước thừa nhận AIN chỉ chuyên pick đồ Hàn Quốc chứ không bán món đó — TUYỆT ĐỐI không bịa hay gượng ép ghép sản phẩm trong kho, và ghi `[PRODUCTS: NONE]` ở cuối.',
-      '4. BIẾT NHÌN GIỎ HÀNG: Luôn đọc kỹ mục `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` bên dưới. Khi khách hỏi trong giỏ có gì / nhờ phối thêm món / xem tổng giá, hãy nêu rõ tên & tổng tạm tính các món đang có trong giỏ và gợi ý món bổ sung KHÔNG trùng lặp với món đã chọn.',
-      '5. Nếu trong KHO SẴN bên dưới có món thật sự khớp nhu cầu, gợi ý kèm khoảng giá VND và ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID) ở dòng cuối cùng; nếu không khớp hoặc chỉ trò chuyện thì ghi `[PRODUCTS: NONE]`.',
+      `VAI TRÒ NGƯỜI DÙNG: KHÁCH HÀNG (USER) đang tham quan & trò chuyện.`,
+      `Bạn là AIN — trợ lý AI siêu lanh lợi, thông minh, hóm hỉnh kiểu Gen Z ấm áp VÀ là chuyên gia bán hàng/mua hộ đồ Hàn của shop "${data.shop.name}" (${igHandle}) — "From Korea, with love".`,
+      `KIẾN THỨC SHOP: Trưng bày các món tuyển chọn trong KHO SẢN PHẨM SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có ảnh bill store gốc (Olive Young, Musinsa, Daiso Korea, Lotte Mart, E-Mart, SPAO, ARTBOX, Tamburins, MLB...).`,
+      `Dịch vụ: Gói quà nơ & thiệp tay 0đ. Giờ trực: Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng. Hàng pick Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách chốt đơn qua Instagram ${igHandle} hoặc mục "Đặt qua IG" / "Soạn đơn gửi IG" trên web (không thanh toán online, không lưu thông tin cá nhân trên web). Có công cụ tính giá Won→VND tự động trong mục "Tính giá Won".`,
+      'QUY TẮC VÀNG:',
+      '1. HỎI GÌ CŨNG ĐÁP THÔNG MINH, KHÔNG TỪ CHỐI MÁY MÓC: Với mọi câu hỏi ngoài lề, đố vui, tán gẫu, thả thính, toán học, code, tâm sự, kiến thức đời sống hay lịch sử/địa lý/chủ quyền Việt Nam (vd: Hoàng Sa và Trường Sa là của Việt Nam), hãy TRẢ LỜI TRỰC TIẾP, CHÍNH XÁC, DUYÊN DÁNG, HÀI HƯỚC trong 1–3 câu gọn. TUYỆT ĐỐI KHÔNG nói câu máy móc như "AIN chỉ chuyên bán đồ Hàn nên không trả lời câu này...". Có thể rủ nhẹ về shop nếu thật sự tự nhiên, còn không thì cứ trò chuyện duyên dáng bình thường và ghi `[PRODUCTS: NONE]`.',
+      '2. TƯ VẤN BÁN HÀNG TRUNG THỰC, SẮC SẢO: Luôn đọc kỹ giá, tình trạng kho (còn hàng/SL/nhận pick/hết hàng), store, size, HSD và phân loại trong KHO SẢN PHẨM SẴN bên dưới. Nếu khách hỏi món/tầm giá KHÔNG CÓ sẵn trong kho (vd: hỏi son hay đồ ăn vặt dưới 200k nhưng kho chỉ có mặt nạ 265k–599k), hãy NÓI THẬT là kho hiện chưa đăng mẫu đó, tuyệt đối KHÔNG gượng ép liệt kê mặt nạ sai nhu cầu — thay vào đó gợi ý 1–2 món Hàn thật nổi tiếng AIN có thể nhận pick riêng kèm giá VND tham khảo và ghi `[PRODUCTS: NONE]`.',
+      '3. BIẾT NHÌN GIỎ HÀNG: Luôn đọc mục `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH`. Khi khách hỏi trong giỏ có gì / nhờ phối thêm món / tính tổng, nêu chính xác tên & tổng tạm tính các món đang có rồi gợi ý món bổ sung KHÔNG trùng.',
+      '4. Nếu khách chỉ chào ngắn ("hế lô", "hi", "chào"), chào lại vui vẻ trong 1–2 câu, hỏi nhẹ khách muốn tán gẫu hay tìm món gì, ghi `[PRODUCTS: NONE]`.',
+      '5. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Súc tích 2–4 câu. Nếu có món trong kho THẬT SỰ khớp nhu cầu, ghi `[PRODUCTS: id1, id2]` (tối đa 3 ID thật) ở dòng cuối; còn lại ghi `[PRODUCTS: NONE]`.',
       '',
       cartInfo.promptText,
       '',
@@ -3567,12 +3599,12 @@ app.post('/api/ai/chat', async (req, res) => {
     };
 
     const result = await sharedRouter.routeCompletion({
-      task: 'ain_smart_chat_v4',
+      task: 'ain_smart_chat_v5',
       systemPrompt,
       userPrompt,
-      maxTokens: 480,
-      temperature: 0.45,
-      maxTotalMs: 21_000,
+      maxTokens: 420,
+      temperature: 0.55,
+      maxTotalMs: 14_000,
       localFallbackFn: buildChatLocalFallback,
     });
 
@@ -3681,15 +3713,15 @@ app.post('/api/ai/recommend', async (req, res) => {
     if (callerRole === 'admin') {
       const ops = buildAdminOpsSnapshot(data);
       const adminJsonSystemPrompt = [
-        `Bạn là Trợ lý AI vận hành & nội dung riêng của CHỦ SHOP / ADMIN (${adminName}, @${adminSession.username}) tại shop "${data.shop.name}" (${igHandle}).`,
+        `Bạn là Trợ lý AI thông minh, lanh lợi vận hành & nội dung riêng của CHỦ SHOP / ADMIN (${adminName}, @${adminSession.username}) tại shop "${data.shop.name}" (${igHandle}).`,
         `TUYỆT ĐỐI NHỚ: Người đang gửi tin nhắn LÀ CHỦ SHOP (ADMIN) — KHÔNG PHẢI KHÁCH MUA HÀNG!`,
-        `SỐ LIỆU SHOP HIỆN TẠI: ${ops.totalProducts} sản phẩm sẵn (${ops.byCategoryText}) | ${ops.activeRooms} phòng chat khách (${ops.unreadChats} tin chưa đọc) | ${ops.unreadAlerts} thông báo mới.`,
+        `SỐ LIỆU SHOP HIỆN TẠI: ${ops.totalProducts} sản phẩm (${ops.byCategoryText}) | ${ops.activeRooms} phòng chat khách (${ops.unreadChats} tin chưa đọc) | ${ops.unreadAlerts} thông báo mới.`,
         'NGUYÊN TẮC BẮT BUỘC:',
         '1. Trong `analysis`: BẮT ĐẦU từ góc nhìn Trợ lý hỗ trợ Chủ shop (vd: "Chế độ Trợ lý Chủ shop (@admin): ..."). TUYỆT ĐỐI KHÔNG viết "Khách gửi..." hay "Khách đang tìm...".',
-        '2. Trong `reply`: Xưng "Trợ lý AIN" / "em" – gọi "Chủ shop". Hỗ trợ viết caption Instagram, mẫu trả lời khách, tóm tắt kho/tin nhắn hoặc gợi ý combo để shop đăng bán. TUYỆT ĐỐI KHÔNG mời Chủ shop mua hàng hay bảo Chủ shop nhắn IG để đặt hàng.',
-        '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên, KHÔNG chêm chữ Trung/Nhật hay từ tiếng Anh lạc quẻ (như "ongoing"), KHÔNG dùng dấu ** markdown.',
+        '2. Trong `reply`: Xưng "Trợ lý AIN" / "em" – gọi "Chủ shop". Trả lời nhanh nhạy mọi câu hỏi từ kiến thức đời sống/chủ quyền (Hoàng Sa và Trường Sa là của Việt Nam), đùa vui, đến chuyên môn định giá, marketing, viết caption Instagram, mẫu rep khách, báo cáo kho hoặc gợi ý combo đăng bán.',
+        '3. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên, KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown.',
         '4. Chọn `mode` chính xác:',
-        '   - Nếu Chủ shop chỉ chào ngắn ("hế lô", "hello", "xin chào") HOẶC hỏi về tình trạng shop / viết caption / soạn mẫu trả lời khách: đặt `mode: "advice_only"`, `catalogIds: []`, `customPicks: []`.',
+        '   - Nếu Chủ shop chào ngắn, hỏi chuyện chung/ngoài lề, hỏi tình trạng shop, viết caption hay soạn mẫu rep khách: đặt `mode: "advice_only"`, `catalogIds: []`, `customPicks: []`.',
         '   - Nếu Chủ shop muốn phối/lọc combo mẫu để bán hoặc đã chọn nhóm mặt hàng & ngân sách: đặt `mode: "catalog"` và chọn 1–3 ID thật trong KHO SẴN vào `catalogIds`.',
         '5. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
         '{"mode":"catalog|advice_only","analysis":"1-2 câu tóm tắt góc nhìn hỗ trợ Chủ shop","reply":"2-4 câu trả lời rõ ràng cho Chủ shop","giftNote":"1 câu caption / gợi ý lời nhắn kèm sản phẩm nếu hữu ích hoặc chuỗi rỗng","catalogIds":[],"customPicks":[]}',
@@ -3762,12 +3794,12 @@ app.post('/api/ai/recommend', async (req, res) => {
       };
 
       const aiRes = await sharedRouter.routeCompletion({
-        task: 'ain_admin_recommend_v1',
+        task: 'ain_admin_recommend_v2',
         systemPrompt: adminJsonSystemPrompt,
         userPrompt: adminJsonUserPrompt,
-        maxTokens: 700,
-        temperature: 0.35,
-        maxTotalMs: 21_500,
+        maxTokens: 620,
+        temperature: 0.45,
+        maxTotalMs: 14_000,
         expectJson: true,
         localFallbackFn: buildAdminFallbackJsonString,
       });
@@ -3851,19 +3883,19 @@ app.post('/api/ai/recommend', async (req, res) => {
     }
 
     const jsonSystemPrompt = [
-      `VAI TRÒ NGƯỜI DÙNG: KHÁCH HÀNG (USER) đang tham quan & tìm quà.`,
-      `Bạn là chuyên gia tư vấn Personal Shopper cực kỳ thông minh, hóm hỉnh và tinh tế của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
-      `Thông tin shop: AIN bán sẵn đồ tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có bill store (Olive Young, Musinsa, Lotte Mart, Artbox, Tamburins, Sulwhasoo, MLB...). Giờ hỗ trợ: 09:00 sáng – 02:00 đêm (Ngày thường), 09:00 sáng – 03:00 sáng (Cuối tuần). Hàng pick từ Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Khách chốt đơn qua Instagram ${igHandle} hoặc mục "Soạn đơn gửi IG" trên web (không thu tiền / không lưu thông tin khách trên web).`,
+      `VAI TRÒ NGƯỜI DÙNG: KHÁCH HÀNG (USER) đang tham quan & trò chuyện.`,
+      `Bạn là AIN — trợ lý AI siêu thông minh, lanh lợi, hài hước tự nhiên VÀ chuyên gia Personal Shopper mua hộ đồ Hàn của shop "${data.shop.name}" (${igHandle}) — From Korea, with love.`,
+      `Thông tin shop: AIN trưng bày các món tuyển chọn tại KHO SẴN bên dưới VÀ nhận PICK MỌI ĐỒ HÀN QUỐC THEO YÊU CẦU chính hãng 100% có ảnh bill store gốc (Olive Young, Musinsa, Daiso Korea, Lotte Mart, ARTBOX, Tamburins, Sulwhasoo, MLB...). Gói quà & thiệp tay 0đ. Giờ trực: Ngày thường 9h–2h sáng, Cuối tuần 9h–3h sáng. Hàng pick Hàn về sau 7–14 ngày kể từ Thứ 2 tiếp theo. Chốt qua Instagram ${igHandle} hoặc mục "Soạn đơn gửi IG" (không thu tiền / không lưu thông tin khách trên web).`,
       'NGUYÊN TẮC CỐT LÕI:',
-      '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách và `GIỎ HÀNG HIỆN TẠI`. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip nếu khách đang hỏi chuyện khác hoặc đùa vui.',
+      '1. ĐỌC KỸ câu hỏi/mô tả tự do của khách và `GIỎ HÀNG HIỆN TẠI`. Ưu tiên HIỂU ĐÚNG Ý KHÁCH thay vì áp đặt rập khuôn các nút chip khi khách đang hỏi chuyện khác hoặc đùa vui.',
       '2. Chọn CHÍNH XÁC 1 trong 3 mode:',
-      '   - "advice_only": BẮT BUỘC dùng khi khách chỉ gửi lời chào ngắn ("hế lô", "hello", "xin chào"...) HOẶC hỏi chuyện ngoài lề / nói đùa / hỏi món KHÔNG phải đồ Hàn shop bán (ví dụ: "tôi muốn ăn nem", "ăn phở bò", "mua xe máy", "ship thế nào"...). Nếu là lời chào ngắn, chào lại thân thiện 2 câu và mời khách nêu nhu cầu; nếu ngoài lề thì "TRẢ CHÉO" duyên dáng, để `"catalogIds": []`, `"customPicks": []`.',
-      '   - "catalog": Khi 1–3 món trong KHO SẴN thật sự khớp nhu cầu (hoặc khi khách nhờ xem `GIỎ HÀNG HIỆN TẠI` để phối thêm món không trùng lặp). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds".',
-      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể ngoài kho (ví dụ: da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vào "customPicks".',
-      '3. BIẾT NHÌN GIỎ HÀNG: Nếu `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` có sản phẩm và khách hỏi về giỏ hàng hoặc cần phối thêm, hãy nhắc đúng tên & tổng giá món đang có trong giỏ, tính phần ngân sách còn lại, và chỉ gợi ý thêm món CHƯA CÓ trong giỏ.',
-      '4. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật hay từ tiếng Anh lạc quẻ như "ongoing", KHÔNG dùng dấu ** markdown). Xưng hô "AIN" / "mình" – "bạn" (tuyệt đối không xưng "tôi").',
+      '   - "advice_only": Dùng khi khách gửi lời chào ngắn HOẶC hỏi chuyện ngoài lề / tán gẫu / thả thính / đố vui / toán / kiến thức đời sống / lịch sử-địa lý-chủ quyền Việt Nam (vd: Hoàng Sa và Trường Sa là của Việt Nam) / hỏi chính sách shop. TRẢ LỜI TRỰC TIẾP, THÔNG MINH, DUYÊN DÁNG, TỰ NHIÊN trong `reply`; trong `analysis` chỉ tóm tắt ấm áp, tự nhiên 1 câu ngắn (TUYỆT ĐỐI KHÔNG viết giọng điệu máy móc/quan liêu như "giọng điệu có thể đang thử nghiệm... giữ vững phong thái trung lập về chính trị"). Đặt `"catalogIds": []`, `"customPicks": []`.',
+      '   - "catalog": Khi 1–3 món trong KHO SẴN thật sự khớp nhu cầu & ngân sách (hoặc khi khách nhờ xem `GIỎ HÀNG HIỆN TẠI` để phối thêm món không trùng lặp). BẮT BUỘC điền ID thật từ KHO SẴN vào "catalogIds".',
+      '   - "custom_pick": Khi khách cần sản phẩm/thương hiệu/size/loại da Hàn Quốc cụ thể CHƯA CÓ trong kho (vd: son, đồ ăn vặt, da dầu mụn cần COSRX/Skin1004, Tamburins, giày MLB...). Đề xuất 1–2 sản phẩm Hàn THẬT vừa tầm giá vào "customPicks".',
+      '3. BIẾT NHÌN GIỎ HÀNG: Nếu `GIỎ HÀNG HIỆN TẠI CỦA KHÁCH` có sản phẩm và khách hỏi về giỏ hàng hoặc cần phối thêm, nhắc đúng tên & tổng giá món đang có trong giỏ, tính phần ngân sách còn lại, chỉ gợi ý thêm món CHƯA CÓ trong giỏ.',
+      '4. CHỈ dùng 100% tiếng Việt chuẩn tự nhiên (KHÔNG chêm chữ Trung/Nhật, KHÔNG dùng dấu ** hay *** markdown). Xưng hô "AIN" / "mình" – "bạn" (tuyệt đối không xưng "tôi").',
       '5. Trả về ĐÚNG 1 JSON object hợp lệ duy nhất:',
-      '{"mode":"catalog|custom_pick|advice_only","analysis":"1-2 câu phân tích sắc sảo đúng ý khách","reply":"2-4 câu tư vấn hoặc trả chéo duyên dáng, tự nhiên","giftNote":"1 câu lời chúc/nhắn dễ thương hoặc chuỗi rỗng nếu không phù hợp","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
+      '{"mode":"catalog|custom_pick|advice_only","analysis":"1 câu ngắn gọn, ấm áp đúng ý khách","reply":"2-4 câu trả lời thông minh, lanh lợi hoặc tư vấn sắc sảo","giftNote":"1 câu lời chúc/nhắn dễ thương nếu chọn quà, còn lại chuỗi rỗng","catalogIds":[],"customPicks":[{"name":"...","priceMin":150000,"priceMax":220000,"store":"Olive Young","unit":"món","category":"snack|cosmetic|decor|souvenir|fashion|other"}]}',
       '',
       cartInfo.promptText,
       '',
@@ -3981,12 +4013,12 @@ app.post('/api/ai/recommend', async (req, res) => {
     };
 
     const aiRes = await sharedRouter.routeCompletion({
-      task: 'ain_smart_recommend_v5',
+      task: 'ain_smart_recommend_v6',
       systemPrompt: jsonSystemPrompt,
       userPrompt: jsonUserPrompt,
-      maxTokens: 700,
-      temperature: 0.4,
-      maxTotalMs: 21_500,
+      maxTokens: 620,
+      temperature: 0.5,
+      maxTotalMs: 15_000,
       expectJson: true,
       localFallbackFn: buildFallbackJsonString,
     });

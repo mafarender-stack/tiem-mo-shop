@@ -310,10 +310,16 @@ export function AiGiftStudio({
                 placeholder={
                   isAdmin
                     ? 'Ví dụ: Viết caption đăng IG cho combo ăn vặt 250k, hoặc phối mẫu quà 300k để tư vấn khách...'
-                    : 'Ví dụ: Bạn mình thích đồ ăn vặt ngọt nhẹ, hay dùng son tint hồng đào hoặc muốn tìm áo cardigan kem size M...'
+                    : 'Ví dụ: Bạn mình thích đồ ăn vặt ngọt nhẹ, son tint hồng đào, hoặc cứ hỏi bất kỳ chuyện gì vui vui... (Ctrl+Enter gửi nhanh)'
                 }
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !loading) {
+                    e.preventDefault();
+                    handleRecommend();
+                  }
+                }}
               />
             </div>
 
@@ -336,9 +342,29 @@ export function AiGiftStudio({
           </div>
 
           <div className="studio-result">
-            {error && <p style={{ margin: 0, color: 'var(--color-danger-ink)', fontSize: '13.5px' }}>{error}</p>}
+            {loading && (
+              <div className="studio-thinking-card" role="status" aria-live="polite">
+                <div className="studio-thinking-head">
+                  <span className="ain-typing-indicator" aria-hidden="true">
+                    <span className="ain-typing-dot" />
+                    <span className="ain-typing-dot" />
+                    <span className="ain-typing-dot" />
+                  </span>
+                  <strong>
+                    {isAdmin ? 'Trợ lý AIN đang xử lý cho Chủ shop...' : 'AIN đang suy nghĩ & chọn gợi ý cho bạn...'}
+                  </strong>
+                </div>
+                <div className="studio-thinking-bars" aria-hidden="true">
+                  <span className="studio-thinking-bar" style={{ width: '92%' }} />
+                  <span className="studio-thinking-bar" style={{ width: '74%' }} />
+                  <span className="studio-thinking-bar" style={{ width: '58%' }} />
+                </div>
+              </div>
+            )}
 
-            {!result && !error && (
+            {!loading && error && <p style={{ margin: 0, color: 'var(--color-danger-ink)', fontSize: '13.5px' }}>{error}</p>}
+
+            {!loading && !result && !error && (
               <div style={{ color: 'var(--ink-muted)', fontSize: '14px', lineHeight: 1.65 }}>
                 <p style={{ margin: '0 0 10px', fontWeight: 600, color: 'var(--ink-cocoa)' }}>
                   {isAdmin
@@ -353,7 +379,7 @@ export function AiGiftStudio({
               </div>
             )}
 
-            {result && (() => {
+            {!loading && result && (() => {
               const isResultAdmin = isAdmin || result.role === 'admin';
               const copyPayload = result.zaloDraft || [result.reply, result.giftNote].filter(Boolean).join('\n\n');
               return (
@@ -563,7 +589,7 @@ export function AiGiftStudio({
                           onClick={() => onSendComboToZalo([], result.zaloDraft)}
                         >
                           <Instagram size={16} />
-                          <span>Nhắn Instagram {shopHandle} hỏi thêm</span>
+                          <span>Nhắn IG {shopHandle} hỏi thêm</span>
                         </button>
                       </>
                     )}

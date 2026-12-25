@@ -95,9 +95,9 @@ const QUICK_ZALO_CHIPS = [
 ];
 
 const QUICK_AI_PROMPTS = [
-  'Nhìn giỏ hàng của mình & tư vấn phối thêm',
-  'Tư vấn quà sinh nhật bạn gái tầm 350k',
-  'Gợi ý đồ ăn vặt hoặc mỹ phẩm Hàn dưới 200k',
+  'Tư vấn skincare / quà tầm 300k',
+  'Nhìn giỏ hàng của mình & phối thêm',
+  'Kể câu đùa vui hoặc thả thính nhẹ đi!',
 ];
 
 const ADMIN_QUICK_AI_PROMPTS = [
@@ -422,7 +422,7 @@ export function FloatingChatZalo({
         credentials: 'same-origin',
         body: JSON.stringify({
           message: clean,
-          history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
+          history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
           cartItems: isAdmin
             ? []
             : cartForAi.map((i) => ({
@@ -446,7 +446,7 @@ export function FloatingChatZalo({
       if (!isServerAdmin && data.provider === 'tiemmo_local_rag') {
         const browserAi = await tryBrowserKeylessAiChat({
           message: clean,
-          history: nextHistory.slice(-4).map((m) => ({ role: m.role, text: m.text })),
+          history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
           products,
           cartItems: cartForAi,
           shopName: shop.name,
@@ -1142,10 +1142,15 @@ export function FloatingChatZalo({
               ))}
 
               {aiLoading && (
-                <div className="ai-bubble bot">
-                  {isAdmin
-                    ? `Trợ lý AI đang xử lý yêu cầu cho Chủ shop ${shop.name}...`
-                    : `Trợ lý AI nhà ${shop.name} đang tìm món xinh cho bạn nha...`}
+                <div className="ai-bubble bot ain-typing-bubble" role="status" aria-live="polite">
+                  <span className="ain-typing-indicator" aria-hidden="true">
+                    <span className="ain-typing-dot" />
+                    <span className="ain-typing-dot" />
+                    <span className="ain-typing-dot" />
+                  </span>
+                  <span className="ain-typing-label">
+                    {isAdmin ? 'AIN đang xử lý cho Chủ shop...' : 'AIN đang gõ...'}
+                  </span>
                 </div>
               )}
               <div ref={messagesEndRef} />
@@ -1165,7 +1170,7 @@ export function FloatingChatZalo({
               placeholder={
                 isAdmin
                   ? 'Hỏi AI ở chế độ Chủ shop (tóm tắt kho, viết caption IG, mẫu trả lời khách)...'
-                  : 'Hỏi AI (vd: quà 300k cho bạn gái, pick đồ Hàn)...'
+                  : 'Hỏi gì cũng đáp — chọn đồ Hàn, soi giỏ hay tán gẫu...'
               }
               value={aiInput}
               onChange={(e) => setAiInput(e.target.value)}

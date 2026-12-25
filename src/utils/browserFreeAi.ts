@@ -68,69 +68,47 @@ async function callBrowserLlmText(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<{ text: string; model: string } | null> {
-  // 1) Try Kilo Free Gateway from visitor's own browser IP first
-  try {
-    const c1 = new AbortController();
-    const t1 = setTimeout(() => c1.abort(), 9_000);
+  const models: Array<{ id: string; timeoutMs: number }> = [
+    { id: 'upstage/solar-mini-4-5-free', timeoutMs: 8_000 },
+    { id: 'nvidia/nemotron-3.5-super-vl:free', timeoutMs: 8_500 },
+  ];
+
+  for (const m of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), m.timeoutMs);
     try {
-      const r1 = await fetch('https://api.kilo.ai/api/openrouter/chat/completions', {
+      const resp = await fetch('https://api.kilo.ai/api/openrouter/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: 'Bearer anonymous',
         },
-        signal: c1.signal,
+        signal: controller.signal,
         body: JSON.stringify({
-          model: 'nvidia/nemotron-3.5-lightning:free',
+          model: m.id,
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: userPrompt },
           ],
-          max_tokens: 550,
-          temperature: 0.4,
+          max_tokens: 500,
+          temperature: 0.5,
           reasoning: { enabled: false },
         }),
       });
-      if (r1.ok) {
-        const d1 = await r1.json();
-        const txt1 = String(d1?.choices?.[0]?.message?.content || '').trim();
-        if (txt1.length >= 15 && !/[\u3400-\u9fff\u3040-\u30ff]/.test(txt1)) {
-          return { text: txt1, model: String(d1?.model || 'kilo/nemotron-3.5-lightning:free') };
+      if (resp.ok) {
+        const data = await resp.json();
+        const txt = String(data?.choices?.[0]?.message?.content || '').trim();
+        if (txt.length >= 12 && !/[\u3400-\u9fff\u3040-\u30ff]/.test(txt)) {
+          return { text: txt, model: String(data?.model || m.id) };
         }
       }
+    } catch {
+      // Try next fast free model
     } finally {
-      clearTimeout(t1);
+      clearTimeout(timer);
     }
-  } catch {
-    // Fall through to Pollinations
   }
-
-  // 2) Fallback to Pollinations OpenAI route from visitor browser IP
-  const c2 = new AbortController();
-  const t2 = setTimeout(() => c2.abort(), 10_000);
-  try {
-    const r2 = await fetch('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: c2.signal,
-      body: JSON.stringify({
-        model: 'openai',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      }),
-    });
-    if (!r2.ok) return null;
-    const d2 = await r2.json();
-    const txt2 = String(d2?.choices?.[0]?.message?.content || '').trim();
-    if (txt2.length < 15 || /[\u3400-\u9fff\u3040-\u30ff]/.test(txt2)) return null;
-    return { text: txt2, model: String(d2?.model || 'pollinations/openai') };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(t2);
-  }
+  return null;
 }
 
 export async function tryBrowserKeylessAiChat(params: {
@@ -155,9 +133,9 @@ export async function tryBrowserKeylessAiChat(params: {
       : 'Giỏ đang trống (0 món).';
 
   const systemPrompt = [
-    `Bạn là trợ lý AI hóm hỉnh, dễ thương của shop "${shopName}" (@ain2026_) — From Korea, with love.`,
-    'Shop trưng bày đồ ăn vặt Hàn, mỹ phẩm, đồ trang trí, lưu niệm, quần áo và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (về hàng 7–14 ngày từ Thứ 2).',
-    'Quy tắc: 1) Nếu khách đùa hoặc hỏi món không bán (ví dụ nem, kem, phở, xe máy...), hãy trả lời chéo hóm hỉnh, thật thà shop chỉ chuyên đồ Hàn và ghi [PRODUCTS: NONE]. 2) Biết nhìn GIỎ HÀNG để báo đúng món khách đang chọn & gợi ý phối thêm món chưa có. 3) Gợi ý đúng khoảng giá VND; trả lời 2-4 câu tiếng Việt tự nhiên; cuối câu thêm 1 dòng [PRODUCTS: id1, id2] hoặc [PRODUCTS: NONE].',
+    `Bạn là AIN — trợ lý AI thông minh, lanh lợi, hài hước kiểu Gen Z ấm áp VÀ là chuyên gia bán hàng/mua hộ đồ Hàn của shop "${shopName}" (@ain2026_) — From Korea, with love.`,
+    'Shop trưng bày các món sẵn trong danh mục và nhận pick đồ Hàn Quốc chính hãng 100% có bill store (gói quà & thiệp tay 0đ, về hàng 7–14 ngày từ Thứ 2, giờ trực 9h–2h ngày thường / 9h–3h cuối tuần).',
+    'Quy tắc: 1) Hỏi gì cũng đáp thông minh, tự nhiên (đùa vui, thả thính, toán, đời sống, lịch sử/chủ quyền Việt Nam như Hoàng Sa và Trường Sa là của Việt Nam...) — không từ chối máy móc, ghi [PRODUCTS: NONE] khi không liên quan sản phẩm. 2) Tư vấn trung thực đúng danh mục & giá VND; nếu kho chưa có món khách hỏi thì nói thật và gợi ý món Hàn nhận pick riêng, ghi [PRODUCTS: NONE]. 3) Biết nhìn GIỎ HÀNG để báo đúng món khách đang chọn & phối thêm món chưa có. 4) 100% tiếng Việt chuẩn tự nhiên, không dùng **/***, 2–4 câu súc tích; cuối câu thêm [PRODUCTS: id1, id2] hoặc [PRODUCTS: NONE].',
     '',
     'Giỏ hàng hiện tại của khách:',
     cartSummaryLines,
@@ -227,12 +205,12 @@ export async function tryBrowserKeylessAiRecommendJson(params: {
       : 'Trống (0 món)';
 
   const systemPrompt = [
-    `Bạn là Personal Shopper thông minh, hóm hỉnh của shop "${shopName}" (@ain2026_) — chuyên bán & pick đồ Hàn Quốc (đồ ăn vặt Hàn, mỹ phẩm, decor, lưu niệm, quần áo).`,
+    `Bạn là AIN — trợ lý AI siêu thông minh, lanh lợi, hài hước tự nhiên VÀ chuyên gia Personal Shopper của shop "${shopName}" (@ain2026_) — chuyên bán & pick đồ Hàn Quốc chính hãng có bill store.`,
     'Quy tắc BẮT BUỘC:',
-    '1. Nếu khách hỏi món/đồ KHÔNG phải hàng shop bán (ví dụ: ăn nem, ăn kem/lkem, bún, phở, xe máy...) -> đặt "mode":"advice_only", "catalogIds":[], trả lời chéo duyên dáng, hài hước rằng AIN chỉ chuyên đồ Hàn Quốc, không gượng ép sản phẩm không liên quan.',
+    '1. Nếu khách chào ngắn, tán gẫu, thả thính, đố vui, hỏi toán/kiến thức/chủ quyền Việt Nam (Hoàng Sa và Trường Sa là của Việt Nam) hoặc hỏi món không thuộc shop -> đặt "mode":"advice_only", "catalogIds":[], trả lời trực tiếp thông minh, duyên dáng; "analysis" viết 1 câu ấm áp tự nhiên (không máy móc).',
     '2. Nếu khách nhờ nhìn giỏ hàng hoặc cần phối thêm món -> đọc mục GIỎ HÀNG, tính ngân sách còn lại và chỉ chọn thêm ID món CHƯA CÓ trong giỏ.',
-    '3. CHỈ trả lời 1 JSON object hợp lệ duy nhất bằng 100% tiếng Việt:',
-    '{"mode":"catalog|advice_only","analysis":"1-2 câu phân tích","reply":"2-4 câu tư vấn/trả chéo","giftNote":"1 câu chúc hoặc rỗng","catalogIds":[]}',
+    '3. CHỈ trả lời 1 JSON object hợp lệ duy nhất bằng 100% tiếng Việt, không dùng **/***',
+    '{"mode":"catalog|advice_only","analysis":"1 câu ngắn ấm áp","reply":"2-4 câu thông minh, tự nhiên","giftNote":"1 câu chúc hoặc rỗng","catalogIds":[]}',
     '',
     `GIỎ HÀNG HIỆN TẠI: ${cartSummary}`,
     'KHO SẴN:',
