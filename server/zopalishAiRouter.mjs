@@ -87,7 +87,6 @@ export const PROVIDER_REGISTRY = {
     endpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
     modelId: 'gemini-2.5-flash',
     envKeys: ['GEMINI_API_KEY'],
-    supportsVision: true,
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 15,
@@ -134,21 +133,6 @@ export const PROVIDER_REGISTRY = {
     timeoutMs: 9_000,
     statusDefault: 'READY_KEYLESS',
   },
-  kilo_particle_vl_free: {
-    id: 'kilo_particle_vl_free',
-    displayName: 'Kilo Free Gateway — Particle 1 Vision (:free)',
-    endpoint: 'https://api.kilo.ai/api/openrouter/chat/completions',
-    modelId: 'particle-ai/particle-1:free',
-    envKeys: ['KILO_API_KEY'],
-    anonymousAuth: 'anonymous',
-    disableReasoning: true,
-    supportsVision: true,
-    freeTierVerified: true,
-    costPer1mUsd: 0.0,
-    rpmLimit: 8,
-    timeoutMs: 14_000,
-    statusDefault: 'READY_KEYLESS',
-  },
   kilo_nemotron_super_vl_free: {
     id: 'kilo_nemotron_super_vl_free',
     displayName: 'Kilo Free Gateway — Nemotron 3.5 Super VL (:free)',
@@ -157,7 +141,6 @@ export const PROVIDER_REGISTRY = {
     envKeys: ['KILO_API_KEY'],
     anonymousAuth: 'anonymous',
     disableReasoning: true,
-    supportsVision: true,
     freeTierVerified: true,
     costPer1mUsd: 0.0,
     rpmLimit: 20,
@@ -231,14 +214,6 @@ export const ROUTING_PRIORITY = [
   'hf_free',
   'tiemmo_local_rag',
 ];
-
-export const VISION_ROUTING_PRIORITY = [
-  'gemini_free',
-  'kilo_particle_vl_free',
-  'kilo_nemotron_super_vl_free',
-];
-
-const MAX_DAILY_FREE_IMAGE_EDITS = 15;
 
 export function redactAndSanitize(text) {
   const raw = String(text ?? '');
@@ -429,7 +404,6 @@ export class ZopalishAiRouter {
     this.cacheHits = 0;
     this.cacheMisses = 0;
     this.dailyTokensUsed = 0;
-    this.dailyImageEditsUsed = 0;
     this.dailyBucket = new Date().toISOString().slice(0, 10);
   }
 
@@ -438,7 +412,6 @@ export class ZopalishAiRouter {
     if (today !== this.dailyBucket) {
       this.dailyBucket = today;
       this.dailyTokensUsed = 0;
-      this.dailyImageEditsUsed = 0;
     }
   }
 
@@ -536,7 +509,7 @@ export class ZopalishAiRouter {
     }
   }
 
-  async _invokeOpenAiCompat(spec, systemPrompt, userPrompt, maxTokens, temperature, images = []) {
+  async _invokeOpenAiCompat(spec, systemPrompt, userPrompt, maxTokens, temperature) {
     const { endpoint, modelId } = this._effectiveEndpointAndModel(spec);
     const apiKey = this._resolveApiKey(spec) || spec.anonymousAuth || '';
     const headers = {
@@ -548,22 +521,11 @@ export class ZopalishAiRouter {
     if (!spec.noAuthHeader && apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
     }
-    const safeImages = Array.isArray(images) ? images.slice(0, 2) : [];
-    const userContent =
-      safeImages.length > 0
-        ? [
-            { type: 'text', text: userPrompt },
-            ...safeImages.map((img) => ({
-              type: 'image_url',
-              image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
-            })),
-          ]
-        : userPrompt;
     const payload = {
       model: modelId,
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: userContent },
+        { role: 'user', content: userPrompt },
       ],
       max_tokens: maxTokens,
       temperature,
@@ -593,16 +555,9 @@ export class ZopalishAiRouter {
     }
   }
 
-  async _invokeGemini(spec, systemPrompt, userPrompt, maxTokens, temperature, expectJson = false, images = []) {
+  async _invokeGemini(spec, systemPrompt, userPrompt, maxTokens, temperature, expectJson = false) {
     const apiKey = this._resolveApiKey(spec);
     const modelsToTry = [spec.modelId, 'gemini-2.5-flash-lite'];
-    const safeImages = Array.isArray(images) ? images.slice(0, 2) : [];
-    const parts = [{ text: userPrompt }];
-    for (const img of safeImages) {
-      if (img?.mimeType && img?.base64) {
-        parts.push({ inline_data: { mime_type: img.mimeType, data: img.base64 } });
-      }
-    }
     let lastErr = null;
 
     for (let i = 0; i < modelsToTry.length; i += 1) {
@@ -625,7 +580,7 @@ export class ZopalishAiRouter {
           signal: controller.signal,
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts }],
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
             generationConfig,
           }),
         });
@@ -861,192 +816,6 @@ export class ZopalishAiRouter {
       latency_ms: Math.round((performance.now() - tStart) * 100) / 100,
       tried_chain: tried,
     };
-  }
-
-  async routeVisionCompletion({
-    task = 'shop_vision',
-    systemPrompt,
-    userPrompt,
-    images = [],
-    localFallbackFn,
-    maxTokens = 560,
-    temperature = 0.4,
-    maxTotalMs = 20_000,
-    expectJson = false,
-  }) {
-    this._rollDailyBudget();
-    const safeImages = Array.isArray(images)
-      ? images.filter((img) => img && img.mimeType && img.base64).slice(0, 2)
-      : [];
-
-    if (safeImages.length === 0) {
-      const textRes = await this.routeCompletion({
-        task,
-        systemPrompt,
-        userPrompt,
-        localFallbackFn,
-        maxTokens,
-        temperature,
-        allowCache: true,
-        maxTotalMs,
-        expectJson,
-      });
-      return { ...textRes, vision_used: false };
-    }
-
-    const tStart = performance.now();
-    const sysSan = redactAndSanitize(systemPrompt);
-    const usrSan = redactAndSanitize(userPrompt);
-    const { sysC, usrC, estTokens } = optimizePromptTokens(sysSan.cleaned, usrSan.cleaned, 5600);
-    const skipCloudPii = sysSan.hadPii || usrSan.hadPii;
-    const budgetExhausted = this.dailyTokensUsed >= MAX_DAILY_FREE_TOKENS;
-    const tried = [];
-
-    for (const pid of VISION_ROUTING_PRIORITY) {
-      if (performance.now() - tStart >= maxTotalMs) {
-        tried.push({ provider: pid, skipped: 'total_budget_elapsed' });
-        break;
-      }
-      if (skipCloudPii || budgetExhausted) {
-        tried.push({ provider: pid, skipped: 'pii_or_free_budget_guard' });
-        continue;
-      }
-      const spec = PROVIDER_REGISTRY[pid];
-      if (!spec || !spec.supportsVision) continue;
-      const { ok, reason } = this.isProviderCallable(pid);
-      if (!ok) {
-        tried.push({ provider: pid, skipped: reason });
-        continue;
-      }
-      if (!this._canPassCircuit(pid)) {
-        tried.push({ provider: pid, skipped: 'circuit_open' });
-        continue;
-      }
-      if (!this._checkRateLimit(pid, spec)) {
-        tried.push({ provider: pid, skipped: 'rate_limited' });
-        continue;
-      }
-
-      const pt0 = performance.now();
-      try {
-        const res =
-          spec.id === 'gemini_free'
-            ? await this._invokeGemini(spec, sysC, usrC, maxTokens, temperature, expectJson, safeImages)
-            : await this._invokeOpenAiCompat(spec, sysC, usrC, maxTokens, temperature, safeImages);
-        if (!this._qualityOk(res.text, expectJson)) {
-          throw new Error('quality_gate_rejected');
-        }
-        const latMs = performance.now() - pt0;
-        this._recordSuccess(pid, latMs, res.tokens + estTokens);
-        return {
-          ok: true,
-          provider: pid,
-          provider_name: spec.displayName,
-          model: res.modelUsed || this._effectiveEndpointAndModel(spec).modelId,
-          text: res.text,
-          tokens_est: res.tokens + estTokens,
-          estimated_cost_usd: 0.0,
-          cache_hit: false,
-          vision_used: true,
-          pii_redacted: skipCloudPii,
-          injection_neutralized: usrSan.hadInj,
-          latency_ms: Math.round((performance.now() - tStart) * 100) / 100,
-          tried_chain: tried,
-        };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        this._recordFailure(pid, msg);
-        tried.push({ provider: pid, error: msg.slice(0, 120) });
-      }
-    }
-
-    // Fallback to text LLM (uses canvas visualMeta + user prompt + document text) with vision_used: false
-    const fallbackTextRes = await this.routeCompletion({
-      task: `${task}_text_fb`,
-      systemPrompt: sysC,
-      userPrompt: usrC,
-      localFallbackFn,
-      maxTokens,
-      temperature,
-      allowCache: false,
-      maxTotalMs: Math.max(6_000, maxTotalMs - (performance.now() - tStart)),
-      expectJson,
-    });
-    return {
-      ...fallbackTextRes,
-      vision_used: false,
-      tried_chain: [...tried, ...(fallbackTextRes.tried_chain || [])],
-    };
-  }
-
-  /**
-   * Optional 100% free-tier Gemini image-to-image after-decor preview.
-   * Strict no-op (returns null) unless ALLOW_PAID_OVERAGE === false, GEMINI_API_KEY is set,
-   * and daily in-memory free image edit count is below MAX_DAILY_FREE_IMAGE_EDITS.
-   */
-  async tryFreeGeminiAfterDecor({ image, stylePrompt = '' } = {}) {
-    this._rollDailyBudget();
-    if (ALLOW_PAID_OVERAGE !== false) return null;
-    if (!image?.mimeType || !image?.base64) return null;
-    if (this.dailyImageEditsUsed >= MAX_DAILY_FREE_IMAGE_EDITS) return null;
-    const spec = PROVIDER_REGISTRY.gemini_free;
-    const apiKey = this._resolveApiKey(spec);
-    if (!apiKey) return null;
-
-    const cleanStyle = redactAndSanitize(stylePrompt).cleaned.slice(0, 420);
-    const editPrompt = [
-      'Keep the exact original room/desk layout, camera angle, walls, window, and main furniture from this photo.',
-      'Style and decorate it cleanly in a cozy Korean aesthetic with tasteful items (lamp, small organizer, warm accents, plant, stationery).',
-      cleanStyle ? `User preferences: ${cleanStyle}` : 'Use soft pastel warm lighting.',
-      'Photorealistic, crisp, bright, no text watermark.',
-    ].join(' ');
-
-    const imageModels = ['gemini-2.0-flash-exp-image-generation', 'gemini-2.5-flash-image'];
-    for (const modelName of imageModels) {
-      const ep = `${spec.endpoint}/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 18_000);
-      try {
-        const resp = await fetch(ep, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  { text: editPrompt },
-                  { inline_data: { mime_type: image.mimeType, data: image.base64 } },
-                ],
-              },
-            ],
-            generationConfig: {
-              responseModalities: ['IMAGE', 'TEXT'],
-            },
-          }),
-        });
-        if (!resp.ok) continue;
-        const data = await resp.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const imgPart = parts.find((p) => p?.inlineData?.data || p?.inline_data?.data);
-        const inline = imgPart?.inlineData || imgPart?.inline_data;
-        if (inline?.data) {
-          this.dailyImageEditsUsed += 1;
-          const mime = inline.mimeType || inline.mime_type || 'image/png';
-          return {
-            url: `data:${mime};base64,${inline.data}`,
-            isAiEdited: true,
-            model: modelName,
-          };
-        }
-      } catch {
-        // Fall through silently to free concept preview
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-    return null;
   }
 }
 

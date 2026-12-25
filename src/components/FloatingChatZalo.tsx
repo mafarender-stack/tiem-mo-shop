@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   Copy,
-  FileText,
-  ImagePlus,
   Instagram,
   MessageCircle,
-  Paperclip,
   QrCode,
   Send,
   ShieldCheck,
@@ -15,8 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AiDocumentAttachment, AiImageAttachment, AiStatusResponse, AiVisualImage, InquiryItem, Product, ShopInfo } from '../types';
-import { prepareAiDocumentAttachment, prepareAiImageAttachment } from '../utils/imageCompress';
+import type { AiStatusResponse, InquiryItem, Product, ShopInfo } from '../types';
 import { tryBrowserKeylessAiChat } from '../utils/browserFreeAi';
 import { getOrCreateLiveRoomId, LIVE_ROOM_STORAGE_KEY } from '../utils/liveRoom';
 import {
@@ -90,10 +85,6 @@ interface AiMessage {
   role: 'user' | 'bot';
   text: string;
   matchedProducts?: Product[];
-  visualImages?: AiVisualImage[];
-  attachmentNotices?: string[];
-  attachedImageUrls?: string[];
-  attachedDocName?: string;
   model?: string;
 }
 
@@ -104,7 +95,7 @@ const QUICK_ZALO_CHIPS = [
 ];
 
 const QUICK_AI_PROMPTS = [
-  'Decor bàn học pastel, cho xem ảnh mẫu',
+  'Tư vấn skincare / quà tầm 300k',
   'Nhìn giỏ hàng của mình & phối thêm',
   'Kể câu đùa vui hoặc thả thính nhẹ đi!',
 ];
@@ -173,25 +164,7 @@ export function FloatingChatZalo({
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [liveModel, setLiveModel] = useState('');
-  const [zoomImage, setZoomImage] = useState<AiVisualImage | null>(null);
-  const [aiPendingImages, setAiPendingImages] = useState<AiImageAttachment[]>([]);
-  const [aiPendingDoc, setAiPendingDoc] = useState<AiDocumentAttachment | null>(null);
-  const [aiAttachBusy, setAiAttachBusy] = useState(false);
-  const aiImageInputRef = useRef<HTMLInputElement | null>(null);
-  const aiDocInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!zoomImage) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setZoomImage(null);
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [zoomImage]);
   const qrRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -427,69 +400,18 @@ export function FloatingChatZalo({
     );
   }
 
-  async function handleChatPickImages(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-    setAiAttachBusy(true);
-    try {
-      const remaining = Math.max(0, 2 - aiPendingImages.length);
-      if (remaining === 0) {
-        onToast('Gửi tối đa 2 ảnh mỗi lượt nha.');
-        return;
-      }
-      const next: AiImageAttachment[] = [];
-      for (const file of Array.from(fileList).slice(0, remaining)) {
-        next.push(await prepareAiImageAttachment(file));
-      }
-      setAiPendingImages((prev) => [...prev, ...next].slice(0, 2));
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Không xử lý được ảnh.');
-    } finally {
-      setAiAttachBusy(false);
-      if (aiImageInputRef.current) aiImageInputRef.current.value = '';
-    }
-  }
-
-  async function handleChatPickDoc(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-    setAiAttachBusy(true);
-    try {
-      const prepared = await prepareAiDocumentAttachment(fileList[0]);
-      setAiPendingDoc(prepared);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Không đọc được tài liệu.');
-    } finally {
-      setAiAttachBusy(false);
-      if (aiDocInputRef.current) aiDocInputRef.current.value = '';
-    }
-  }
-
   async function sendAiPrompt(promptText: string) {
     const clean = promptText.trim();
-    const sentImages = aiPendingImages;
-    const sentDoc = aiPendingDoc;
-    const hasUpload = sentImages.length > 0 || Boolean(sentDoc);
-    if ((!clean && !hasUpload) || aiLoading) return;
-
-    const displayText =
-      clean ||
-      (sentImages.length > 0 && sentDoc
-        ? `Xem ${sentImages.length} ảnh & file "${sentDoc.name}" tư vấn giúp mình nhé.`
-        : sentImages.length > 0
-          ? `Xem ${sentImages.length} ảnh này, tư vấn decor hoặc tìm mẫu tương tự giúp mình nhé.`
-          : `Đọc file "${sentDoc?.name}" và tư vấn giúp mình nhé.`);
+    if (!clean || aiLoading) return;
 
     const userMsg: AiMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
-      text: displayText,
-      attachedImageUrls: sentImages.map((i) => i.dataUrl),
-      attachedDocName: sentDoc?.name,
+      text: clean,
     };
     const nextHistory = [...aiMessages, userMsg];
     setAiMessages(nextHistory);
     setAiInput('');
-    setAiPendingImages([]);
-    setAiPendingDoc(null);
     setAiLoading(true);
 
     const cartForAi = aiCartItems || inquiryItems;
@@ -500,19 +422,6 @@ export function FloatingChatZalo({
         credentials: 'same-origin',
         body: JSON.stringify({
           message: clean,
-          images: sentImages.map((img) => ({
-            name: img.name,
-            dataUrl: img.dataUrl,
-            visualMeta: img.visualMeta,
-          })),
-          document: sentDoc
-            ? {
-                name: sentDoc.name,
-                mimeType: sentDoc.mimeType,
-                textContent: sentDoc.textContent,
-                base64Data: sentDoc.base64Data,
-              }
-            : null,
           history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
           cartItems: isAdmin
             ? []
@@ -534,9 +443,9 @@ export function FloatingChatZalo({
       let finalModel: string = data.model || '';
       const isServerAdmin = isAdmin || data.role === 'admin';
 
-      if (!isServerAdmin && !hasUpload && data.provider === 'tiemmo_local_rag') {
+      if (!isServerAdmin && data.provider === 'tiemmo_local_rag') {
         const browserAi = await tryBrowserKeylessAiChat({
-          message: displayText,
+          message: clean,
           history: nextHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
           products,
           cartItems: cartForAi,
@@ -559,8 +468,6 @@ export function FloatingChatZalo({
           role: 'bot',
           text: finalReply,
           matchedProducts: finalMatched,
-          visualImages: Array.isArray(data.visualImages) ? data.visualImages : [],
-          attachmentNotices: Array.isArray(data.attachmentNotices) ? data.attachmentNotices : [],
           model: finalModel,
         },
       ]);
@@ -1146,55 +1053,7 @@ export function FloatingChatZalo({
             <div className="ai-messages">
               {aiMessages.map((msg) => (
                 <div key={msg.id} className={`ai-bubble ${msg.role}`}>
-                  {msg.role === 'user' && ((msg.attachedImageUrls && msg.attachedImageUrls.length > 0) || msg.attachedDocName) && (
-                    <div className="ai-chat-sent-attach">
-                      {msg.attachedImageUrls?.map((u, idx) => (
-                        <img key={`${msg.id}-img-${idx}`} src={u} alt="Ảnh bạn gửi" className="ai-chat-sent-thumb" />
-                      ))}
-                      {msg.attachedDocName && (
-                        <span className="ai-chat-sent-doc">
-                          <FileText size={11} />
-                          <span>{msg.attachedDocName}</span>
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {msg.role === 'bot' && Array.isArray(msg.attachmentNotices) && msg.attachmentNotices.length > 0 && (
-                    <div className="ai-chat-notices">
-                      {msg.attachmentNotices.map((n, idx) => (
-                        <span key={`${idx}-${n}`}>{n}</span>
-                      ))}
-                    </div>
-                  )}
                   <div>{msg.text}</div>
-
-                  {msg.role === 'bot' && Array.isArray(msg.visualImages) && msg.visualImages.length > 0 && (
-                    <div className="ai-chat-visual-grid">
-                      {msg.visualImages.map((img, idx) => (
-                        <button
-                          key={`${img.url}-${idx}`}
-                          type="button"
-                          className="ai-chat-visual-btn"
-                          onClick={() => setZoomImage(img)}
-                          aria-label={`Phóng to ${img.caption || `ảnh gợi ý ${idx + 1}`}`}
-                        >
-                          <img
-                            src={img.url}
-                            alt={img.caption || `Ảnh gợi ý ${idx + 1}`}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              const el = e.currentTarget;
-                              if (!el.dataset.fb) {
-                                el.dataset.fb = '1';
-                                el.src = '/images/prod-tulip-lamp.jpg';
-                              }
-                            }}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   {msg.role === 'bot' && msg.matchedProducts && msg.matchedProducts.length > 0 && (
                     <div className="ai-matched-products">
@@ -1298,38 +1157,6 @@ export function FloatingChatZalo({
             </div>
           </div>
 
-          {(aiPendingImages.length > 0 || aiPendingDoc) && (
-            <div className="ai-chat-attach-strip">
-              {aiPendingImages.map((img) => (
-                <div key={img.id} className="ai-attach-thumb is-mini">
-                  <img src={img.dataUrl} alt={img.name} />
-                  <button
-                    type="button"
-                    className="ai-attach-remove"
-                    aria-label={`Xóa ảnh ${img.name}`}
-                    onClick={() => setAiPendingImages((prev) => prev.filter((x) => x.id !== img.id))}
-                  >
-                    <X size={10} />
-                  </button>
-                </div>
-              ))}
-              {aiPendingDoc && (
-                <span className="ai-attach-doc-chip is-mini">
-                  <FileText size={12} />
-                  <span>{aiPendingDoc.name}</span>
-                  <button
-                    type="button"
-                    className="ai-attach-doc-remove"
-                    aria-label={`Xóa file ${aiPendingDoc.name}`}
-                    onClick={() => setAiPendingDoc(null)}
-                  >
-                    <X size={10} />
-                  </button>
-                </span>
-              )}
-            </div>
-          )}
-
           <form
             className="ai-chat-form"
             onSubmit={(e) => {
@@ -1338,47 +1165,12 @@ export function FloatingChatZalo({
             }}
           >
             <input
-              ref={aiImageInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => void handleChatPickImages(e.target.files)}
-            />
-            <input
-              ref={aiDocInputRef}
-              type="file"
-              accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.json"
-              hidden
-              onChange={(e) => void handleChatPickDoc(e.target.files)}
-            />
-            <button
-              type="button"
-              className="ai-chat-icon-btn"
-              onClick={() => aiImageInputRef.current?.click()}
-              disabled={aiAttachBusy || aiPendingImages.length >= 2}
-              title="Thêm ảnh chụp (tối đa 2)"
-              aria-label="Thêm ảnh chụp cho AI"
-            >
-              <ImagePlus size={16} />
-            </button>
-            <button
-              type="button"
-              className="ai-chat-icon-btn"
-              onClick={() => aiDocInputRef.current?.click()}
-              disabled={aiAttachBusy}
-              title="Thêm tài liệu (.pdf, .docx, .xlsx, .txt)"
-              aria-label="Thêm tài liệu cho AI"
-            >
-              <Paperclip size={15} />
-            </button>
-            <input
               type="text"
               className="chat-input"
               placeholder={
                 isAdmin
-                  ? 'Hỏi AI, gửi ảnh hoặc file...'
-                  : 'Hỏi gì cũng đáp, gửi ảnh decor...'
+                  ? 'Hỏi AI ở chế độ Chủ shop (tóm tắt kho, viết caption IG, mẫu trả lời khách)...'
+                  : 'Hỏi gì cũng đáp — chọn đồ Hàn, soi giỏ hay tán gẫu...'
               }
               value={aiInput}
               onChange={(e) => setAiInput(e.target.value)}
@@ -1387,61 +1179,14 @@ export function FloatingChatZalo({
             <button
               type="submit"
               className="btn-primary"
-              style={{ padding: '10px 12px', borderRadius: '13px', flexShrink: 0 }}
-              disabled={aiLoading || aiAttachBusy || (!aiInput.trim() && aiPendingImages.length === 0 && !aiPendingDoc)}
+              style={{ padding: '10px 14px', borderRadius: '13px' }}
+              disabled={aiLoading || !aiInput.trim()}
               aria-label="Gửi cho AI"
             >
               <Send size={15} />
             </button>
           </form>
         </>
-      )}
-
-      {zoomImage && typeof document !== 'undefined' && createPortal(
-        <div
-          className="lightbox-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Phóng to ảnh gợi ý"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setZoomImage(null);
-          }}
-        >
-          <div className="ai-lightbox-card">
-            <button
-              type="button"
-              className="modal-close"
-              onClick={() => setZoomImage(null)}
-              aria-label="Đóng ảnh"
-            >
-              <X size={18} />
-            </button>
-            <img
-              src={zoomImage.url}
-              alt={zoomImage.caption || 'Ảnh gợi ý tham khảo'}
-              className="ai-lightbox-img"
-              referrerPolicy="no-referrer"
-            />
-            <div className="ai-lightbox-foot">
-              <span>{zoomImage.caption || 'Ảnh gợi ý tham khảo ý tưởng'}</span>
-              <button
-                type="button"
-                className="btn-zalo-card"
-                onClick={() => {
-                  const cap = zoomImage.caption || 'mẫu tham khảo';
-                  setZoomImage(null);
-                  onDraftNoteChange(`Mình thích mẫu "${cap}" từ Trợ lý AI — nhờ ${igDisplay} tìm & pick đồ tương tự tại Hàn giúp mình nhé!`);
-                  onTabChange('zalo');
-                  onToast('Đã chuyển yêu cầu tìm mẫu sang khung gửi Instagram!');
-                }}
-              >
-                <Instagram size={15} />
-                <span>Nhờ AIN tìm &amp; pick mẫu giống ảnh này</span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
       )}
     </aside>
   );
