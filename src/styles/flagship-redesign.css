@@ -302,22 +302,23 @@ main {
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: 1.6px;
   opacity: 0;
   z-index: 3;
   background: conic-gradient(
     from var(--la, 0deg),
-    rgba(255, 255, 255, 0.95) 0deg,
-    rgba(255, 178, 198, 0.72) 55deg,
-    rgba(255, 255, 255, 0.18) 140deg,
-    rgba(225, 43, 74, 0.35) 220deg,
-    rgba(255, 255, 255, 0.95) 360deg
+    rgba(255, 255, 255, 1) 0deg,
+    rgba(255, 160, 190, 0.92) 48deg,
+    rgba(255, 224, 236, 0.45) 118deg,
+    rgba(225, 43, 74, 0.62) 208deg,
+    rgba(255, 198, 218, 0.85) 288deg,
+    rgba(255, 255, 255, 1) 360deg
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  transition: opacity 0.24s ease;
+  transition: opacity 0.22s ease;
 }
 
 [data-liquid]::after {
@@ -329,12 +330,13 @@ main {
   opacity: 0;
   z-index: 1;
   background: radial-gradient(
-    260px circle at var(--lx, 50%) var(--ly, 0%),
-    rgba(255, 255, 255, 0.46) 0%,
-    rgba(255, 210, 222, 0.14) 38%,
-    transparent 68%
+    300px circle at var(--lx, 50%) var(--ly, 0%),
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 196, 216, 0.24) 36%,
+    rgba(225, 43, 74, 0.06) 56%,
+    transparent 72%
   );
-  transition: opacity 0.22s ease;
+  transition: opacity 0.2s ease;
 }
 
 [data-liquid].is-liquid-hover::before,
@@ -4890,6 +4892,405 @@ main {
   }
 }
 
+/* ================= SITE-WIDE CINEMA-GRADE LIQUID GLASS SUITE ================= */
+@keyframes ain-ripple-burst {
+  from {
+    transform: scale(0.08);
+    opacity: 0.62;
+  }
+  to {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.ain-liquid-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 178, 202, 0.36) 48%,
+    rgba(225, 43, 74, 0) 74%
+  );
+  animation: ain-ripple-burst 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Vivid Hero Glare + Halo Elevation */
+.macos-showcase-frame.is-tilting,
+.macos-showcase-frame:hover {
+  box-shadow:
+    0 0 0 1px rgba(225, 43, 74, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 34px 72px -18px rgba(176, 20, 48, 0.42),
+    0 0 42px -16px rgba(240, 61, 94, 0.28);
+}
+
+.macos-showcase-glare {
+  background: radial-gradient(
+    circle 310px at var(--lx, 50%) var(--ly, 50%),
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 198, 220, 0.26) 36%,
+    rgba(225, 43, 74, 0.08) 54%,
+    transparent 74%
+  );
+}
+
+/* Auto-Magnetic Primary CTAs Site-Wide (.btn-primary, .btn-zalo-card) */
+.btn-primary,
+.btn-zalo-card {
+  position: relative;
+  overflow: hidden;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.18s ease,
+    box-shadow 0.26s ease;
+}
+
+.btn-primary.is-magnetic-active,
+.btn-zalo-card.is-magnetic-active {
+  transition: transform 0.08s linear, filter 0.18s ease, box-shadow 0.22s ease;
+}
+
+.btn-primary::after,
+.btn-zalo-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.42) 46%,
+    rgba(255, 255, 255, 0.12) 58%,
+    transparent 76%
+  );
+  transform: translateX(-135%);
+  transition: transform 0.66s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+.btn-primary:hover::after,
+.btn-zalo-card:hover::after,
+.btn-primary.is-liquid-hover::after,
+.btn-zalo-card.is-liquid-hover::after {
+  transform: translateX(135%);
+}
+
+.btn-primary:hover,
+.btn-zalo-card:hover {
+  transform: translate3d(var(--mx, 0px), calc(var(--my, 0px) - 2px), 0) scale(1.03);
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.56),
+    0 18px 34px -10px rgba(200, 29, 58, 0.58);
+}
+
+.btn-primary svg,
+.btn-zalo-card svg {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn-primary:hover svg,
+.btn-zalo-card:hover svg {
+  transform: scale(1.18) rotate(-7deg);
+}
+
+.btn-primary:active,
+.btn-zalo-card:active {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0) scale(0.96);
+  transition-duration: 0.08s;
+}
+
+/* Tactile Secondary Buttons, Filter Pills & Store Badges */
+.btn-pick-card,
+.btn-compare-card,
+.studio-chip,
+.quick-msg-chip,
+.mobile-cat-pill,
+.recent-viewed-chip,
+.flagship-reset-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.22s ease,
+    color 0.18s ease;
+}
+
+.btn-pick-card:hover,
+.btn-compare-card:hover,
+.studio-chip:hover,
+.quick-msg-chip:hover,
+.mobile-cat-pill:hover,
+.recent-viewed-chip:hover,
+.flagship-reset-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  border-color: rgba(200, 29, 58, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 22px -12px rgba(176, 20, 48, 0.34);
+}
+
+.btn-pick-card:active,
+.btn-compare-card:active,
+.studio-chip:active,
+.quick-msg-chip:active,
+.mobile-cat-pill:active,
+.recent-viewed-chip:active,
+.flagship-reset-btn:active {
+  transform: scale(0.95);
+  transition-duration: 0.08s;
+}
+
+.wishlist-heart-btn {
+  transition:
+    transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.2s ease,
+    box-shadow 0.22s ease,
+    color 0.2s ease;
+}
+
+.wishlist-heart-btn:hover {
+  transform: scale(1.16) rotate(-6deg);
+  box-shadow: 0 10px 22px -8px rgba(200, 29, 58, 0.48);
+}
+
+.wishlist-heart-btn:active {
+  transform: scale(0.9);
+}
+
+/* Product Cards, Combo Cards & Proof Gallery — Vivid 3D Glass Lift + Media Sheen */
+.flagship-gallery-col .product-card,
+.combo-card,
+.proof-gallery-card {
+  transform-style: preserve-3d;
+}
+
+.flagship-gallery-col .product-card:hover,
+.flagship-gallery-col .product-card.is-tilting,
+.combo-card:hover,
+.combo-card.is-tilting,
+.proof-gallery-card:hover,
+.proof-gallery-card.is-tilting {
+  box-shadow:
+    0 0 0 1px rgba(225, 43, 74, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 26px 52px -18px rgba(164, 20, 48, 0.36),
+    0 0 28px -12px rgba(240, 61, 94, 0.22);
+}
+
+.product-thumb-frame,
+.combo-card .combo-media-wrap,
+.proof-media-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.product-thumb-frame img,
+.combo-card .combo-media-wrap img,
+.proof-media-box img {
+  transition: transform 0.54s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+  will-change: transform;
+}
+
+.product-card:hover .product-thumb-frame img,
+.product-card.is-tilting .product-thumb-frame img,
+.combo-card:hover .combo-media-wrap img,
+.combo-card.is-tilting .combo-media-wrap img,
+.proof-gallery-card:hover .proof-media-box img,
+.proof-gallery-card.is-tilting .proof-media-box img {
+  transform: scale(1.075);
+  filter: saturate(1.06) brightness(1.03);
+}
+
+.proof-media-box::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.42) 48%,
+    rgba(255, 210, 224, 0.14) 58%,
+    transparent 76%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 2;
+}
+
+.proof-gallery-card:hover .proof-media-box::after,
+.proof-gallery-card.is-tilting .proof-media-box::after {
+  transform: translateX(130%);
+}
+
+.product-badge,
+.combo-badge,
+.combo-save-pill,
+.proof-store-tag {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
+}
+
+.product-card:hover .product-badge,
+.combo-card:hover .combo-badge,
+.combo-card:hover .combo-save-pill,
+.proof-gallery-card:hover .proof-store-tag {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 10px 20px -10px rgba(176, 20, 48, 0.45);
+}
+
+/* Trust Pillars & How-To-Buy Steps — Glowing Ruby Morph on Hover/Touch */
+.trust-pillar-card,
+.how-step-card {
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.24s ease;
+}
+
+.trust-pillar-card:hover,
+.trust-pillar-card.is-tilting,
+.how-step-card:hover,
+.how-step-card.is-tilting {
+  border-color: rgba(225, 43, 74, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(225, 43, 74, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 24px 48px -18px rgba(164, 20, 48, 0.34);
+}
+
+.trust-pillar-icon,
+.step-badge {
+  transition:
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.26s ease,
+    color 0.22s ease,
+    box-shadow 0.28s ease;
+}
+
+.trust-pillar-card:hover .trust-pillar-icon,
+.trust-pillar-card.is-tilting .trust-pillar-icon {
+  transform: scale(1.16) rotate(-7deg);
+  background: linear-gradient(135deg, #E82D50 0%, #B41432 100%);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 12px 24px -6px rgba(200, 29, 58, 0.56);
+}
+
+.how-step-card:hover .step-badge,
+.how-step-card.is-tilting .step-badge {
+  transform: scale(1.16) rotate(-6deg);
+  box-shadow:
+    0 0 0 5px rgba(225, 43, 74, 0.16),
+    0 12px 26px -8px rgba(200, 29, 58, 0.58);
+}
+
+.trust-pillar-card h3,
+.how-step-card h3 {
+  transition: color 0.22s ease;
+}
+
+.trust-pillar-card:hover h3,
+.trust-pillar-card.is-tilting h3,
+.how-step-card:hover h3,
+.how-step-card.is-tilting h3 {
+  color: var(--fl-accent-deep);
+}
+
+/* FAQ Cards — Rosy Hover Glide */
+.faq-item {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.24s ease,
+    background 0.22s ease;
+}
+
+.faq-item:hover {
+  border-color: rgba(225, 43, 74, 0.28);
+  box-shadow: 0 12px 26px -16px rgba(176, 20, 48, 0.3);
+}
+
+.faq-item.is-open {
+  border-color: rgba(225, 43, 74, 0.34);
+  box-shadow: 0 16px 32px -18px rgba(176, 20, 48, 0.34);
+}
+
+.faq-trigger span {
+  transition: transform 0.22s ease, color 0.2s ease;
+}
+
+.faq-trigger:hover span {
+  transform: translateX(4px);
+  color: var(--fl-accent-deep);
+}
+
+/* Dark Mode Luminous Crystal Boost */
+:root[data-theme='dark'] [data-liquid]::before {
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--la, 0deg),
+    rgba(255, 224, 236, 0.92) 0deg,
+    rgba(240, 61, 94, 0.85) 55deg,
+    rgba(255, 255, 255, 0.16) 140deg,
+    rgba(255, 148, 178, 0.65) 225deg,
+    rgba(255, 224, 236, 0.92) 360deg
+  );
+}
+
+:root[data-theme='dark'] [data-liquid]::after {
+  background: radial-gradient(
+    300px circle at var(--lx, 50%) var(--ly, 0%),
+    rgba(255, 178, 202, 0.24) 0%,
+    rgba(240, 61, 94, 0.12) 40%,
+    transparent 72%
+  );
+}
+
+:root[data-theme='dark'] .trust-pillar-card:hover h3,
+:root[data-theme='dark'] .trust-pillar-card.is-tilting h3,
+:root[data-theme='dark'] .how-step-card:hover h3,
+:root[data-theme='dark'] .how-step-card.is-tilting h3,
+:root[data-theme='dark'] .faq-trigger:hover span {
+  color: #FFD0DC;
+}
+
+:root[data-theme='dark'] .trust-pillar-card:hover,
+:root[data-theme='dark'] .trust-pillar-card.is-tilting,
+:root[data-theme='dark'] .how-step-card:hover,
+:root[data-theme='dark'] .how-step-card.is-tilting,
+:root[data-theme='dark'] .flagship-gallery-col .product-card:hover,
+:root[data-theme='dark'] .flagship-gallery-col .product-card.is-tilting,
+:root[data-theme='dark'] .combo-card:hover,
+:root[data-theme='dark'] .combo-card.is-tilting,
+:root[data-theme='dark'] .proof-gallery-card:hover,
+:root[data-theme='dark'] .proof-gallery-card.is-tilting {
+  border-color: rgba(255, 180, 202, 0.34);
+  box-shadow:
+    0 0 0 1px rgba(240, 61, 94, 0.28),
+    0 26px 54px -18px rgba(0, 0, 0, 0.72),
+    0 0 36px -14px rgba(240, 61, 94, 0.28);
+}
+
+:root[data-theme='dark'] .btn-pick-card:hover,
+:root[data-theme='dark'] .studio-chip:hover,
+:root[data-theme='dark'] .quick-msg-chip:hover,
+:root[data-theme='dark'] .mobile-cat-pill:hover,
+:root[data-theme='dark'] .recent-viewed-chip:hover {
+  border-color: rgba(255, 186, 206, 0.42);
+  box-shadow: 0 10px 24px -12px rgba(240, 61, 94, 0.42);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .liquid-orb-bg,
   .macos-nav-lens,
@@ -4902,6 +5303,10 @@ main {
   .faq-accordion,
   .faq-chevron,
   .combo-card .combo-media-wrap::after,
+  .proof-media-box::after,
+  .btn-primary::after,
+  .btn-zalo-card::after,
+  .ain-liquid-ripple,
   .macos-dock-item,
   .macos-dock-item.is-bouncing,
   .macos-notif-dot,
@@ -4921,6 +5326,8 @@ main {
   .macos-glass-dock,
   .macos-love-ribbon-lens,
   .macos-love-ribbon-icon,
+  .trust-pillar-icon,
+  .step-badge,
   [data-reveal] {
     animation: none !important;
     transition: none !important;

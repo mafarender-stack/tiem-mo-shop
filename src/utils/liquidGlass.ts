@@ -1,14 +1,20 @@
 /**
- * Lightweight macOS Tahoe 26 Liquid Glass Optical Engine.
+ * Cinema-grade macOS Tahoe 26 Liquid Glass Optical Engine.
  * - Single rAF-throttled pointermove + passive touch listener (ZERO React re-renders).
  * - Computes:
  *   1) --lx/--ly (%) specular hotspot & --la (deg) conic prismatic rim angle on [data-liquid]
- *   2) 3D perspective micro-tilt (--rx/--ry) + normalized parallax (--px/--py) on [data-tilt]
- *   3) Tactile magnetic pull (--mx/--my) on [data-magnetic] buttons & pills
+ *   2) 3D perspective tilt (--rx/--ry) + normalized parallax (--px/--py) on [data-tilt]
+ *      (hero: ±7.2deg, soft cards/pillars/steps: ±4.4deg)
+ *   3) Tactile auto-magnetic pull (--mx/--my) on all primary CTAs & [data-magnetic]
+ *   4) 60fps Liquid Glass click/tap ripple on buttons, chips, pills & ribbon cards
  * - Works smoothly on Desktop mouse AND Mobile touch-scrub without blocking scroll.
  * - Provides installScrollReveal() using IntersectionObserver + MutationObserver
  *   with a safety fallback so elements never stay hidden.
  */
+const MAGNETIC_SELECTOR = '[data-magnetic], .macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card';
+const RIPPLE_SELECTOR =
+  '.macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card, .btn-pick-card, .studio-chip, .quick-msg-chip, .mobile-cat-pill, .macos-love-ribbon-item, .wishlist-heart-btn, .macos-window-badge-btn, .recent-viewed-chip';
+
 export function installLiquidSpecular(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
@@ -68,7 +74,7 @@ export function installLiquidSpecular(): () => void {
       lastLiquidEl = null;
     }
 
-    // 2. Smooth 3D perspective tilt + normalized parallax coords on [data-tilt]
+    // 2. Vivid 3D perspective tilt + normalized parallax coords on [data-tilt]
     const tiltEl = pendingTilt;
     if (lastTiltEl && lastTiltEl !== tiltEl) {
       resetTilt(lastTiltEl);
@@ -77,7 +83,7 @@ export function installLiquidSpecular(): () => void {
       const rect = tiltEl.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         const mode = tiltEl.getAttribute('data-tilt');
-        const maxDeg = mode === 'hero' ? 5.5 : 2.4;
+        const maxDeg = mode === 'hero' ? 7.2 : 4.4;
         const nx = (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2);
         const ny = (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2);
         const clampedX = Math.max(-1, Math.min(1, nx));
@@ -95,7 +101,7 @@ export function installLiquidSpecular(): () => void {
       lastTiltEl = null;
     }
 
-    // 3. Tactile magnetic pull on [data-magnetic]
+    // 3. Auto-magnetic pull on primary CTAs & [data-magnetic]
     const magEl = pendingMagnetic;
     if (lastMagneticEl && lastMagneticEl !== magEl) {
       resetMagnetic(lastMagneticEl);
@@ -105,7 +111,7 @@ export function installLiquidSpecular(): () => void {
       if (rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2)));
         const ny = Math.max(-1, Math.min(1, (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2)));
-        magEl.style.setProperty('--mx', `${(nx * 4.5).toFixed(2)}px`);
+        magEl.style.setProperty('--mx', `${(nx * 5.0).toFixed(2)}px`);
         magEl.style.setProperty('--my', `${(ny * 3.5).toFixed(2)}px`);
       }
       if (lastMagneticEl !== magEl) {
@@ -121,7 +127,7 @@ export function installLiquidSpecular(): () => void {
     const el = rawTarget instanceof Element ? rawTarget : null;
     pendingLiquid = el ? el.closest<HTMLElement>('[data-liquid]') : null;
     pendingTilt = el ? el.closest<HTMLElement>('[data-tilt]') : null;
-    pendingMagnetic = el ? el.closest<HTMLElement>('[data-magnetic]') : null;
+    pendingMagnetic = el ? el.closest<HTMLElement>(MAGNETIC_SELECTOR) : null;
     pendingX = clientX;
     pendingY = clientY;
     if (!rafId) {
@@ -139,6 +145,33 @@ export function installLiquidSpecular(): () => void {
     if (!t) return;
     const hit = document.elementFromPoint(t.clientX, t.clientY);
     scheduleFromPoint(hit, t.clientX, t.clientY);
+  };
+
+  // 4. Tactile 60fps Liquid Glass Click/Tap Ripple
+  const onPointerDown = (e: PointerEvent) => {
+    const raw = e.target;
+    if (!(raw instanceof Element)) return;
+    const host = raw.closest<HTMLElement>(RIPPLE_SELECTOR);
+    if (!host || host.hasAttribute('disabled')) return;
+    const rect = host.getBoundingClientRect();
+    if (rect.width < 12 || rect.height < 12) return;
+
+    const cs = window.getComputedStyle(host);
+    if (cs.position === 'static') host.style.position = 'relative';
+    if (cs.overflow === 'visible') host.style.overflow = 'hidden';
+
+    const size = Math.max(rect.width, rect.height) * 1.15;
+    const ripple = document.createElement('span');
+    ripple.className = 'ain-liquid-ripple';
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+    host.appendChild(ripple);
+
+    const cleanup = () => ripple.remove();
+    ripple.addEventListener('animationend', cleanup, { once: true });
+    window.setTimeout(cleanup, 650);
   };
 
   const resetAll = () => {
@@ -160,6 +193,7 @@ export function installLiquidSpecular(): () => void {
   };
 
   document.addEventListener('pointermove', onPointerMove, { passive: true });
+  document.addEventListener('pointerdown', onPointerDown, { passive: true });
   document.addEventListener('pointerleave', resetAll, { passive: true });
   document.addEventListener('touchstart', onTouchSample, { passive: true });
   document.addEventListener('touchmove', onTouchSample, { passive: true });
@@ -169,6 +203,7 @@ export function installLiquidSpecular(): () => void {
 
   return () => {
     document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerdown', onPointerDown);
     document.removeEventListener('pointerleave', resetAll);
     document.removeEventListener('touchstart', onTouchSample);
     document.removeEventListener('touchmove', onTouchSample);
@@ -219,7 +254,6 @@ export function installScrollReveal(): () => void {
     document.querySelectorAll<HTMLElement>('[data-reveal]:not(.is-revealed)').forEach((el) => {
       if (observed.has(el)) return;
       const rect = el.getBoundingClientRect();
-      // Reveal immediately if already inside or above the viewport on load/switch
       if (rect.top < vh * 1.04) {
         el.classList.add('is-revealed');
         return;
@@ -241,7 +275,6 @@ export function installScrollReveal(): () => void {
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
-  // Safety fallback so dynamically rendered or slow-layout items never stay hidden
   const safetyTimer = window.setInterval(() => {
     const vh = window.innerHeight || 900;
     document.querySelectorAll<HTMLElement>('[data-reveal]:not(.is-revealed)').forEach((el) => {
