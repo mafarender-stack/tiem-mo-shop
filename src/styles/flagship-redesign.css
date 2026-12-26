@@ -349,13 +349,18 @@ main {
 
 /* Smooth 3D micro-tilt (separate transform property composes with [data-reveal] translate) */
 [data-tilt] {
-  transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  transform: perspective(1050px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
   will-change: transform;
 }
 
 [data-tilt].is-tilting {
-  transition: transform 0.1s linear, box-shadow 0.22s ease;
+  transition: transform 0.08s linear, box-shadow 0.24s ease;
+}
+
+[data-magnetic] {
+  --mx: 0px;
+  --my: 0px;
 }
 
 /* Apple Keynote Scroll-Reveal Choreography */
@@ -901,6 +906,29 @@ main {
   font-weight: 500;
   color: var(--fl-muted);
   max-width: 100%;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease, color 0.2s ease;
+  cursor: default;
+}
+
+.macos-love-pill.is-magnetic-active {
+  transition: transform 0.08s linear, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.macos-love-pill:hover,
+.macos-love-pill.is-liquid-hover {
+  transform: translate3d(var(--mx, 0px), calc(var(--my, 0px) - 2px), 0);
+  border-color: rgba(200, 29, 58, 0.32);
+  color: var(--fl-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 12px 26px -14px rgba(176, 20, 48, 0.32);
+}
+
+.macos-love-pill:hover .flagship-live-dot,
+.macos-love-pill.is-liquid-hover .flagship-live-dot {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 5px rgba(32, 157, 86, 0.2);
 }
 
 .macos-love-kicker-serif {
@@ -932,10 +960,17 @@ main {
   font-size: clamp(32px, 3.5vw, 48px);
   line-height: 1.08;
   letter-spacing: -0.04em;
-  background: linear-gradient(135deg, #2A1017 0%, #9E142D 58%, #E12B4A 100%);
+  background: linear-gradient(120deg, #2A1017 0%, #9E142D 38%, #F03D5E 56%, #9E142D 76%, #2A1017 100%);
+  background-size: 200% 100%;
+  background-position: 0% 50%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  transition: background-position 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.macos-hero-title:hover {
+  background-position: 100% 50%;
 }
 
 @media (min-width: 981px) {
@@ -962,6 +997,8 @@ main {
 }
 
 .macos-btn-primary {
+  position: relative;
+  overflow: hidden;
   height: 46px;
   padding: 0 24px;
   border-radius: 999px;
@@ -976,18 +1013,59 @@ main {
   align-items: center;
   gap: 8px;
   cursor: pointer;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.48),
     0 14px 28px -12px rgba(200, 29, 58, 0.54);
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease, box-shadow 0.22s ease;
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease, box-shadow 0.24s ease;
 }
 
-.macos-btn-primary:hover {
-  transform: translateY(-2px) scale(1.02);
+.macos-btn-primary.is-magnetic-active {
+  transition: transform 0.08s linear, filter 0.18s ease, box-shadow 0.22s ease;
+}
+
+.macos-btn-sheen {
+  position: absolute !important;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.38) 46%,
+    rgba(255, 255, 255, 0.14) 56%,
+    transparent 74%
+  );
+  transform: translateX(-130%);
+  pointer-events: none;
+  z-index: 2;
+  transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.macos-btn-primary svg {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.macos-btn-primary:hover,
+.macos-btn-primary.is-liquid-hover {
+  transform: translate3d(var(--mx, 0px), calc(var(--my, 0px) - 2.5px), 0) scale(1.025);
   filter: brightness(1.06);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 18px 34px -12px rgba(200, 29, 58, 0.62);
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    0 20px 38px -12px rgba(200, 29, 58, 0.68);
+}
+
+.macos-btn-primary:hover .macos-btn-sheen,
+.macos-btn-primary.is-liquid-hover .macos-btn-sheen {
+  transform: translateX(130%);
+}
+
+.macos-btn-primary:hover svg,
+.macos-btn-primary.is-liquid-hover svg {
+  transform: scale(1.22) rotate(-8deg);
+}
+
+.macos-btn-primary:active {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0) scale(0.965);
+  transition-duration: 0.08s;
 }
 
 .macos-btn-glass {
@@ -1003,11 +1081,36 @@ main {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease, border-color 0.22s ease, color 0.2s ease;
 }
 
-.macos-btn-glass:hover {
-  transform: translateY(-2px);
+.macos-btn-glass.is-magnetic-active {
+  transition: transform 0.08s linear, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.macos-btn-glass svg {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.macos-btn-glass:hover,
+.macos-btn-glass.is-liquid-hover {
+  transform: translate3d(var(--mx, 0px), calc(var(--my, 0px) - 2.5px), 0) scale(1.02);
+  color: var(--fl-accent-deep);
+  border-color: rgba(200, 29, 58, 0.32);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 14px 28px -14px rgba(176, 20, 48, 0.3);
+}
+
+.macos-btn-glass:hover svg,
+.macos-btn-glass.is-liquid-hover svg {
+  transform: translate(3px, -3px) scale(1.1);
+}
+
+.macos-btn-glass:active {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0) scale(0.965);
+  transition-duration: 0.08s;
 }
 
 /* ================= SCULPTED macOS WINDOW CHROME (CLEAN NO-DOTS) ================= */
@@ -1018,6 +1121,15 @@ main {
 .macos-showcase-frame {
   border-radius: 26px;
   padding: 0 8px 8px;
+  transform-style: preserve-3d;
+}
+
+.macos-showcase-frame.is-tilting,
+.macos-showcase-frame:hover {
+  box-shadow:
+    0 0 0 1px rgba(200, 29, 58, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 28px 60px -20px rgba(158, 22, 48, 0.34);
 }
 
 .macos-window-titlebar {
@@ -1084,6 +1196,37 @@ main {
   height: 100%;
   object-fit: cover;
   display: block;
+  transform: scale(1.02) translate3d(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -6px), 0);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
+  will-change: transform;
+}
+
+.macos-showcase-frame.is-tilting .macos-showcase-photo,
+.macos-showcase-frame:hover .macos-showcase-photo {
+  transform: scale(1.055) translate3d(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -8px), 0);
+  filter: saturate(1.06) brightness(1.03);
+  transition: transform 0.12s linear, filter 0.25s ease;
+}
+
+.macos-showcase-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle 260px at var(--lx, 50%) var(--ly, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 214, 226, 0.18) 38%,
+    transparent 70%
+  );
+  mix-blend-mode: soft-light;
+  transition: opacity 0.28s ease;
+}
+
+.macos-showcase-frame.is-tilting .macos-showcase-glare,
+.macos-showcase-frame:hover .macos-showcase-glare {
+  opacity: 1;
 }
 
 .macos-love-seal {
@@ -1105,6 +1248,26 @@ main {
     inset 0 1px 0 #FFFFFF,
     0 8px 20px -10px rgba(138, 22, 46, 0.28);
   pointer-events: none;
+  transform: translate3d(calc(var(--px, 0) * 8px), calc(var(--py, 0) * 6px), 0);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+}
+
+.macos-love-seal svg {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.macos-showcase-frame.is-tilting .macos-love-seal,
+.macos-showcase-frame:hover .macos-love-seal {
+  transform: translate3d(calc(var(--px, 0) * 10px), calc(var(--py, 0) * 7px - 2px), 0) scale(1.03);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 14px 26px -10px rgba(176, 20, 48, 0.38);
+  transition: transform 0.12s linear, box-shadow 0.22s ease;
+}
+
+.macos-showcase-frame.is-tilting .macos-love-seal svg,
+.macos-showcase-frame:hover .macos-love-seal svg {
+  transform: scale(1.22) rotate(-8deg);
 }
 
 .macos-love-seal span {
@@ -1120,7 +1283,8 @@ main {
   position: absolute;
   left: 50%;
   bottom: 16px;
-  transform: translateX(-50%);
+  z-index: 3;
+  transform: translate3d(calc(-50% + var(--px, 0) * 7px), calc(var(--py, 0) * 4px), 0);
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -1130,6 +1294,17 @@ main {
   font-weight: 600;
   white-space: nowrap;
   max-width: calc(100% - 28px);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+
+.macos-showcase-frame.is-tilting .macos-glass-dock,
+.macos-showcase-frame:hover .macos-glass-dock {
+  transform: translate3d(calc(-50% + var(--px, 0) * 9px), calc(var(--py, 0) * 4px - 3px), 0) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.99);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 18px 34px -12px rgba(158, 22, 48, 0.38);
+  transition: transform 0.12s linear, box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
 .macos-glass-dock-warm {
@@ -1150,28 +1325,66 @@ main {
   background: rgba(200, 29, 58, 0.55);
 }
 
-/* Single-Row Loving Care Liquid Glass Ribbon */
+/* Single-Row Loving Care Liquid Glass Ribbon with Sliding Lens */
 .macos-love-ribbon {
+  position: relative;
   margin-top: 18px;
-  border-radius: 20px;
-  padding: 12px 18px;
+  border-radius: 22px;
+  padding: 8px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.macos-love-ribbon-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(255, 232, 239, 0.82) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 0 0 1px rgba(200, 29, 58, 0.14),
+    0 12px 26px -14px rgba(176, 20, 48, 0.34);
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+  will-change: transform, width, height, opacity;
 }
 
 .macos-love-ribbon-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding-right: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
   border-right: 1px solid var(--fl-line);
+  cursor: default;
+  outline: none;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
 }
 
 .macos-love-ribbon-item:last-child {
-  padding-right: 0;
   border-right: none;
+}
+
+.macos-love-ribbon-item.is-active,
+.macos-love-ribbon-item:hover {
+  transform: translateY(-2px);
+  border-right-color: transparent;
 }
 
 .macos-love-ribbon-icon {
@@ -1188,6 +1401,22 @@ main {
   box-shadow:
     inset 0 1px 0 #FFFFFF,
     0 6px 14px -8px rgba(200, 29, 58, 0.34);
+  transition:
+    transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.24s ease,
+    color 0.22s ease,
+    box-shadow 0.26s ease;
+}
+
+.macos-love-ribbon-item.is-active .macos-love-ribbon-icon,
+.macos-love-ribbon-item:hover .macos-love-ribbon-icon {
+  transform: scale(1.14) rotate(-6deg);
+  background: linear-gradient(135deg, #E82D50 0%, #B41432 100%);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 10px 22px -6px rgba(200, 29, 58, 0.58);
 }
 
 .macos-love-ribbon-copy {
@@ -1203,6 +1432,12 @@ main {
   color: var(--fl-ink);
   letter-spacing: -0.01em;
   line-height: 1.25;
+  transition: color 0.2s ease;
+}
+
+.macos-love-ribbon-item.is-active .macos-love-ribbon-copy strong,
+.macos-love-ribbon-item:hover .macos-love-ribbon-copy strong {
+  color: var(--fl-accent-deep);
 }
 
 .macos-love-ribbon-copy span {
@@ -3173,6 +3408,50 @@ main {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
+:root[data-theme='dark'] .macos-love-ribbon-lens {
+  background: linear-gradient(145deg, rgba(240, 61, 94, 0.24) 0%, rgba(62, 26, 38, 0.82) 100%);
+  border-color: rgba(255, 200, 214, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 236, 0.24),
+    0 12px 26px -14px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme='dark'] .macos-love-ribbon-item.is-active .macos-love-ribbon-copy strong,
+:root[data-theme='dark'] .macos-love-ribbon-item:hover .macos-love-ribbon-copy strong {
+  color: #FFD0DC;
+}
+
+:root[data-theme='dark'] .macos-love-ribbon-item.is-active .macos-love-ribbon-icon,
+:root[data-theme='dark'] .macos-love-ribbon-item:hover .macos-love-ribbon-icon {
+  background: linear-gradient(135deg, #F03D5E 0%, #B81737 100%);
+  color: #FFFFFF;
+}
+
+:root[data-theme='dark'] .macos-btn-glass:hover,
+:root[data-theme='dark'] .macos-btn-glass.is-liquid-hover {
+  color: #FFDCE6;
+  border-color: rgba(255, 196, 212, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 235, 240, 0.25),
+    0 14px 30px -14px rgba(240, 61, 94, 0.38);
+}
+
+:root[data-theme='dark'] .macos-love-pill:hover,
+:root[data-theme='dark'] .macos-love-pill.is-liquid-hover {
+  color: #FFF2F5;
+  border-color: rgba(255, 196, 212, 0.36);
+}
+
+:root[data-theme='dark'] .macos-showcase-glare {
+  background: radial-gradient(
+    circle 260px at var(--lx, 50%) var(--ly, 50%),
+    rgba(255, 215, 226, 0.26) 0%,
+    rgba(240, 61, 94, 0.14) 40%,
+    transparent 72%
+  );
+  mix-blend-mode: screen;
+}
+
 :root[data-theme='dark'] .flagship-gallery-col .product-card,
 :root[data-theme='dark'] .modal-card,
 :root[data-theme='dark'] .combo-card,
@@ -4634,6 +4913,14 @@ main {
   [data-liquid]::before,
   [data-liquid]::after,
   [data-tilt],
+  [data-magnetic],
+  .macos-btn-sheen,
+  .macos-showcase-photo,
+  .macos-showcase-glare,
+  .macos-love-seal,
+  .macos-glass-dock,
+  .macos-love-ribbon-lens,
+  .macos-love-ribbon-icon,
   [data-reveal] {
     animation: none !important;
     transition: none !important;

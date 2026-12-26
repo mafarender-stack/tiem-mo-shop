@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Clock, Gift, Heart, PackageCheck, Receipt } from 'lucide-react';
 import type { Product, SeasonId, ShopInfo } from '../types';
 
@@ -36,6 +37,14 @@ const CARE_PROMISES = [
   },
 ];
 
+interface LensBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visible: boolean;
+}
+
 export function Hero({
   shop,
   featuredProducts = [],
@@ -44,6 +53,50 @@ export function Hero({
 }: HeroProps) {
   const igHandle = shop.handle || '@ain2026_';
   const count = featuredProducts.length;
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const [activeRibbonIdx, setActiveRibbonIdx] = useState<number | null>(null);
+  const [lensBox, setLensBox] = useState<LensBox>({ x: 0, y: 0, w: 0, h: 0, visible: false });
+
+  const moveLensTo = useCallback((idx: number | null) => {
+    setActiveRibbonIdx(idx);
+    if (idx === null) {
+      setLensBox((prev) => ({ ...prev, visible: false }));
+      return;
+    }
+    const container = ribbonRef.current;
+    const item = itemRefs.current[idx];
+    if (!container || !item) return;
+    const cRect = container.getBoundingClientRect();
+    const iRect = item.getBoundingClientRect();
+    setLensBox({
+      x: Math.round(iRect.left - cRect.left),
+      y: Math.round(iRect.top - cRect.top),
+      w: Math.round(iRect.width),
+      h: Math.round(iRect.height),
+      visible: true,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeRibbonIdx === null) return;
+    const onResize = () => moveLensTo(activeRibbonIdx);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, [activeRibbonIdx, moveLensTo]);
+
+  const handleRibbonTouch = (clientX: number, clientY: number) => {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const el = hit instanceof Element ? hit.closest<HTMLElement>('[data-ribbon-idx]') : null;
+    if (!el) {
+      moveLensTo(null);
+      return;
+    }
+    const idx = Number(el.getAttribute('data-ribbon-idx'));
+    if (Number.isInteger(idx) && idx >= 0 && idx < CARE_PROMISES.length) {
+      moveLensTo(idx);
+    }
+  };
 
   return (
     <section id="top" className="macos-hero">
@@ -51,7 +104,7 @@ export function Hero({
         <div className="macos-hero-grid">
           {/* Left — Warm, Affectionate macOS Tahoe Editorial Column */}
           <div className="macos-hero-copy" data-reveal="">
-            <div className="macos-love-pill liquid-glass" data-liquid="">
+            <div className="macos-love-pill liquid-glass" data-liquid="" data-magnetic="">
               <span className="flagship-live-dot" aria-hidden="true" />
               <span className="macos-love-kicker-serif">From Korea, with love</span>
               <span className="macos-love-sep" aria-hidden="true">·</span>
@@ -75,8 +128,10 @@ export function Hero({
                 type="button"
                 className="macos-btn-primary"
                 data-liquid=""
+                data-magnetic=""
                 onClick={() => onExploreCatalog?.()}
               >
+                <span className="macos-btn-sheen" aria-hidden="true" />
                 <Heart size={15} fill="currentColor" aria-hidden="true" />
                 <span>Khám phá {count > 0 ? `${count} món xinh` : 'góc nhỏ Seoul'}</span>
               </button>
@@ -84,6 +139,7 @@ export function Hero({
                 type="button"
                 className="macos-btn-glass liquid-glass"
                 data-liquid=""
+                data-magnetic=""
                 onClick={onOpenCustomPick}
               >
                 <span>Nhờ AIN pick riêng</span>
@@ -122,6 +178,7 @@ export function Hero({
                     }
                   }}
                 />
+                <div className="macos-showcase-glare" aria-hidden="true" />
                 <div className="macos-love-seal" aria-hidden="true">
                   <Heart size={11} fill="currentColor" />
                   <span>From Seoul, with love</span>
@@ -138,17 +195,51 @@ export function Hero({
           </div>
         </div>
 
-        {/* Single-Row Loving Care Liquid Glass Ribbon */}
+        {/* Single-Row Loving Care Liquid Glass Ribbon with Sliding Glass Lens */}
         <div
+          ref={ribbonRef}
           className="macos-love-ribbon liquid-glass"
           data-liquid=""
           data-reveal=""
           aria-label="Tâm ý chăm sóc từng đơn hàng của AIN"
+          onPointerLeave={() => moveLensTo(null)}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (t) handleRibbonTouch(t.clientX, t.clientY);
+          }}
+          onTouchMove={(e) => {
+            const t = e.touches[0];
+            if (t) handleRibbonTouch(t.clientX, t.clientY);
+          }}
+          onTouchEnd={() => moveLensTo(null)}
+          onTouchCancel={() => moveLensTo(null)}
         >
-          {CARE_PROMISES.map((item) => {
+          <span
+            className="macos-love-ribbon-lens"
+            aria-hidden="true"
+            style={{
+              width: `${lensBox.w}px`,
+              height: `${lensBox.h}px`,
+              transform: `translate3d(${lensBox.x}px, ${lensBox.y}px, 0)`,
+              opacity: lensBox.visible ? 1 : 0,
+            }}
+          />
+          {CARE_PROMISES.map((item, idx) => {
             const IconComp = item.icon;
+            const isActive = activeRibbonIdx === idx;
             return (
-              <div key={item.title} className="macos-love-ribbon-item">
+              <div
+                key={item.title}
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
+                data-ribbon-idx={idx}
+                tabIndex={0}
+                className={`macos-love-ribbon-item ${isActive ? 'is-active' : ''}`}
+                onPointerEnter={() => moveLensTo(idx)}
+                onFocus={() => moveLensTo(idx)}
+                onBlur={() => moveLensTo(null)}
+              >
                 <span className="macos-love-ribbon-icon" aria-hidden="true">
                   <IconComp size={16} />
                 </span>
