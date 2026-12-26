@@ -33,10 +33,12 @@ function pruneExpiredRooms() {
   }
 }
 
+const ROOM_ID_RE = /^[a-zA-Z0-9_-]{16,48}$/;
+
 function sanitizeRoomId(raw) {
   const clean = String(raw || '').trim();
-  if (/^[a-zA-Z0-9_-]{8,48}$/.test(clean)) return clean;
-  return `chat_${crypto.randomBytes(8).toString('hex')}`;
+  if (ROOM_ID_RE.test(clean)) return clean;
+  return `chat_${crypto.randomBytes(12).toString('hex')}`;
 }
 
 export function redactChatPii(raw) {
@@ -77,7 +79,7 @@ function formatAdminRoom(room) {
 export function ensureProactiveRoom({ roomId, summaryText = '', productNames = [] }) {
   pruneExpiredRooms();
   const cleanRaw = String(roomId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{8,48}$/.test(cleanRaw)) return null;
+  if (!ROOM_ID_RE.test(cleanRaw)) return null;
   const now = Date.now();
   const tagText =
     Array.isArray(productNames) && productNames.length > 0
@@ -175,6 +177,16 @@ export function postBuyerMessage({ roomId, text, productNames = [] }) {
 export function getBuyerRoom(roomId, markRead = false) {
   pruneExpiredRooms();
   const cleanId = String(roomId || '').trim();
+  if (!ROOM_ID_RE.test(cleanId)) {
+    return {
+      roomId: '',
+      exists: false,
+      label: '',
+      messages: [],
+      unreadForBuyer: 0,
+      updatedAt: '',
+    };
+  }
   const room = rooms.get(cleanId);
   if (!room) {
     return {
@@ -213,7 +225,7 @@ export function postAdminReply({ roomId, text }) {
   const cleanId = String(roomId || '').trim();
   let room = rooms.get(cleanId);
   if (!room) {
-    if (/^[a-zA-Z0-9_-]{8,48}$/.test(cleanId)) {
+    if (ROOM_ID_RE.test(cleanId)) {
       ensureProactiveRoom({ roomId: cleanId, summaryText: 'Chủ shop mở chat tư vấn trước' });
       room = rooms.get(cleanId);
     }

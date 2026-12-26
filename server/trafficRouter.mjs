@@ -36,6 +36,14 @@ export const LANE_CONFIG = {
     queueTimeoutMs: 10_000,
     rpmPerIp: 120,
   },
+  inspect: {
+    id: 'inspect',
+    label: 'Luồng đọc link Hàn (Giới hạn)',
+    maxConcurrent: 6,
+    maxQueue: 12,
+    queueTimeoutMs: 8_000,
+    rpmPerIp: 15,
+  },
 };
 
 function createLaneState(spec) {
@@ -61,6 +69,7 @@ const laneStates = {
   orders: createLaneState(LANE_CONFIG.orders),
   ai: createLaneState(LANE_CONFIG.ai),
   catalog_admin: createLaneState(LANE_CONFIG.catalog_admin),
+  inspect: createLaneState(LANE_CONFIG.inspect),
 };
 
 const shopBundleCache = {
@@ -73,8 +82,7 @@ const shopBundleCache = {
 };
 
 function getClientIp(req) {
-  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || req.ip || req.socket?.remoteAddress || 'unknown';
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
 }
 
 function allowIpRate(st, ip, limit) {

@@ -195,8 +195,14 @@ function maskPiiForExport(raw: unknown): string {
     .replace(/\b\d{9,12}\b/g, '[đã ẩn số định danh]');
 }
 
+function neutralizeSpreadsheetFormula(raw: string): string {
+  const s = String(raw ?? '');
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
 function escapeHtmlCell(val: unknown): string {
-  return String(val ?? '')
+  const safe = typeof val === 'number' ? String(val) : neutralizeSpreadsheetFormula(String(val ?? ''));
+  return safe
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -204,8 +210,8 @@ function escapeHtmlCell(val: unknown): string {
 }
 
 function escapeCsvCell(val: unknown): string {
-  const s = String(val ?? '').replace(/\r?\n/g, ' ');
-  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const raw = typeof val === 'number' ? String(val) : neutralizeSpreadsheetFormula(String(val ?? '').replace(/\r?\n/g, ' '));
+  return /[",]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 
 interface OwnerSettingsModalProps {

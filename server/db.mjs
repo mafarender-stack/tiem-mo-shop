@@ -1534,7 +1534,7 @@ export async function revokeAdminSession(token) {
   await exec('DELETE FROM admin_sessions WHERE token = ?', [cleanToken]);
 }
 
-export async function changeAdminPassword(userId, currentPassword, newPassword, newUsername) {
+export async function changeAdminPassword(userId, currentPassword, newPassword, newUsername, currentToken = '') {
   await initDb();
   const user = await queryOne('SELECT * FROM admin_users WHERE id = ?', [Number(userId)]);
   if (!user || !verifyPassword(String(currentPassword || ''), user.password_hash)) {
@@ -1574,6 +1574,16 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
     'UPDATE admin_users SET username = ?, password_hash = ?, updated_at = ? WHERE id = ?',
     [nextUsername, nextHash, now, Number(userId)],
   );
+  if (cleanNewPass) {
+    if (currentToken) {
+      await exec('DELETE FROM admin_sessions WHERE user_id = ? AND token != ?', [
+        Number(userId),
+        String(currentToken),
+      ]);
+    } else {
+      await exec('DELETE FROM admin_sessions WHERE user_id = ?', [Number(userId)]);
+    }
+  }
   await exec('UPDATE admin_sessions SET username = ? WHERE user_id = ?', [
     nextUsername,
     Number(userId),

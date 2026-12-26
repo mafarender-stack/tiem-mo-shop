@@ -80,7 +80,65 @@ const ephemeralAlerts = [];
 const pingRateMap = new Map();
 const chatRateMap = new Map();
 const emailRateMap = new Map();
+const viewRateMap = new Map();
+const loginAttemptMap = new Map();
+const emailGlobalSentTimestamps = [];
 const EMAIL_ALERT_COOLDOWN_MS = 15_000;
+const MAX_EMAILS_PER_HOUR = 25;
+const VIEW_THROTTLE_MS = 10 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 5;
+
+function getTrustedClientIp(req) {
+  return String(req?.ip || req?.socket?.remoteAddress || 'anon').trim() || 'anon';
+}
+
+function pruneTimedMap(map, maxAgeMs, maxSize = 500) {
+  if (map.size <= maxSize) return;
+  const now = Date.now();
+  for (const [k, v] of map.entries()) {
+    const ts = typeof v === 'number' ? v : Number(v?.lastAt || v?.windowStart || 0);
+    if (now - ts > maxAgeMs) map.delete(k);
+  }
+}
+
+async function readResponseTextBounded(resp, maxBytes = 650_000) {
+  const cl = Number(resp.headers.get('content-length') || 0);
+  if (Number.isFinite(cl) && cl > maxBytes * 2) {
+    try { await resp.body?.cancel?.(); } catch { /* ignore */ }
+    throw new Error('Response body exceeds allowed limit');
+  }
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    const txt = await resp.text();
+    return txt.slice(0, maxBytes);
+  }
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        const remaining = maxBytes - total;
+        if (remaining <= 0) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        chunks.push(slice);
+        total += slice.byteLength;
+        if (total >= maxBytes) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* ignore */ }
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+}
 
 const KEEP_ALIVE_INTERVAL_MS = 8 * 60 * 1000;
 const keepAliveState = {
@@ -154,7 +212,7 @@ function pushEphemeralAlert({ source, itemSummary, itemCount, roomId = '' }) {
   const safeCount = Math.max(0, Math.min(99, Number(itemCount) || 0));
   const cleanSummary = sanitizeAlertLabel(itemSummary) || 'Hỏi tư vấn / pick đồ Hàn';
   const rawRoom = String(roomId || '').trim();
-  const safeRoomId = /^[a-zA-Z0-9_-]{8,48}$/.test(rawRoom) ? rawRoom : '';
+  const safeRoomId = /^[a-zA-Z0-9_-]{16,48}$/.test(rawRoom) ? rawRoom : '';
 
   let title = 'Tín hiệu khách bấm IG';
   if (source === 'quick_order') title = 'Khách vừa bấm đặt qua IG';
@@ -943,6 +1001,7 @@ function stripProductTag(text) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').toLowerCase().split(':')[0];
   if (
@@ -954,11 +1013,30 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(cors());
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://ain-korea.onrender.com',
+  'https://tiem-mo-shop.onrender.com',
+]);
+const configuredExternalOrigin = String(process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '').trim().replace(/\/+$/, '');
+if (/^https?:\/\//i.test(configuredExternalOrigin)) {
+  try { ALLOWED_CORS_ORIGINS.add(new URL(configuredExternalOrigin).origin); } catch { /* ignore */ }
+}
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (ALLOWED_CORS_ORIGINS.has(origin)) return callback(null, true);
+      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  }),
+);
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -1004,11 +1082,17 @@ function setAdminSessionCookie(req, res, token) {
   res.setHeader('Set-Cookie', attrs.join('; '));
 }
 
-function clearAdminSessionCookie(res) {
-  res.setHeader(
-    'Set-Cookie',
-    `${ADMIN_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`,
-  );
+function clearAdminSessionCookie(req, res) {
+  const isHttps = req?.secure || req?.headers?.['x-forwarded-proto'] === 'https';
+  const attrs = [
+    `${ADMIN_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (isHttps) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
 }
 
 async function requireAdmin(req, res, next) {
@@ -1043,10 +1127,12 @@ function requireOwner(req, res, next) {
 
 const aiLane = laneMiddleware('ai');
 const catalogAdminLane = laneMiddleware('catalog_admin');
+const inspectLane = laneMiddleware('inspect');
 
 app.use('/api/ai', (req, res, next) =>
   req.path === '/status' ? catalogAdminLane(req, res, next) : aiLane(req, res, next),
 );
+app.use('/api/krw', inspectLane);
 app.use(['/api/shop', '/api/products', '/api/system', '/api/admin', '/api/images'], catalogAdminLane);
 
 async function healthPayload() {
@@ -1085,11 +1171,11 @@ app.get('/health/ready', async (_req, res) => {
   res.json(await healthPayload());
 });
 
-app.get('/api/db/status', async (_req, res) => {
+app.get('/api/db/status', requireAdmin, async (_req, res) => {
   try {
     res.json(await getDbStatus());
-  } catch (err) {
-    res.status(500).json({ ok: false, connected: false, error: err instanceof Error ? err.message : 'DB error' });
+  } catch {
+    res.status(500).json({ ok: false, connected: false, error: 'Lỗi kết nối cơ sở dữ liệu.' });
   }
 });
 
@@ -1461,7 +1547,8 @@ async function fetchOliveYoungGlobalDetail(prdtNo) {
       body: JSON.stringify({ prdtNo }),
     });
     if (!resp.ok) return null;
-    const json = await resp.json();
+    const rawJson = await readResponseTextBounded(resp, 250_000);
+    const json = JSON.parse(rawJson);
     const p = json?.product;
     if (!p || typeof p !== 'object') return null;
     const sale = Number(p.saleAmt || p.minOptnSaleAmt || p.nrmlAmt || 0);
@@ -1493,7 +1580,8 @@ async function fetchDaisoMallDetail(pdNo) {
       },
     );
     if (!resp.ok) return null;
-    const json = await resp.json();
+    const rawJson = await readResponseTextBounded(resp, 250_000);
+    const json = JSON.parse(rawJson);
     const groups = json?.resultSet?.result;
     let docs = [];
     if (Array.isArray(groups)) {
@@ -1533,7 +1621,8 @@ async function fetchShopifyProductJson(parsedUrl) {
       },
     });
     if (!resp.ok) return null;
-    const json = await resp.json();
+    const rawJson = await readResponseTextBounded(resp, 250_000);
+    const json = JSON.parse(rawJson);
     const prod = json?.product;
     if (!prod || typeof prod !== 'object') return null;
     const rawPrice = Number(prod.variants?.[0]?.price || 0);
@@ -1589,8 +1678,9 @@ app.post('/api/krw/inspect-url', async (req, res) => {
   let usdToKrwRate = 0;
   let fetchedMeta = false;
 
-  const isGlobalOy = parsedUrl.hostname.toLowerCase().includes('global.oliveyoung.com');
-  const isDaisoMall = parsedUrl.hostname.toLowerCase().includes('daisomall.co.kr');
+  const hostLow = parsedUrl.hostname.toLowerCase();
+  const isGlobalOy = hostLow === 'global.oliveyoung.com';
+  const isDaisoMall = hostLow === 'daisomall.co.kr' || hostLow.endsWith('.daisomall.co.kr');
   const looksShopifyProd = /\/products\/[^/]+\/?$/i.test(parsedUrl.pathname);
 
   const htmlFetchPromise = (async () => {
@@ -1608,7 +1698,7 @@ app.post('/api/krw/inspect-url', async (req, res) => {
       if (!resp.ok) return null;
       const ct = String(resp.headers.get('content-type') || '');
       if (!ct.includes('text/html')) return null;
-      return (await resp.text()).slice(0, 650_000);
+      return await readResponseTextBounded(resp, 650_000);
     } catch {
       return null;
     } finally {
@@ -1883,11 +1973,8 @@ app.get('/api/instagram-qr.svg', async (req, res) => {
     const rawMsg = String(req.query.m || '').trim().slice(0, 900);
     let targetUrl = defaultIgUrl;
     if (rawMsg) {
-      const proto = String(req.get('x-forwarded-proto') || req.protocol || 'http')
-        .split(',')[0]
-        .trim();
-      const host = String(req.get('host') || 'localhost:3099').trim();
-      targetUrl = `${proto}://${host}/qr-order?m=${encodeURIComponent(rawMsg)}`;
+      const origin = resolvePublicOrigin(req);
+      targetUrl = `${origin}/qr-order?m=${encodeURIComponent(rawMsg)}`;
     }
     const svg = await QRCode.toString(targetUrl, {
       type: 'svg',
@@ -2231,9 +2318,22 @@ app.get('/api/images/:id', async (req, res) => {
 });
 
 app.post('/api/admin/login', async (req, res) => {
+  const { username, password } = req.body || {};
+  const ip = getTrustedClientIp(req);
+  const cleanUser = String(username || '').trim().toLowerCase().slice(0, 64);
+  const attemptKey = `${ip}|${cleanUser}`;
+  const now = Date.now();
+  pruneTimedMap(loginAttemptMap, LOGIN_WINDOW_MS, 500);
+  const record = loginAttemptMap.get(attemptKey);
+  if (record && now - record.windowStart <= LOGIN_WINDOW_MS && record.count >= LOGIN_MAX_FAILURES) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+    });
+  }
   try {
-    const { username, password } = req.body || {};
     const auth = await authenticateAdmin(username, password);
+    loginAttemptMap.delete(attemptKey);
     const secrets = await getAdminShopSecrets();
     setAdminSessionCookie(req, res, auth.token);
     res.json({
@@ -2243,6 +2343,9 @@ app.post('/api/admin/login', async (req, res) => {
       secrets,
     });
   } catch (err) {
+    const prev = record && now - record.windowStart <= LOGIN_WINDOW_MS ? record : { windowStart: now, count: 0 };
+    loginAttemptMap.set(attemptKey, { windowStart: prev.windowStart, count: prev.count + 1, lastAt: now });
+    await new Promise((r) => setTimeout(r, 350));
     res.status(401).json({ ok: false, error: err instanceof Error ? err.message : 'Đăng nhập thất bại.' });
   }
 });
@@ -2254,7 +2357,7 @@ app.post('/api/admin/logout', async (req, res) => {
   } catch {
     // ignore
   }
-  clearAdminSessionCookie(res);
+  clearAdminSessionCookie(req, res);
   res.json({ ok: true });
 });
 
@@ -2290,11 +2393,13 @@ app.get('/api/admin/me', async (req, res) => {
 app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
   try {
     const { currentPassword, newPassword, newUsername } = req.body || {};
+    const currentToken = extractAdminToken(req);
     const out = await changeAdminPassword(
       req.adminUser.userId,
       currentPassword,
       newPassword,
       newUsername,
+      currentToken,
     );
     res.json({ ok: true, username: out.username });
   } catch (err) {
@@ -2456,14 +2561,24 @@ app.post('/api/products/:id/view', async (req, res) => {
         return res.json({ ok: true, counted: false, reason: 'admin_skipped' });
       }
     }
-    const result = await incrementProductView(req.params.id);
+    const cleanId = String(req.params.id || '').trim();
+    const ip = getTrustedClientIp(req);
+    const viewKey = `${ip}|${cleanId}`;
+    const now = Date.now();
+    pruneTimedMap(viewRateMap, VIEW_THROTTLE_MS, 2000);
+    const lastView = viewRateMap.get(viewKey) || 0;
+    if (now - lastView < VIEW_THROTTLE_MS) {
+      return res.json({ ok: true, counted: false, reason: 'rate_throttled' });
+    }
+    const result = await incrementProductView(cleanId);
     if (!result) {
       return res.status(404).json({ ok: false, error: 'Không tìm thấy sản phẩm.' });
     }
+    viewRateMap.set(viewKey, now);
     return res.json({
       ok: true,
       counted: true,
-      productId: String(req.params.id),
+      productId: cleanId,
       viewCount: result.viewCount,
     });
   } catch {
@@ -2564,16 +2679,17 @@ function resolvePublicOrigin(req) {
 
 function scheduleAsyncZeroPiiEmail({ ip, source, itemSummary, itemCount, shop, replyUrl = '' }) {
   const now = Date.now();
+  while (emailGlobalSentTimestamps.length > 0 && now - emailGlobalSentTimestamps[0] > 3_600_000) {
+    emailGlobalSentTimestamps.shift();
+  }
+  if (emailGlobalSentTimestamps.length >= MAX_EMAILS_PER_HOUR) return;
   if (ip) {
     const prevEmailTs = emailRateMap.get(ip) || 0;
     if (now - prevEmailTs < EMAIL_ALERT_COOLDOWN_MS) return;
     emailRateMap.set(ip, now);
-    if (emailRateMap.size > 500) {
-      for (const [k, ts] of emailRateMap.entries()) {
-        if (now - ts > 120_000) emailRateMap.delete(k);
-      }
-    }
+    pruneTimedMap(emailRateMap, 120_000, 500);
   }
+  emailGlobalSentTimestamps.push(now);
   void (async () => {
     try {
       const emailCfg = await getEmailAlertConfig();
@@ -2608,16 +2724,14 @@ app.post('/api/live-chat/message', async (req, res) => {
       });
     }
 
-    const ip =
-      String(req.headers['x-forwarded-for'] || req.ip || 'anon')
-        .split(',')[0]
-        .trim() || 'anon';
+    const ip = getTrustedClientIp(req);
     const now = Date.now();
     const prevChat = chatRateMap.get(ip) || 0;
     if (now - prevChat < 1200) {
       return res.status(429).json({ ok: false, error: 'Bạn nhắn hơi nhanh, chờ 1 giây nhé.' });
     }
     chatRateMap.set(ip, now);
+    pruneTimedMap(chatRateMap, 60_000, 500);
 
     const { bundle } = await getCachedShopBundle(getShopBundle);
     const productNames = Array.isArray(req.body?.productNames)
@@ -2640,7 +2754,7 @@ app.post('/api/live-chat/message', async (req, res) => {
     if (result.shouldEmailNotify) {
       const replyUrl = `${resolvePublicOrigin(req)}/?adminTab=chat`;
       scheduleAsyncZeroPiiEmail({
-        ip: '',
+        ip,
         source: 'live_chat',
         itemSummary: `${result.room.label}: "${result.message.text.slice(0, 140)}"`,
         itemCount: productNames.length,
@@ -2704,7 +2818,7 @@ app.delete('/api/admin/live-chat/rooms/:roomId', requireAdmin, (req, res) => {
   res.json({ ok: true, deleted, ...listAdminRooms() });
 });
 
-app.delete('/api/admin/live-chat/rooms', requireAdmin, (_req, res) => {
+app.delete('/api/admin/live-chat/rooms', requireOwner, (_req, res) => {
   const cleared = clearAllRooms();
   res.json({ ok: true, cleared, rooms: [], totalUnreadForAdmin: 0 });
 });
@@ -2720,21 +2834,14 @@ app.post('/api/ping-alert', async (req, res) => {
       }
     }
 
-    const ip =
-      String(req.headers['x-forwarded-for'] || req.ip || 'anon')
-        .split(',')[0]
-        .trim() || 'anon';
+    const ip = getTrustedClientIp(req);
     const now = Date.now();
     const prevTs = pingRateMap.get(ip) || 0;
     if (now - prevTs < 2500) {
       return res.json({ ok: true, throttled: true, ephemeral: true });
     }
     pingRateMap.set(ip, now);
-    if (pingRateMap.size > 500) {
-      for (const [k, ts] of pingRateMap.entries()) {
-        if (now - ts > 60000) pingRateMap.delete(k);
-      }
-    }
+    pruneTimedMap(pingRateMap, 60_000, 500);
 
     const rawSource = String(req.body?.source || '').trim();
     const source = ['quick_order', 'chat_ig', 'product_card', 'cart_drawer'].includes(rawSource)
@@ -2742,7 +2849,7 @@ app.post('/api/ping-alert', async (req, res) => {
       : 'chat_ig';
 
     const rawRoomId = String(req.body?.roomId || '').trim();
-    const safeRoomId = /^[a-zA-Z0-9_-]{8,48}$/.test(rawRoomId) ? rawRoomId : '';
+    const safeRoomId = /^[a-zA-Z0-9_-]{16,48}$/.test(rawRoomId) ? rawRoomId : '';
 
     const rawIds = Array.isArray(req.body?.productIds)
       ? req.body.productIds.slice(0, 5).map((v) => String(v || '').trim()).filter(Boolean)
@@ -2881,7 +2988,7 @@ app.post('/api/admin/alerts/:id/read', requireAdmin, (req, res) => {
   res.json({ ok: true, unreadCount: snap.unreadCount, tickerItems: snap.recentUnread });
 });
 
-app.delete('/api/admin/alerts', requireAdmin, (_req, res) => {
+app.delete('/api/admin/alerts', requireOwner, (_req, res) => {
   ephemeralAlerts.length = 0;
   res.json({ ok: true, unreadCount: 0, tickerItems: [] });
 });
@@ -2898,6 +3005,13 @@ app.get('/api/admin/sales', requireAdmin, async (_req, res) => {
 app.post('/api/admin/sales', requireAdmin, async (req, res) => {
   try {
     const sale = await createConfirmedSale(req.body || {}, req.adminUser?.username || 'admin');
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'CREATE_SALE',
+      target: sale.saleCode || String(sale.id || ''),
+      detail: `${sale.productSummary || 'Đơn xác nhận'} · ${formatVnd(sale.totalAmount || 0)}`,
+    });
     res.status(201).json({ ok: true, sale });
   } catch (err) {
     res.status(400).json({
@@ -2907,9 +3021,16 @@ app.post('/api/admin/sales', requireAdmin, async (req, res) => {
   }
 });
 
-app.delete('/api/admin/sales/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/sales/:id', requireOwner, async (req, res) => {
   try {
     await deleteConfirmedSale(req.params.id);
+    void recordAdminAudit({
+      actor: req.adminUser?.username,
+      role: req.adminUser?.role,
+      action: 'DELETE_SALE',
+      target: String(req.params.id),
+      detail: 'Xoá bản ghi thống kê doanh thu',
+    });
     res.json({ ok: true, id: Number(req.params.id) });
   } catch (err) {
     res.status(404).json({
@@ -3002,7 +3123,7 @@ app.post('/api/admin/views/reset', requireOwner, async (req, res) => {
   }
 });
 
-app.get('/api/admin/backup-export', requireAdmin, async (_req, res) => {
+app.get('/api/admin/backup-export', requireOwner, async (_req, res) => {
   try {
     const [bundle, products, combos, salesRes, dbStatus] = await Promise.all([
       getShopBundle(),
@@ -3304,7 +3425,7 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
   }
 });
 
-app.post('/api/system/cache/clear', requireAdmin, async (req, res) => {
+app.post('/api/system/cache/clear', requireOwner, async (req, res) => {
   try {
     const scope = ['all', 'ai', 'catalog', 'circuits', 'alerts'].includes(String(req.body?.scope || ''))
       ? String(req.body.scope)
@@ -3392,7 +3513,7 @@ function buildAdminOpsSnapshot(data) {
     totalProducts: (data.products || []).length,
     byCategoryText,
     activeRooms: chatStats.activeRooms || 0,
-    unreadChats: chatStats.totalUnreadForAdmin || 0,
+    unreadChats: chatStats.unreadForAdmin || 0,
     unreadAlerts,
   };
 }
