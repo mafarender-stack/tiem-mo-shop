@@ -5291,6 +5291,622 @@ main {
   box-shadow: 0 10px 24px -12px rgba(240, 61, 94, 0.42);
 }
 
+/* ================= FULL-SITE LIQUID GLASS EVERY-ELEMENT POLISH ================= */
+/* Shared prismatic conic rim & spotlight bloom on auto-liquid surfaces */
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+) {
+  position: relative;
+  overflow: hidden;
+}
+
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 1.5px;
+  opacity: 0;
+  z-index: 3;
+  background: conic-gradient(
+    from var(--la, 0deg),
+    rgba(255, 255, 255, 0.98) 0deg,
+    rgba(255, 160, 190, 0.9) 50deg,
+    rgba(255, 224, 236, 0.35) 120deg,
+    rgba(225, 43, 74, 0.56) 210deg,
+    rgba(255, 198, 218, 0.8) 290deg,
+    rgba(255, 255, 255, 0.98) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: opacity 0.22s ease;
+}
+
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  z-index: 1;
+  background: radial-gradient(
+    260px circle at var(--lx, 50%) var(--ly, 0%),
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 196, 216, 0.22) 38%,
+    rgba(225, 43, 74, 0.05) 58%,
+    transparent 74%
+  );
+  transition: opacity 0.2s ease;
+}
+
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+).is-liquid-hover::before,
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+).is-liquid-hover::after {
+  opacity: 1;
+}
+
+:is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .vacation-banner-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi,
+  .story-preview-wrap
+) > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Auto-tilt for secondary modal/studio/admin/E-Card surfaces */
+:is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview) {
+  transform: perspective(1050px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.22s ease;
+  will-change: transform;
+}
+
+:is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview).is-tilting {
+  transition: transform 0.08s linear, box-shadow 0.22s ease, border-color 0.2s ease;
+}
+
+/* Top macOS Menu Bar — Brand, Season Pill, Icons & Context */
+.flagship-brand {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.flagship-brand.is-magnetic-active {
+  transition: transform 0.08s linear;
+}
+
+.flagship-brand-logo {
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
+}
+
+.flagship-brand:hover .flagship-brand-logo {
+  transform: scale(1.1) rotate(-6deg);
+  box-shadow: 0 0 0 3px rgba(225, 43, 74, 0.22), 0 8px 18px -6px rgba(176, 20, 48, 0.42);
+}
+
+.macos-menubar-season {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.2s ease;
+}
+
+.macos-menubar-season.is-magnetic-active {
+  transition: transform 0.08s linear;
+}
+
+.macos-menubar-season:hover {
+  border-color: rgba(225, 43, 74, 0.32);
+  box-shadow: 0 6px 18px -8px rgba(176, 20, 48, 0.34);
+}
+
+.macos-menubar-season span:first-child {
+  display: inline-block;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.macos-menubar-season:hover span:first-child {
+  transform: scale(1.22) rotate(12deg);
+}
+
+.macos-menubar-icon {
+  position: relative;
+  overflow: hidden;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition:
+    transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.macos-menubar-icon.is-magnetic-active {
+  transition: transform 0.08s linear, background 0.2s ease;
+}
+
+.macos-menubar-icon:hover {
+  color: var(--fl-accent-deep);
+  background: rgba(255, 232, 239, 0.92);
+  box-shadow: 0 6px 16px -6px rgba(176, 20, 48, 0.38);
+}
+
+.macos-menubar-icon svg {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.macos-menubar-icon:hover svg {
+  transform: scale(1.16) rotate(10deg);
+}
+
+.macos-menubar-context,
+.macos-menubar-clock {
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.macos-menubar-context:hover,
+.macos-menubar-clock:hover {
+  box-shadow: 0 4px 12px -6px rgba(176, 20, 48, 0.26);
+}
+
+/* Promo & Cutoff Countdown Bar */
+.promo-banner-pill,
+.cutoff-countdown-pill,
+.vacation-banner-pill {
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease, border-color 0.22s ease;
+}
+
+.promo-banner-pill.is-magnetic-active,
+.cutoff-countdown-pill.is-magnetic-active {
+  transition: transform 0.08s linear, box-shadow 0.2s ease;
+}
+
+.promo-banner-pill:hover,
+.cutoff-countdown-pill:hover,
+.vacation-banner-pill:hover {
+  box-shadow: 0 12px 26px -12px rgba(176, 20, 48, 0.36);
+  border-color: rgba(225, 43, 74, 0.32);
+}
+
+.promo-banner-pill svg,
+.cutoff-countdown-pill svg {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.promo-banner-pill:hover svg,
+.cutoff-countdown-pill:hover svg {
+  transform: scale(1.2) rotate(-10deg);
+}
+
+/* Catalog Sidebar, Store Badges & Pagination */
+.flagship-rail-item {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.flagship-rail-item:hover {
+  transform: translateX(3px);
+}
+
+.flagship-rail-item:active {
+  transform: scale(0.97);
+}
+
+.store-badge {
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.store-badge:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: rgba(225, 43, 74, 0.3);
+  box-shadow: 0 6px 14px -8px rgba(176, 20, 48, 0.32);
+}
+
+/* Product Modal — Gallery, Specs, Size Tiers & Related Cards */
+.modal-photo img {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-photo:hover img {
+  transform: scale(1.045);
+}
+
+.modal-gallery-thumb {
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.modal-gallery-thumb:hover {
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 8px 16px -8px rgba(176, 20, 48, 0.38);
+}
+
+.modal-close {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.modal-close:hover {
+  transform: scale(1.12) rotate(90deg);
+  box-shadow: 0 8px 18px -6px rgba(176, 20, 48, 0.38);
+}
+
+.modal-gallery-nav,
+.modal-zoom-btn,
+.modal-util-btn {
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.modal-gallery-nav:hover,
+.modal-zoom-btn:hover,
+.modal-util-btn:hover {
+  transform: scale(1.08);
+  border-color: rgba(225, 43, 74, 0.3);
+  box-shadow: 0 8px 18px -8px rgba(176, 20, 48, 0.32);
+}
+
+.ain-size-tier-row {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.ain-size-tier-row:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(225, 43, 74, 0.34);
+  box-shadow: 0 8px 18px -12px rgba(176, 20, 48, 0.34);
+}
+
+.ain-spec-card {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ain-spec-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(225, 43, 74, 0.28);
+  box-shadow: 0 12px 24px -14px rgba(176, 20, 48, 0.32);
+}
+
+.ain-spec-icon {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.22s ease, color 0.22s ease;
+}
+
+.ain-spec-card:hover .ain-spec-icon {
+  transform: scale(1.14) rotate(-6deg);
+  background: linear-gradient(135deg, #E82D50 0%, #B41432 100%);
+  color: #FFFFFF;
+}
+
+.modal-related-card img {
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-related-card:hover img {
+  transform: scale(1.07);
+}
+
+.modal-related-card:hover,
+.modal-related-card.is-tilting {
+  border-color: rgba(225, 43, 74, 0.28);
+  box-shadow: 0 18px 34px -16px rgba(164, 20, 48, 0.36);
+}
+
+/* Cart Drawer — Shimmer Perk Bar & Item Rows */
+@keyframes ain-perk-shimmer {
+  from { background-position: -160% 0; }
+  to { background-position: 160% 0; }
+}
+
+.cart-perk-fill {
+  background-size: 220% 100%;
+  animation: ain-perk-shimmer 2.8s linear infinite;
+}
+
+.cart-perk-card.is-reached {
+  box-shadow: 0 0 0 1px rgba(225, 43, 74, 0.24), 0 12px 26px -14px rgba(200, 29, 58, 0.38);
+}
+
+.cart-item-row {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.cart-item-row:hover {
+  transform: translateY(-2px);
+  border-color: rgba(225, 43, 74, 0.26);
+  box-shadow: 0 12px 24px -16px rgba(164, 20, 48, 0.3);
+}
+
+.cart-item-thumb-btn img {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cart-item-row:hover .cart-item-thumb-btn img {
+  transform: scale(1.07);
+}
+
+.qty-stepper button,
+.cart-item-remove {
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, color 0.18s ease;
+}
+
+.qty-stepper button:hover {
+  transform: scale(1.12);
+}
+
+.qty-stepper button:active {
+  transform: scale(0.9);
+}
+
+.cart-item-remove:hover {
+  transform: scale(1.16) rotate(-8deg);
+}
+
+/* E-Card Greeting Card Foil Tilt */
+.story-canvas-preview.is-tilting,
+.story-canvas-preview:hover {
+  box-shadow:
+    0 26px 56px -18px rgba(164, 20, 48, 0.42),
+    0 0 32px -12px rgba(240, 61, 94, 0.25);
+}
+
+/* AI Studio, Calculator, Chat Mini Cards, Spotlight & Inputs */
+.studio-picked-item:hover,
+.studio-picked-item.is-tilting,
+.ai-mini-card:hover,
+.analytics-kpi:hover,
+.analytics-kpi.is-tilting {
+  border-color: rgba(225, 43, 74, 0.28);
+  box-shadow: 0 16px 32px -16px rgba(164, 20, 48, 0.34);
+}
+
+.studio-picked-item img,
+.ai-mini-card img {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-picked-item:hover img,
+.ai-mini-card:hover img {
+  transform: scale(1.08);
+}
+
+.studio-analysis-box,
+.studio-gift-note,
+.krw-calc-result {
+  transition: border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.studio-analysis-box:hover,
+.studio-gift-note:hover,
+.krw-calc-result:hover {
+  border-color: rgba(225, 43, 74, 0.24);
+  box-shadow: 0 12px 26px -16px rgba(164, 20, 48, 0.24);
+}
+
+.macos-spotlight-row {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
+}
+
+.macos-spotlight-row:hover,
+.macos-spotlight-row.is-active {
+  transform: translateX(3px);
+}
+
+.chat-tab-btn,
+.admin-tab-btn {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.chat-tab-btn:hover,
+.admin-tab-btn:hover {
+  transform: translateY(-1px);
+}
+
+.chat-tab-btn:active,
+.admin-tab-btn:active {
+  transform: scale(0.96);
+}
+
+:is(.studio-textarea, .chat-input, .flagship-search-input):focus {
+  outline: none;
+  border-color: rgba(225, 43, 74, 0.48);
+  box-shadow: 0 0 0 3.5px rgba(225, 43, 74, 0.14), 0 8px 18px -12px rgba(176, 20, 48, 0.26);
+}
+
+/* Footer & Back-to-Top Button */
+.macos-footer-glass {
+  transition: box-shadow 0.28s ease, border-color 0.24s ease;
+}
+
+.macos-footer-glass.is-liquid-hover {
+  box-shadow: 0 24px 52px -20px rgba(164, 20, 48, 0.28);
+}
+
+.macos-footer-admin-btn,
+.back-to-top-btn {
+  position: relative;
+  overflow: hidden;
+  transform: translate3d(var(--mx, 0px), var(--my, 0px), 0);
+  transition:
+    transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.24s ease,
+    border-color 0.22s ease,
+    background 0.22s ease,
+    color 0.2s ease;
+}
+
+.macos-footer-admin-btn.is-magnetic-active,
+.back-to-top-btn.is-magnetic-active {
+  transition: transform 0.08s linear, box-shadow 0.2s ease;
+}
+
+.macos-footer-admin-btn:hover,
+.back-to-top-btn:hover {
+  border-color: rgba(225, 43, 74, 0.34);
+  box-shadow: 0 12px 26px -10px rgba(176, 20, 48, 0.38);
+}
+
+.back-to-top-btn svg,
+.macos-footer-admin-btn svg {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.back-to-top-btn:hover svg {
+  transform: translateY(-2.5px) scale(1.14);
+}
+
+.macos-footer-admin-btn:hover svg {
+  transform: scale(1.15) rotate(-8deg);
+}
+
+/* Dark Mode Full-Site Overrides */
+:root[data-theme='dark'] .macos-menubar-icon:hover {
+  background: rgba(240, 61, 94, 0.24);
+  color: #FFDCE6;
+}
+
+:root[data-theme='dark'] :is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi
+)::before {
+  background: conic-gradient(
+    from var(--la, 0deg),
+    rgba(255, 224, 236, 0.9) 0deg,
+    rgba(240, 61, 94, 0.85) 55deg,
+    rgba(255, 255, 255, 0.16) 140deg,
+    rgba(255, 148, 178, 0.62) 225deg,
+    rgba(255, 224, 236, 0.9) 360deg
+  );
+}
+
+:root[data-theme='dark'] :is(
+  .macos-footer-glass,
+  .promo-banner-pill,
+  .cutoff-countdown-pill,
+  .cart-perk-card,
+  .cart-item-row,
+  .ain-spec-card,
+  .modal-related-card,
+  .studio-picked-item,
+  .studio-analysis-box,
+  .studio-gift-note,
+  .krw-calc-result,
+  .ai-mini-card,
+  .analytics-kpi
+)::after {
+  background: radial-gradient(
+    260px circle at var(--lx, 50%) var(--ly, 0%),
+    rgba(255, 178, 202, 0.22) 0%,
+    rgba(240, 61, 94, 0.1) 42%,
+    transparent 74%
+  );
+}
+
+:root[data-theme='dark'] :is(.studio-textarea, .chat-input, .flagship-search-input):focus {
+  border-color: rgba(255, 168, 192, 0.56);
+  box-shadow: 0 0 0 3.5px rgba(240, 61, 94, 0.22);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .liquid-orb-bg,
   .macos-nav-lens,
@@ -5307,6 +5923,7 @@ main {
   .btn-primary::after,
   .btn-zalo-card::after,
   .ain-liquid-ripple,
+  .cart-perk-fill,
   .macos-dock-item,
   .macos-dock-item.is-bouncing,
   .macos-notif-dot,
@@ -5328,6 +5945,9 @@ main {
   .macos-love-ribbon-icon,
   .trust-pillar-icon,
   .step-badge,
+  .modal-close,
+  .ain-spec-icon,
+  .story-canvas-preview,
   [data-reveal] {
     animation: none !important;
     transition: none !important;

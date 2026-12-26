@@ -1,19 +1,26 @@
 /**
- * Cinema-grade macOS Tahoe 26 Liquid Glass Optical Engine.
+ * Full-Site Cinema-Grade macOS Tahoe 26 Liquid Glass Optical Engine.
  * - Single rAF-throttled pointermove + passive touch listener (ZERO React re-renders).
- * - Computes:
- *   1) --lx/--ly (%) specular hotspot & --la (deg) conic prismatic rim angle on [data-liquid]
- *   2) 3D perspective tilt (--rx/--ry) + normalized parallax (--px/--py) on [data-tilt]
- *      (hero: ±7.2deg, soft cards/pillars/steps: ±4.4deg)
- *   3) Tactile auto-magnetic pull (--mx/--my) on all primary CTAs & [data-magnetic]
- *   4) 60fps Liquid Glass click/tap ripple on buttons, chips, pills & ribbon cards
- * - Works smoothly on Desktop mouse AND Mobile touch-scrub without blocking scroll.
- * - Provides installScrollReveal() using IntersectionObserver + MutationObserver
- *   with a safety fallback so elements never stay hidden.
+ * - Automatically covers EVERY component across the website:
+ *   Navbar, Promo/Countdown bar, Hero, Catalog cards & sidebar, Combo cards,
+ *   Proof Gallery, Trust Pillars, How-To-Buy Steps, FAQ, Calculator, AI Studio,
+ *   Quick Order, Product Modal, Cart Drawer, E-Card Greeting Modal, Chat/AI,
+ *   Spotlight, Admin KPI cards, Footer, and Back-to-Top.
+ * - Note: Scrolling modal/drawer/sticky containers (.modal-card, .cart-drawer-panel,
+ *   .flagship-filter-rail) are intentionally excluded from LIQUID_SELECTOR so
+ *   native scrolling and position: sticky are never clipped or disrupted.
  */
-const MAGNETIC_SELECTOR = '[data-magnetic], .macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card';
+const LIQUID_SELECTOR =
+  '[data-liquid], .macos-footer-glass, .promo-banner-pill, .cutoff-countdown-pill, .vacation-banner-pill, .cart-perk-card, .cart-item-row, .ain-spec-card, .modal-related-card, .studio-picked-item, .studio-analysis-box, .studio-gift-note, .krw-calc-result, .ai-mini-card, .analytics-kpi, .story-preview-wrap';
+
+const TILT_SELECTOR =
+  '[data-tilt], .modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview';
+
+const MAGNETIC_SELECTOR =
+  '[data-magnetic], .macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card, .macos-footer-admin-btn, .back-to-top-btn, .macos-menubar-icon, .macos-menubar-season, .flagship-brand, .cutoff-countdown-pill, .promo-banner-pill';
+
 const RIPPLE_SELECTOR =
-  '.macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card, .btn-pick-card, .studio-chip, .quick-msg-chip, .mobile-cat-pill, .macos-love-ribbon-item, .wishlist-heart-btn, .macos-window-badge-btn, .recent-viewed-chip';
+  '.macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card, .btn-pick-card, .btn-compare-card, .studio-chip, .quick-msg-chip, .mobile-cat-pill, .macos-love-ribbon-item, .wishlist-heart-btn, .macos-window-badge-btn, .recent-viewed-chip, .macos-menubar-icon, .macos-menubar-season, .macos-nav-btn, .flagship-rail-item, .modal-util-btn, .ain-size-tier-row, .modal-gallery-thumb, .modal-related-card, .faq-trigger, .cart-item-row, .cart-item-remove, .qty-stepper button, .macos-footer-admin-btn, .back-to-top-btn, .cutoff-countdown-pill, .promo-banner-pill, .macos-spotlight-row, .chat-tab-btn, .admin-tab-btn, .modal-close, .modal-gallery-nav, .modal-zoom-btn';
 
 export function installLiquidSpecular(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -49,7 +56,7 @@ export function installLiquidSpecular(): () => void {
   const flush = () => {
     rafId = 0;
 
-    // 1. Prismatic specular & conic rim angle on [data-liquid]
+    // 1. Prismatic specular & conic rim angle on all Liquid surfaces
     const el = pendingLiquid;
     if (lastLiquidEl && lastLiquidEl !== el) {
       lastLiquidEl.classList.remove('is-liquid-hover');
@@ -74,7 +81,7 @@ export function installLiquidSpecular(): () => void {
       lastLiquidEl = null;
     }
 
-    // 2. Vivid 3D perspective tilt + normalized parallax coords on [data-tilt]
+    // 2. Vivid 3D perspective tilt + normalized parallax coords
     const tiltEl = pendingTilt;
     if (lastTiltEl && lastTiltEl !== tiltEl) {
       resetTilt(lastTiltEl);
@@ -82,8 +89,10 @@ export function installLiquidSpecular(): () => void {
     if (tiltEl) {
       const rect = tiltEl.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        const mode = tiltEl.getAttribute('data-tilt');
-        const maxDeg = mode === 'hero' ? 7.2 : 4.4;
+        const isHeroLike =
+          tiltEl.getAttribute('data-tilt') === 'hero' ||
+          tiltEl.classList.contains('story-canvas-preview');
+        const maxDeg = isHeroLike ? 7.2 : 4.4;
         const nx = (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2);
         const ny = (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2);
         const clampedX = Math.max(-1, Math.min(1, nx));
@@ -101,7 +110,7 @@ export function installLiquidSpecular(): () => void {
       lastTiltEl = null;
     }
 
-    // 3. Auto-magnetic pull on primary CTAs & [data-magnetic]
+    // 3. Auto-magnetic pull on all CTAs, header icons, badges, footer button & back-to-top
     const magEl = pendingMagnetic;
     if (lastMagneticEl && lastMagneticEl !== magEl) {
       resetMagnetic(lastMagneticEl);
@@ -111,8 +120,9 @@ export function installLiquidSpecular(): () => void {
       if (rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2)));
         const ny = Math.max(-1, Math.min(1, (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2)));
-        magEl.style.setProperty('--mx', `${(nx * 5.0).toFixed(2)}px`);
-        magEl.style.setProperty('--my', `${(ny * 3.5).toFixed(2)}px`);
+        const strength = magEl.classList.contains('macos-menubar-icon') || magEl.classList.contains('back-to-top-btn') ? 3.5 : 5.0;
+        magEl.style.setProperty('--mx', `${(nx * strength).toFixed(2)}px`);
+        magEl.style.setProperty('--my', `${(ny * Math.min(3.5, strength)).toFixed(2)}px`);
       }
       if (lastMagneticEl !== magEl) {
         magEl.classList.add('is-magnetic-active');
@@ -125,8 +135,8 @@ export function installLiquidSpecular(): () => void {
 
   const scheduleFromPoint = (rawTarget: EventTarget | null, clientX: number, clientY: number) => {
     const el = rawTarget instanceof Element ? rawTarget : null;
-    pendingLiquid = el ? el.closest<HTMLElement>('[data-liquid]') : null;
-    pendingTilt = el ? el.closest<HTMLElement>('[data-tilt]') : null;
+    pendingLiquid = el ? el.closest<HTMLElement>(LIQUID_SELECTOR) : null;
+    pendingTilt = el ? el.closest<HTMLElement>(TILT_SELECTOR) : null;
     pendingMagnetic = el ? el.closest<HTMLElement>(MAGNETIC_SELECTOR) : null;
     pendingX = clientX;
     pendingY = clientY;
