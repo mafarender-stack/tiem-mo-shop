@@ -54,11 +54,83 @@ export function installLiquidSpecular(): () => void {
     window.setTimeout(cleanup, 620);
   };
 
-  // On mobile / touch devices: ONLY tap ripple — zero touchmove reflows or 3D tilt jitter!
+  // On mobile / touch devices: tap ripple + zero-reflow 3D tilt/glare/rim ONLY on the big Hero showcase photo!
   if (isTouchOnly) {
+    let heroEl: HTMLElement | null = null;
+    let heroRect: DOMRect | null = null;
+    let heroRaf = 0;
+    let hx = 0;
+    let hy = 0;
+
+    const applyHeroTouch = () => {
+      heroRaf = 0;
+      if (!heroEl || !heroRect || heroRect.width <= 0 || heroRect.height <= 0) return;
+      const px = Math.max(0, Math.min(100, ((hx - heroRect.left) / heroRect.width) * 100));
+      const py = Math.max(0, Math.min(100, ((hy - heroRect.top) / heroRect.height) * 100));
+      const cx = heroRect.left + heroRect.width / 2;
+      const cy = heroRect.top + heroRect.height / 2;
+      const angle = (Math.atan2(hy - cy, hx - cx) * 180) / Math.PI + 90;
+      const maxDeg = 7.2;
+      const clampedX = Math.max(-1, Math.min(1, (hx - cx) / (heroRect.width / 2)));
+      const clampedY = Math.max(-1, Math.min(1, (hy - cy) / (heroRect.height / 2)));
+      heroEl.style.setProperty('--lx', `${px.toFixed(1)}%`);
+      heroEl.style.setProperty('--ly', `${py.toFixed(1)}%`);
+      heroEl.style.setProperty('--la', `${angle.toFixed(1)}deg`);
+      heroEl.style.setProperty('--rx', `${(-clampedY * maxDeg).toFixed(2)}deg`);
+      heroEl.style.setProperty('--ry', `${(clampedX * maxDeg).toFixed(2)}deg`);
+      heroEl.style.setProperty('--px', clampedX.toFixed(3));
+      heroEl.style.setProperty('--py', clampedY.toFixed(3));
+    };
+
+    const onHeroTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || !(e.target instanceof Element)) return;
+      const target = e.target.closest<HTMLElement>('[data-tilt="hero"]');
+      if (!target) return;
+      const t = e.touches[0];
+      heroEl = target;
+      heroRect = target.getBoundingClientRect();
+      target.classList.add('is-tilting', 'is-liquid-hover');
+      hx = t.clientX;
+      hy = t.clientY;
+      applyHeroTouch();
+    };
+
+    const onHeroTouchMove = (e: TouchEvent) => {
+      if (!heroEl || !heroRect || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      hx = t.clientX;
+      hy = t.clientY;
+      if (!heroRaf) heroRaf = window.requestAnimationFrame(applyHeroTouch);
+    };
+
+    const resetHeroTouch = () => {
+      if (heroRaf) {
+        window.cancelAnimationFrame(heroRaf);
+        heroRaf = 0;
+      }
+      if (heroEl) {
+        heroEl.classList.remove('is-tilting', 'is-liquid-hover');
+        heroEl.style.setProperty('--rx', '0deg');
+        heroEl.style.setProperty('--ry', '0deg');
+        heroEl.style.setProperty('--px', '0');
+        heroEl.style.setProperty('--py', '0');
+        heroEl = null;
+      }
+      heroRect = null;
+    };
+
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.addEventListener('touchstart', onHeroTouchStart, { passive: true });
+    document.addEventListener('touchmove', onHeroTouchMove, { passive: true });
+    document.addEventListener('touchend', resetHeroTouch, { passive: true });
+    document.addEventListener('touchcancel', resetHeroTouch, { passive: true });
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('touchstart', onHeroTouchStart);
+      document.removeEventListener('touchmove', onHeroTouchMove);
+      document.removeEventListener('touchend', resetHeroTouch);
+      document.removeEventListener('touchcancel', resetHeroTouch);
+      resetHeroTouch();
     };
   }
 

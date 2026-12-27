@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, Download, Lock, Moon, Sun } from 'lucide-react';
+import { Bell, Download, Heart, Lock, Moon, Search, ShoppingBag, Sun } from 'lucide-react';
 import type { StoreZone } from '../types';
 
 interface UnreadTickerItem {
@@ -26,6 +26,7 @@ interface NavbarProps {
   onOpenAdmin: () => void;
   onOpenNotifications?: () => void;
   onOpenSpotlight?: () => void;
+  onOpenGreetingCard?: () => void;
   seasonEmoji?: string;
   seasonLabel?: string;
   seasonTitle?: string;
@@ -72,16 +73,16 @@ export function Navbar({
   unreadTickerItems = [],
   onOpenAdmin,
   onOpenNotifications,
-  onOpenSpotlight: _onOpenSpotlight,
+  onOpenSpotlight,
+  onOpenGreetingCard,
   seasonEmoji = '❄️',
   seasonLabel,
   seasonTitle = 'Hiệu ứng tự động theo mùa',
-  cartCount: _cartCount,
-  onOpenCart: _onOpenCart,
+  cartCount = 0,
+  onOpenCart,
   onOpenZalo: _onOpenZalo,
 }: NavbarProps) {
   const [seoulTime, setSeoulTime] = useState<string>(() => getSeoulTime());
-  const activeLabel = ZONE_TABS.find((z) => z.id === activeZone)?.label || 'Bộ sưu tập';
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -111,11 +112,24 @@ export function Navbar({
               <span className="flagship-brand-word">{shopName}</span>
               <span className="flagship-brand-love">with love</span>
             </a>
-
-            <span className="macos-menubar-context" aria-live="polite">
-              Đang xem: <strong>{activeLabel}</strong>
-            </span>
           </div>
+
+          <nav className="macos-menubar-nav" aria-label="Điều hướng khu vực">
+            {ZONE_TABS.map((z) => (
+              <button
+                key={z.id}
+                type="button"
+                className={`macos-menubar-tab ${activeZone === z.id ? 'is-active' : ''}`}
+                aria-current={activeZone === z.id ? 'page' : undefined}
+                onClick={() => onSelectZone(z.id)}
+              >
+                <span>{z.label}</span>
+                {z.id === 'combos' && combosCount > 0 && (
+                  <span className="macos-menubar-tab-count">{combosCount}</span>
+                )}
+              </button>
+            ))}
+          </nav>
 
           <div className="macos-menubar-right">
             {seasonLabel && (
@@ -133,6 +147,44 @@ export function Navbar({
               <span className="macos-menubar-clock" title="Giờ Hàn Quốc (Seoul, KST)">
                 Seoul {seoulTime}
               </span>
+            )}
+            {onOpenSpotlight && (
+              <button
+                type="button"
+                className="macos-menubar-icon"
+                onClick={onOpenSpotlight}
+                title="Tìm nhanh (⌘K)"
+                aria-label="Tìm nhanh sản phẩm"
+              >
+                <Search size={14} />
+              </button>
+            )}
+            {onOpenGreetingCard && (
+              <button
+                type="button"
+                className="macos-menubar-icon"
+                onClick={onOpenGreetingCard}
+                title="Tạo thiệp chúc mừng 0đ"
+                aria-label="Tạo thiệp miễn phí"
+              >
+                <Heart size={14} />
+              </button>
+            )}
+            {onOpenCart && (
+              <button
+                type="button"
+                className="macos-menubar-icon"
+                onClick={onOpenCart}
+                title="Túi chọn món"
+                aria-label={`Túi chọn (${cartCount} món)`}
+              >
+                <ShoppingBag size={14} />
+                {cartCount > 0 && (
+                  <span className="flagship-bell-dot">
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </span>
+                )}
+              </button>
             )}
             {onToggleDarkMode && (
               <button

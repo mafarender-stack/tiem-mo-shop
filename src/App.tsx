@@ -9,7 +9,6 @@ import { GreetingCardModal } from './components/GreetingCardModal';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { KrwCalculatorSection } from './components/KrwCalculatorSection';
-import { MacOSDock } from './components/MacOSDock';
 import { MacOSSpotlight } from './components/MacOSSpotlight';
 import { Navbar } from './components/Navbar';
 import { OwnerSettingsModal, type AdminTab } from './components/OwnerSettingsModal';
@@ -792,6 +791,10 @@ export function App() {
           closeAllOverlays('spotlight');
           setSpotlightOpen(true);
         }}
+        onOpenGreetingCard={() => {
+          closeAllOverlays('card');
+          setCardModalOpen(true);
+        }}
         seasonEmoji={SEASON_META[resolvedSeason].emoji}
         seasonLabel={SEASON_META[resolvedSeason].shortLabel}
         seasonTitle={`Tự động nhận biết theo ngày Việt Nam: ${SEASON_META[resolvedSeason].name} (${SEASON_META[resolvedSeason].dateRangeVi}) · ${SEASON_META[resolvedSeason].effectLabel}`}
@@ -1137,7 +1140,6 @@ export function App() {
         onInspectProduct={handleInspectProduct}
         onGoToQuickOrder={handlePrefillQuickOrder}
         isAdmin={isAdmin}
-        hideLauncher
         onPingSent={() => refreshAdminAlerts(false)}
         onOpenAdminChat={() => {
           closeAllOverlays('settings');
@@ -1201,48 +1203,6 @@ export function App() {
           if (maxId > lastSeenAlertIdRef.current) lastSeenAlertIdRef.current = maxId;
         }}
         onToast={showToast}
-      />
-
-      <MacOSDock
-        activeZone={activeZone}
-        combosCount={(shopData.combos || []).length}
-        cartCount={cartTotalQty}
-        isAdmin={isAdmin}
-        chatOpen={chatOpen}
-        avatarImage={shopData.shop.avatarImage}
-        onSelectZone={(z) => navigateToZone(z)}
-        onOpenSpotlight={() => {
-          if (spotlightOpen) {
-            setSpotlightOpen(false);
-          } else {
-            closeAllOverlays('spotlight');
-            setSpotlightOpen(true);
-          }
-        }}
-        onOpenGreetingCard={() => {
-          if (cardModalOpen) {
-            setCardModalOpen(false);
-          } else {
-            closeAllOverlays('card');
-            setCardModalOpen(true);
-          }
-        }}
-        onOpenCart={() => {
-          if (cartOpen) {
-            setCartOpen(false);
-          } else {
-            closeAllOverlays('cart');
-            setCartOpen(true);
-          }
-        }}
-        onToggleChat={() => {
-          if (chatOpen) {
-            setChatOpen(false);
-          } else {
-            closeAllOverlays('chat');
-            setChatOpen(true);
-          }
-        }}
       />
 
       <MacOSSpotlight

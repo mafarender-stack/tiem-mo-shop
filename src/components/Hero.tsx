@@ -236,7 +236,9 @@ export function Hero({
                 data-ribbon-idx={idx}
                 tabIndex={0}
                 className={`macos-love-ribbon-item ${isActive ? 'is-active' : ''}`}
-                onPointerEnter={() => moveLensTo(idx)}
+                onPointerEnter={(e) => {
+                  if (e.pointerType !== 'touch') moveLensTo(idx);
+                }}
                 onFocus={() => moveLensTo(idx)}
                 onBlur={() => moveLensTo(null)}
               >
