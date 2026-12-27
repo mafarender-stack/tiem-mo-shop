@@ -353,11 +353,11 @@ main {
 [data-tilt] {
   transform: perspective(1050px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
-  will-change: transform;
 }
 
 [data-tilt].is-tilting {
   transition: transform 0.08s linear, box-shadow 0.24s ease;
+  will-change: transform;
 }
 
 [data-magnetic] {
@@ -4847,25 +4847,30 @@ main {
     border-radius: 22px;
   }
 
-  /* Smooth Horizontally Scrollable Segmented Controls */
+  /* Clean Wrapped Segmented Controls on Mobile — zero horizontal clipping or scroll-hijack */
   .macos-seg {
+    width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    padding-right: 18px;
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
-  }
-
-  .macos-seg::-webkit-scrollbar {
-    display: none;
+    overflow: visible;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    mask-image: none;
+    -webkit-mask-image: none;
   }
 
   .macos-seg-btn {
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    height: 31px;
+    padding: 0 11px;
+    font-size: 11.5px;
     touch-action: manipulation;
+  }
+
+  .macos-seg-sm .macos-seg-btn {
+    height: 29px;
+    padding: 0 9.5px;
+    font-size: 11.2px;
   }
 
   /* Mobile Footer */
@@ -5451,11 +5456,11 @@ main {
 :is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview) {
   transform: perspective(1050px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease, border-color 0.22s ease;
-  will-change: transform;
 }
 
 :is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview).is-tilting {
   transition: transform 0.08s linear, box-shadow 0.22s ease, border-color 0.2s ease;
+  will-change: transform;
 }
 
 /* Top macOS Menu Bar — Brand, Season Pill, Icons & Context */
@@ -5905,6 +5910,163 @@ main {
 :root[data-theme='dark'] :is(.studio-textarea, .chat-input, .flagship-search-input):focus {
   border-color: rgba(255, 168, 192, 0.56);
   box-shadow: 0 0 0 3.5px rgba(240, 61, 94, 0.22);
+}
+
+/* ================= MOBILE SILKY-SMOOTH 60FPS & ANTI-JITTER LAYER ================= */
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Disable heavy blur re-rasterization on large scrolling cards on phones/in-app WebViews */
+@media (max-width: 768px) {
+  .liquid-orb-bg {
+    animation: none !important;
+  }
+
+  :is(
+    .ai-studio-card,
+    .krw-calc-card,
+    .quick-order-card,
+    .faq-card,
+    .flagship-gallery-col .product-card,
+    .combo-card,
+    .trust-pillar-card,
+    .how-step-card,
+    .proof-gallery-card,
+    .macos-footer-glass,
+    .macos-love-ribbon,
+    .macos-showcase-frame
+  ) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: linear-gradient(170deg, rgba(255, 253, 254, 0.96) 0%, rgba(255, 245, 249, 0.94) 100%) !important;
+  }
+
+  :root[data-theme='dark'] :is(
+    .ai-studio-card,
+    .krw-calc-card,
+    .quick-order-card,
+    .faq-card,
+    .flagship-gallery-col .product-card,
+    .combo-card,
+    .trust-pillar-card,
+    .how-step-card,
+    .proof-gallery-card,
+    .macos-footer-glass,
+    .macos-love-ribbon,
+    .macos-showcase-frame
+  ) {
+    background: linear-gradient(170deg, rgba(34, 20, 26, 0.95) 0%, rgba(22, 13, 18, 0.94) 100%) !important;
+  }
+
+  .macos-menubar,
+  .macos-dock {
+    backdrop-filter: blur(10px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(150%) !important;
+  }
+}
+
+/* On touch screens: zero sticky hover, zero 3D tilt jitter, crisp springy tap + ripple */
+@media (hover: none), (pointer: coarse) {
+  [data-tilt],
+  :is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview) {
+    transform: none !important;
+    will-change: auto !important;
+  }
+
+  [data-liquid]::before,
+  [data-liquid]::after,
+  :is(
+    .macos-footer-glass,
+    .promo-banner-pill,
+    .cutoff-countdown-pill,
+    .vacation-banner-pill,
+    .cart-perk-card,
+    .cart-item-row,
+    .ain-spec-card,
+    .modal-related-card,
+    .studio-picked-item,
+    .studio-analysis-box,
+    .studio-gift-note,
+    .krw-calc-result,
+    .ai-mini-card,
+    .analytics-kpi,
+    .story-preview-wrap
+  )::before,
+  :is(
+    .macos-footer-glass,
+    .promo-banner-pill,
+    .cutoff-countdown-pill,
+    .vacation-banner-pill,
+    .cart-perk-card,
+    .cart-item-row,
+    .ain-spec-card,
+    .modal-related-card,
+    .studio-picked-item,
+    .studio-analysis-box,
+    .studio-gift-note,
+    .krw-calc-result,
+    .ai-mini-card,
+    .analytics-kpi,
+    .story-preview-wrap
+  )::after {
+    display: none !important;
+  }
+
+  :is(
+    .macos-love-pill,
+    .macos-btn-primary,
+    .macos-btn-glass,
+    .btn-primary,
+    .btn-zalo-card,
+    .btn-pick-card,
+    .btn-compare-card,
+    .studio-chip,
+    .quick-msg-chip,
+    .mobile-cat-pill,
+    .recent-viewed-chip,
+    .flagship-reset-btn,
+    .flagship-brand,
+    .macos-menubar-season,
+    .macos-menubar-icon,
+    .promo-banner-pill,
+    .cutoff-countdown-pill,
+    .vacation-banner-pill,
+    .macos-footer-admin-btn,
+    .back-to-top-btn,
+    .trust-pillar-card,
+    .how-step-card,
+    .macos-love-ribbon-item
+  ):hover {
+    transform: none !important;
+  }
+
+  .studio-chip,
+  .quick-msg-chip,
+  .macos-seg-btn,
+  .btn-primary,
+  .btn-zalo-card,
+  .btn-pick-card,
+  .mobile-cat-pill {
+    touch-action: manipulation;
+  }
+
+  :is(
+    .studio-chip,
+    .quick-msg-chip,
+    .macos-seg-btn,
+    .btn-primary,
+    .btn-zalo-card,
+    .btn-pick-card,
+    .mobile-cat-pill,
+    .macos-btn-primary,
+    .macos-btn-glass
+  ):active {
+    transform: scale(0.96) !important;
+    transition-duration: 0.08s !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

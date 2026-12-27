@@ -1,14 +1,10 @@
 /**
  * Full-Site Cinema-Grade macOS Tahoe 26 Liquid Glass Optical Engine.
- * - Single rAF-throttled pointermove + passive touch listener (ZERO React re-renders).
- * - Automatically covers EVERY component across the website:
- *   Navbar, Promo/Countdown bar, Hero, Catalog cards & sidebar, Combo cards,
- *   Proof Gallery, Trust Pillars, How-To-Buy Steps, FAQ, Calculator, AI Studio,
- *   Quick Order, Product Modal, Cart Drawer, E-Card Greeting Modal, Chat/AI,
- *   Spotlight, Admin KPI cards, Footer, and Back-to-Top.
- * - Note: Scrolling modal/drawer/sticky containers (.modal-card, .cart-drawer-panel,
- *   .flagship-filter-rail) are intentionally excluded from LIQUID_SELECTOR so
- *   native scrolling and position: sticky are never clipped or disrupted.
+ * - Desktop (fine pointer + hover): full rAF-throttled prismatic rim, spotlight,
+ *   3D tilt, auto-magnetic pull, and click ripple (ZERO React re-renders).
+ * - Mobile / Touch (coarse pointer / no hover): ZERO touchmove/elementFromPoint/
+ *   getBoundingClientRect layout thrash during scroll — ONLY lightweight tap ripple
+ *   for silky 60fps native scrolling with zero stutter or stuck hover!
  */
 const LIQUID_SELECTOR =
   '[data-liquid], .macos-footer-glass, .promo-banner-pill, .cutoff-countdown-pill, .vacation-banner-pill, .cart-perk-card, .cart-item-row, .ain-spec-card, .modal-related-card, .studio-picked-item, .studio-analysis-box, .studio-gift-note, .krw-calc-result, .ai-mini-card, .analytics-kpi, .story-preview-wrap';
@@ -28,6 +24,43 @@ export function installLiquidSpecular(): () => void {
   }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced) return () => {};
+
+  const isTouchOnly = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+
+  // Shared ultra-lightweight Liquid Glass tap/click ripple (zero scroll interference)
+  const onPointerDown = (e: PointerEvent) => {
+    const raw = e.target;
+    if (!(raw instanceof Element)) return;
+    const host = raw.closest<HTMLElement>(RIPPLE_SELECTOR);
+    if (!host || host.hasAttribute('disabled')) return;
+    const rect = host.getBoundingClientRect();
+    if (rect.width < 12 || rect.height < 12) return;
+
+    const cs = window.getComputedStyle(host);
+    if (cs.position === 'static') host.style.position = 'relative';
+    if (cs.overflow === 'visible') host.style.overflow = 'hidden';
+
+    const size = Math.max(rect.width, rect.height) * 1.15;
+    const ripple = document.createElement('span');
+    ripple.className = 'ain-liquid-ripple';
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+    host.appendChild(ripple);
+
+    const cleanup = () => ripple.remove();
+    ripple.addEventListener('animationend', cleanup, { once: true });
+    window.setTimeout(cleanup, 620);
+  };
+
+  // On mobile / touch devices: ONLY tap ripple — zero touchmove reflows or 3D tilt jitter!
+  if (isTouchOnly) {
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }
 
   let rafId = 0;
   let lastLiquidEl: HTMLElement | null = null;
@@ -120,7 +153,10 @@ export function installLiquidSpecular(): () => void {
       if (rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2)));
         const ny = Math.max(-1, Math.min(1, (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2)));
-        const strength = magEl.classList.contains('macos-menubar-icon') || magEl.classList.contains('back-to-top-btn') ? 3.5 : 5.0;
+        const strength =
+          magEl.classList.contains('macos-menubar-icon') || magEl.classList.contains('back-to-top-btn')
+            ? 3.5
+            : 5.0;
         magEl.style.setProperty('--mx', `${(nx * strength).toFixed(2)}px`);
         magEl.style.setProperty('--my', `${(ny * Math.min(3.5, strength)).toFixed(2)}px`);
       }
@@ -133,55 +169,18 @@ export function installLiquidSpecular(): () => void {
     }
   };
 
-  const scheduleFromPoint = (rawTarget: EventTarget | null, clientX: number, clientY: number) => {
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    const rawTarget = e.target;
     const el = rawTarget instanceof Element ? rawTarget : null;
     pendingLiquid = el ? el.closest<HTMLElement>(LIQUID_SELECTOR) : null;
     pendingTilt = el ? el.closest<HTMLElement>(TILT_SELECTOR) : null;
     pendingMagnetic = el ? el.closest<HTMLElement>(MAGNETIC_SELECTOR) : null;
-    pendingX = clientX;
-    pendingY = clientY;
+    pendingX = e.clientX;
+    pendingY = e.clientY;
     if (!rafId) {
       rafId = window.requestAnimationFrame(flush);
     }
-  };
-
-  const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') return;
-    scheduleFromPoint(e.target, e.clientX, e.clientY);
-  };
-
-  const onTouchSample = (e: TouchEvent) => {
-    const t = e.touches[0];
-    if (!t) return;
-    const hit = document.elementFromPoint(t.clientX, t.clientY);
-    scheduleFromPoint(hit, t.clientX, t.clientY);
-  };
-
-  // 4. Tactile 60fps Liquid Glass Click/Tap Ripple
-  const onPointerDown = (e: PointerEvent) => {
-    const raw = e.target;
-    if (!(raw instanceof Element)) return;
-    const host = raw.closest<HTMLElement>(RIPPLE_SELECTOR);
-    if (!host || host.hasAttribute('disabled')) return;
-    const rect = host.getBoundingClientRect();
-    if (rect.width < 12 || rect.height < 12) return;
-
-    const cs = window.getComputedStyle(host);
-    if (cs.position === 'static') host.style.position = 'relative';
-    if (cs.overflow === 'visible') host.style.overflow = 'hidden';
-
-    const size = Math.max(rect.width, rect.height) * 1.15;
-    const ripple = document.createElement('span');
-    ripple.className = 'ain-liquid-ripple';
-    ripple.style.width = `${size}px`;
-    ripple.style.height = `${size}px`;
-    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
-    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
-    host.appendChild(ripple);
-
-    const cleanup = () => ripple.remove();
-    ripple.addEventListener('animationend', cleanup, { once: true });
-    window.setTimeout(cleanup, 650);
   };
 
   const resetAll = () => {
@@ -205,20 +204,12 @@ export function installLiquidSpecular(): () => void {
   document.addEventListener('pointermove', onPointerMove, { passive: true });
   document.addEventListener('pointerdown', onPointerDown, { passive: true });
   document.addEventListener('pointerleave', resetAll, { passive: true });
-  document.addEventListener('touchstart', onTouchSample, { passive: true });
-  document.addEventListener('touchmove', onTouchSample, { passive: true });
-  document.addEventListener('touchend', resetAll, { passive: true });
-  document.addEventListener('touchcancel', resetAll, { passive: true });
   window.addEventListener('blur', resetAll);
 
   return () => {
     document.removeEventListener('pointermove', onPointerMove);
     document.removeEventListener('pointerdown', onPointerDown);
     document.removeEventListener('pointerleave', resetAll);
-    document.removeEventListener('touchstart', onTouchSample);
-    document.removeEventListener('touchmove', onTouchSample);
-    document.removeEventListener('touchend', resetAll);
-    document.removeEventListener('touchcancel', resetAll);
     window.removeEventListener('blur', resetAll);
     if (rafId) window.cancelAnimationFrame(rafId);
     resetAll();

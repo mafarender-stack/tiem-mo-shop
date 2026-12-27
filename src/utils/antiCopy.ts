@@ -49,8 +49,17 @@ export function installAntiCopyProtection(onWarn?: (msg: string) => void): () =>
     onWarn('🔒 Giao diện & hình ảnh độc quyền của AIN Korea');
   };
 
+  const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+
   const onContextMenu = (e: MouseEvent) => {
     if (isEditableOrCopyAllowed(e.target)) return;
+    if (isCoarsePointer) {
+      // On mobile touch, only block long-press save on images — never spam toast on taps!
+      if (e.target instanceof HTMLImageElement) {
+        e.preventDefault();
+      }
+      return;
+    }
     e.preventDefault();
     warn();
   };

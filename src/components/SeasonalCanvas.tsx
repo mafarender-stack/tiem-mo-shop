@@ -177,28 +177,37 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let isCompact = width < 768;
+    let dpr = isCompact ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const applySize = () => {
+      dpr = isCompact ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-    resize();
-    window.addEventListener('resize', resize);
+    applySize();
 
-    const isCompact = width < 768;
+    const resize = () => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      // Ignore small mobile browser URL-bar height shifts so scrolling never stutters or flashes canvas
+      if (Math.abs(nextW - width) < 2 && Math.abs(nextH - height) < 140) return;
+      width = nextW;
+      height = nextH;
+      isCompact = width < 768;
+      applySize();
+    };
+    window.addEventListener('resize', resize, { passive: true });
+
     const countBySeason: Record<SeasonId, number> = {
-      christmas: isCompact ? 18 : 32,
-      new_year: isCompact ? 14 : 22,
-      spring: isCompact ? 16 : 26,
-      summer: isCompact ? 10 : 18,
-      autumn: isCompact ? 12 : 20,
+      christmas: isCompact ? 12 : 32,
+      new_year: isCompact ? 10 : 22,
+      spring: isCompact ? 12 : 26,
+      summer: isCompact ? 8 : 18,
+      autumn: isCompact ? 10 : 20,
     };
 
     const palettes: Record<SeasonId, { main: string[]; accent: string[] }> = {
@@ -304,8 +313,8 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
         return;
       }
       const rawDt = (nowMs - lastMs) / 1000;
-      if (rawDt < 0.015) return; // Cap ~60fps smoothly
-      const dt = Math.min(rawDt, 0.05);
+      if (rawDt < (isCompact ? 0.032 : 0.015)) return; // ~30fps mobile (silky, zero jank), ~60fps desktop
+      const dt = Math.min(rawDt, 0.06);
       lastMs = nowMs;
       elapsed += dt;
 
