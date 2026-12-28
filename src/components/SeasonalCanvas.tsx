@@ -26,6 +26,7 @@ interface Particle {
   layer: DepthLayer;
   color: string;
   accentColor: string;
+  spriteIdx: number;
 }
 
 interface FireworkRocket {
@@ -57,7 +58,6 @@ function drawDendriticSnowflake(ctx: CanvasRenderingContext2D, r: number) {
     ctx.moveTo(0, 0);
     ctx.lineTo(cos * r, sin * r);
 
-    // Side crystalline branches for authentic winter delicacy
     const b1 = r * 0.56;
     const b1Len = r * 0.34;
     const bx1 = cos * b1;
@@ -67,16 +67,14 @@ function drawDendriticSnowflake(ctx: CanvasRenderingContext2D, r: number) {
     ctx.moveTo(bx1, by1);
     ctx.lineTo(bx1 + Math.cos(a - Math.PI / 3) * b1Len, by1 + Math.sin(a - Math.PI / 3) * b1Len);
 
-    if (r >= 6.5) {
-      const b2 = r * 0.8;
-      const b2Len = r * 0.2;
-      const bx2 = cos * b2;
-      const by2 = sin * b2;
-      ctx.moveTo(bx2, by2);
-      ctx.lineTo(bx2 + Math.cos(a + Math.PI / 3) * b2Len, by2 + Math.sin(a + Math.PI / 3) * b2Len);
-      ctx.moveTo(bx2, by2);
-      ctx.lineTo(bx2 + Math.cos(a - Math.PI / 3) * b2Len, by2 + Math.sin(a - Math.PI / 3) * b2Len);
-    }
+    const b2 = r * 0.8;
+    const b2Len = r * 0.2;
+    const bx2 = cos * b2;
+    const by2 = sin * b2;
+    ctx.moveTo(bx2, by2);
+    ctx.lineTo(bx2 + Math.cos(a + Math.PI / 3) * b2Len, by2 + Math.sin(a + Math.PI / 3) * b2Len);
+    ctx.moveTo(bx2, by2);
+    ctx.lineTo(bx2 + Math.cos(a - Math.PI / 3) * b2Len, by2 + Math.sin(a - Math.PI / 3) * b2Len);
   }
   ctx.stroke();
 }
@@ -112,7 +110,7 @@ function drawSakuraPetal(ctx: CanvasRenderingContext2D, r: number, fill: string,
   ctx.beginPath();
   ctx.moveTo(0, r);
   ctx.bezierCurveTo(-r * 0.92, r * 0.42, -r * 0.88, -r * 0.65, -r * 0.24, -r * 0.92);
-  ctx.lineTo(0, -r * 0.58); // Characteristic sakura notch
+  ctx.lineTo(0, -r * 0.58);
   ctx.lineTo(r * 0.24, -r * 0.92);
   ctx.bezierCurveTo(r * 0.88, -r * 0.65, r * 0.92, r * 0.42, 0, r);
   ctx.closePath();
@@ -137,7 +135,7 @@ function drawMapleLeaf(ctx: CanvasRenderingContext2D, r: number, color: string) 
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 238, 214, 0.35)';
-  ctx.lineWidth = 0.8;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(0, r * 0.95);
   ctx.lineTo(0, -r * 0.5);
@@ -155,11 +153,97 @@ function drawGinkgoLeaf(ctx: CanvasRenderingContext2D, r: number, color: string)
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = 'rgba(130, 82, 24, 0.25)';
-  ctx.lineWidth = 0.85;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(0, r * 0.98);
   ctx.lineTo(0, r * 0.58);
   ctx.stroke();
+}
+
+function createSprite(size: number, draw: (ctx: CanvasRenderingContext2D, r: number) => void): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const sctx = c.getContext('2d');
+  if (sctx) {
+    sctx.translate(size / 2, size / 2);
+    draw(sctx, size * 0.4);
+  }
+  return c;
+}
+
+interface SpriteBank {
+  snowflake: HTMLCanvasElement;
+  star: HTMLCanvasElement;
+  orbs: HTMLCanvasElement[];
+  sakura: HTMLCanvasElement[];
+  summer: HTMLCanvasElement[];
+  maple: HTMLCanvasElement[];
+  ginkgo: HTMLCanvasElement[];
+}
+
+function buildSpriteBank(
+  isDark: boolean,
+  palettes: Record<SeasonId, { main: string[]; accent: string[] }>,
+): SpriteBank {
+  const snowflake = createSprite(64, (sctx, r) => {
+    sctx.lineCap = 'round';
+    if (!isDark) {
+      sctx.strokeStyle = 'rgba(156, 62, 88, 0.34)';
+      sctx.lineWidth = 4.6;
+      drawDendriticSnowflake(sctx, r);
+    }
+    sctx.strokeStyle = isDark ? 'rgba(244, 249, 255, 0.96)' : 'rgba(255, 255, 255, 0.98)';
+    sctx.lineWidth = 2.6;
+    drawDendriticSnowflake(sctx, r);
+  });
+
+  const star = createSprite(64, (sctx, r) => {
+    sctx.fillStyle = isDark ? '#FFE7A3' : '#DCA036';
+    drawFourPointStar(sctx, r);
+    sctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    drawFourPointStar(sctx, r * 0.48);
+  });
+
+  const orbs = palettes.christmas.main.map((rgb, i) =>
+    createSprite(64, (sctx, r) => {
+      const orbRgb = isDark ? rgb : i % 2 === 0 ? '194,222,248' : '244,198,214';
+      drawSoftOrb(sctx, r, orbRgb, isDark ? 0.9 : 0.76);
+      if (!isDark) {
+        sctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        sctx.beginPath();
+        sctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+        sctx.fill();
+      }
+    }),
+  );
+
+  const sakura = palettes.spring.main.map((fill, i) =>
+    createSprite(64, (sctx, r) => {
+      const tip = palettes.spring.accent[i % palettes.spring.accent.length];
+      drawSakuraPetal(sctx, r, fill, tip);
+    }),
+  );
+
+  const summer = palettes.summer.main.map((rgb) =>
+    createSprite(72, (sctx, r) => {
+      drawSoftOrb(sctx, r, rgb, isDark ? 0.48 : 0.56);
+      sctx.strokeStyle = isDark ? 'rgba(255, 248, 224, 0.24)' : 'rgba(255, 255, 255, 0.68)';
+      sctx.lineWidth = 1.8;
+      sctx.beginPath();
+      sctx.arc(-r * 0.14, -r * 0.14, r * 0.56, Math.PI * 1.05, Math.PI * 1.6);
+      sctx.stroke();
+    }),
+  );
+
+  const maple = palettes.autumn.main.map((color) =>
+    createSprite(64, (sctx, r) => drawMapleLeaf(sctx, r, color)),
+  );
+  const ginkgo = palettes.autumn.main.map((color) =>
+    createSprite(64, (sctx, r) => drawGinkgoLeaf(sctx, r, color)),
+  );
+
+  return { snowflake, star, orbs, sakura, summer, maple, ginkgo };
 }
 
 export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
@@ -203,11 +287,11 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
     window.addEventListener('resize', resize, { passive: true });
 
     const countBySeason: Record<SeasonId, number> = {
-      christmas: isCompact ? 12 : 32,
-      new_year: isCompact ? 10 : 22,
-      spring: isCompact ? 12 : 26,
-      summer: isCompact ? 8 : 18,
-      autumn: isCompact ? 10 : 20,
+      christmas: isCompact ? 14 : 32,
+      new_year: isCompact ? 12 : 22,
+      spring: isCompact ? 14 : 26,
+      summer: isCompact ? 10 : 18,
+      autumn: isCompact ? 12 : 20,
     };
 
     const palettes: Record<SeasonId, { main: string[]; accent: string[] }> = {
@@ -232,6 +316,19 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
         accent: ['#F2C978', '#E68A62'],
       },
     };
+
+    // Cache dark-mode state via MutationObserver instead of reading DOM every frame
+    let isDark = document.documentElement.dataset.theme === 'dark';
+    let sprites = buildSpriteBank(isDark, palettes);
+
+    const themeMo = new MutationObserver(() => {
+      const nextDark = document.documentElement.dataset.theme === 'dark';
+      if (nextDark !== isDark) {
+        isDark = nextDark;
+        sprites = buildSpriteBank(isDark, palettes);
+      }
+    });
+    themeMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
     const total = countBySeason[season];
     const pal = palettes[season];
@@ -283,6 +380,7 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
         layer,
         color: pal.main[idx % pal.main.length],
         accentColor: pal.accent[idx % pal.accent.length],
+        spriteIdx: idx % pal.main.length,
       };
     });
 
@@ -312,13 +410,11 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
         lastMs = nowMs;
         return;
       }
-      const rawDt = (nowMs - lastMs) / 1000;
-      if (rawDt < (isCompact ? 0.032 : 0.015)) return; // ~30fps mobile (silky, zero jank), ~60fps desktop
-      const dt = Math.min(rawDt, 0.06);
+      // Locked native VSync 60 / 90 / 120 / 144fps — zero artificial frame skipping!
+      const dt = Math.min(Math.max((nowMs - lastMs) / 1000, 0.001), 0.05);
       lastMs = nowMs;
       elapsed += dt;
 
-      const isDark = document.documentElement.dataset.theme === 'dark';
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < particles.length; i += 1) {
@@ -347,38 +443,20 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
 
         if (season === 'christmas') {
           if (p.kind === 0 || (p.kind === 1 && p.layer !== 0)) {
-            // Crisp 6-point dendritic snow crystal
+            const drawSize = p.size * 2.88;
             ctx.rotate(p.spin);
             ctx.globalAlpha = Math.min(1, p.alpha * (isDark ? 1.05 : 0.96));
-            ctx.lineCap = 'round';
-            if (!isDark) {
-              ctx.strokeStyle = 'rgba(156, 62, 88, 0.34)';
-              ctx.lineWidth = p.layer === 2 ? 2.8 : 2.15;
-              drawDendriticSnowflake(ctx, p.size * 1.15);
-            }
-            ctx.strokeStyle = isDark ? 'rgba(244, 249, 255, 0.96)' : 'rgba(255, 255, 255, 0.98)';
-            ctx.lineWidth = p.layer === 2 ? 1.5 : 1.2;
-            drawDendriticSnowflake(ctx, p.size * 1.15);
+            ctx.drawImage(sprites.snowflake, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
           } else if (p.kind === 4) {
-            // Delicate 4-point champagne-gold star twinkle
             const twinkle = 0.28 + Math.pow(Math.abs(Math.sin(elapsed * 1.45 + p.phase)), 1.6) * 0.68;
+            const drawSize = p.size * 2.2;
             ctx.rotate(p.spin * 0.35);
             ctx.globalAlpha = twinkle * (isDark ? 0.92 : 0.85);
-            ctx.fillStyle = isDark ? '#FFE7A3' : '#DCA036';
-            drawFourPointStar(ctx, p.size * 0.88);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-            drawFourPointStar(ctx, p.size * 0.42);
+            ctx.drawImage(sprites.star, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
           } else {
-            // Soft frosty bokeh snow orb
-            const orbRgb = isDark ? p.color : p.kind === 2 ? '194,222,248' : '244,198,214';
-            const orbAlpha = isDark ? p.alpha * 0.88 : p.alpha * 0.72;
-            drawSoftOrb(ctx, p.size * 0.72, orbRgb, orbAlpha);
-            if (!isDark) {
-              ctx.fillStyle = `rgba(255, 255, 255, ${(p.alpha * 0.82).toFixed(3)})`;
-              ctx.beginPath();
-              ctx.arc(0, 0, p.size * 0.24, 0, Math.PI * 2);
-              ctx.fill();
-            }
+            const drawSize = p.size * 1.82;
+            ctx.globalAlpha = p.alpha;
+            ctx.drawImage(sprites.orbs[p.spriteIdx], -drawSize / 2, -drawSize / 2, drawSize, drawSize);
           }
         } else if (season === 'new_year') {
           ctx.rotate(p.spin);
@@ -388,31 +466,25 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.size * 0.72, -p.size * 0.28, p.size * 1.44, p.size * 0.56);
         } else if (season === 'spring') {
+          const drawSize = p.size * 2.5;
           ctx.rotate(p.spin);
           const tiltX = Math.cos(p.flip) * 0.52 + 0.48;
           ctx.scale(tiltX, 1);
           ctx.globalAlpha = p.alpha * (isDark ? 0.86 : 0.82);
-          drawSakuraPetal(ctx, p.size, p.color, p.accentColor);
+          ctx.drawImage(sprites.sakura[p.spriteIdx], -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         } else if (season === 'summer') {
           const breathe = 0.75 + 0.25 * Math.sin(elapsed * 1.1 + p.phase);
-          drawSoftOrb(ctx, p.size, p.color, p.alpha * breathe * (isDark ? 0.45 : 0.52));
-          ctx.strokeStyle = isDark
-            ? `rgba(255, 248, 224, ${(p.alpha * 0.22).toFixed(3)})`
-            : `rgba(255, 255, 255, ${(p.alpha * 0.65).toFixed(3)})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.arc(-p.size * 0.14, -p.size * 0.14, p.size * 0.56, Math.PI * 1.05, Math.PI * 1.6);
-          ctx.stroke();
+          const drawSize = p.size * 2.5;
+          ctx.globalAlpha = p.alpha * breathe;
+          ctx.drawImage(sprites.summer[p.spriteIdx], -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         } else {
+          const drawSize = p.size * 2.5;
           ctx.rotate(p.spin);
           const swayFlip = Math.cos(p.flip) * 0.35 + 0.65;
           ctx.scale(swayFlip, 1);
           ctx.globalAlpha = p.alpha * (isDark ? 0.88 : 0.76);
-          if (p.kind % 2 === 0) {
-            drawMapleLeaf(ctx, p.size, p.color);
-          } else {
-            drawGinkgoLeaf(ctx, p.size, p.color);
-          }
+          const bank = p.kind % 2 === 0 ? sprites.maple : sprites.ginkgo;
+          ctx.drawImage(bank[p.spriteIdx], -drawSize / 2, -drawSize / 2, drawSize, drawSize);
         }
 
         ctx.restore();
@@ -429,17 +501,15 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
           if (rk.trail.length > 7) rk.trail.shift();
           rk.y += rk.vy * dt;
 
-          // Subtle ascending tail
+          ctx.fillStyle = rk.color;
           for (let t = 0; t < rk.trail.length; t += 1) {
             const pt = rk.trail[t];
-            ctx.save();
             ctx.globalAlpha = ((t + 1) / rk.trail.length) * 0.42;
-            ctx.fillStyle = rk.color;
             ctx.beginPath();
             ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
           }
+          ctx.globalAlpha = 1;
 
           if (rk.y <= rk.targetY) {
             const outerCount = isCompact ? 16 : 24;
@@ -486,20 +556,20 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
             sparks.splice(i, 1);
             continue;
           }
-          ctx.save();
           ctx.globalAlpha = sp.alpha;
           ctx.fillStyle = sp.color;
           ctx.beginPath();
           ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         }
+        ctx.globalAlpha = 1;
       }
     };
 
     rafId = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(rafId);
+      themeMo.disconnect();
       window.removeEventListener('resize', resize);
     };
   }, [season, enabled]);

@@ -55,35 +55,45 @@ export function Hero({
   const count = featuredProducts.length;
   const ribbonRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const activeIdxRef = useRef<number | null>(null);
   const [activeRibbonIdx, setActiveRibbonIdx] = useState<number | null>(null);
   const [lensBox, setLensBox] = useState<LensBox>({ x: 0, y: 0, w: 0, h: 0, visible: false });
 
   const moveLensTo = useCallback((idx: number | null) => {
+    if (activeIdxRef.current === idx) return;
+    activeIdxRef.current = idx;
     setActiveRibbonIdx(idx);
     if (idx === null) {
-      setLensBox((prev) => ({ ...prev, visible: false }));
+      setLensBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
-    const container = ribbonRef.current;
     const item = itemRefs.current[idx];
-    if (!container || !item) return;
-    const cRect = container.getBoundingClientRect();
-    const iRect = item.getBoundingClientRect();
+    if (!item) return;
     setLensBox({
-      x: Math.round(iRect.left - cRect.left),
-      y: Math.round(iRect.top - cRect.top),
-      w: Math.round(iRect.width),
-      h: Math.round(iRect.height),
+      x: item.offsetLeft,
+      y: item.offsetTop,
+      w: item.offsetWidth,
+      h: item.offsetHeight,
       visible: true,
     });
   }, []);
 
   useEffect(() => {
     if (activeRibbonIdx === null) return;
-    const onResize = () => moveLensTo(activeRibbonIdx);
+    const onResize = () => {
+      const item = itemRefs.current[activeRibbonIdx];
+      if (!item) return;
+      setLensBox({
+        x: item.offsetLeft,
+        y: item.offsetTop,
+        w: item.offsetWidth,
+        h: item.offsetHeight,
+        visible: true,
+      });
+    };
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
-  }, [activeRibbonIdx, moveLensTo]);
+  }, [activeRibbonIdx]);
 
   const handleRibbonTouch = (clientX: number, clientY: number) => {
     const hit = document.elementFromPoint(clientX, clientY);

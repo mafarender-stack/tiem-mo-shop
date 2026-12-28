@@ -1,10 +1,12 @@
 /**
- * Full-Site Cinema-Grade macOS Tahoe 26 Liquid Glass Optical Engine.
- * - Desktop (fine pointer + hover): full rAF-throttled prismatic rim, spotlight,
- *   3D tilt, auto-magnetic pull, and click ripple (ZERO React re-renders).
- * - Mobile / Touch (coarse pointer / no hover): ZERO touchmove/elementFromPoint/
- *   getBoundingClientRect layout thrash during scroll — ONLY lightweight tap ripple
- *   for silky 60fps native scrolling with zero stutter or stuck hover!
+ * Full-Site ProMotion (60–120fps) macOS Tahoe 26 Liquid Glass Optical Engine.
+ * - Zero layout reflows during pointer/touch motion via versioned DOMRect cache.
+ * - Frame-rate-independent damped exponential spring interpolation
+ *   (1 - Math.exp(-speed * dt)) running in a single auto-pausing rAF loop
+ *   (0% CPU when settled).
+ * - Shortest-arc conic rim angle interpolation so highlights never snap 360°.
+ * - Mobile / Touch: silky tap ripple + damped 3D tilt/glare/rim on the Hero
+ *   showcase photo ([data-tilt="hero"]), automatically yielding on scroll.
  */
 const LIQUID_SELECTOR =
   '[data-liquid], .macos-footer-glass, .promo-banner-pill, .cutoff-countdown-pill, .vacation-banner-pill, .cart-perk-card, .cart-item-row, .ain-spec-card, .modal-related-card, .studio-picked-item, .studio-analysis-box, .studio-gift-note, .krw-calc-result, .ai-mini-card, .analytics-kpi, .story-preview-wrap';
@@ -18,6 +20,51 @@ const MAGNETIC_SELECTOR =
 const RIPPLE_SELECTOR =
   '.macos-btn-primary, .macos-btn-glass, .btn-primary, .btn-zalo-card, .btn-pick-card, .btn-compare-card, .studio-chip, .quick-msg-chip, .mobile-cat-pill, .macos-love-ribbon-item, .wishlist-heart-btn, .macos-window-badge-btn, .recent-viewed-chip, .macos-menubar-icon, .macos-menubar-season, .macos-nav-btn, .flagship-rail-item, .modal-util-btn, .ain-size-tier-row, .modal-gallery-thumb, .modal-related-card, .faq-trigger, .cart-item-row, .cart-item-remove, .qty-stepper button, .macos-footer-admin-btn, .back-to-top-btn, .cutoff-countdown-pill, .promo-banner-pill, .macos-spotlight-row, .chat-tab-btn, .admin-tab-btn, .modal-close, .modal-gallery-nav, .modal-zoom-btn';
 
+interface LiquidState {
+  lx: number;
+  ly: number;
+  la: number;
+  tlx: number;
+  tly: number;
+  tla: number;
+  active: boolean;
+}
+
+interface TiltState {
+  rx: number;
+  ry: number;
+  px: number;
+  py: number;
+  trx: number;
+  try_: number;
+  tpx: number;
+  tpy: number;
+  active: boolean;
+}
+
+interface MagState {
+  mx: number;
+  my: number;
+  tmx: number;
+  tmy: number;
+  active: boolean;
+}
+
+function shortestAngleDelta(current: number, target: number): number {
+  return ((target - current + 540) % 360) - 180;
+}
+
+function computePointerMetrics(rect: DOMRect, x: number, y: number) {
+  const px = Math.max(0, Math.min(100, ((x - rect.left) / rect.width) * 100));
+  const py = Math.max(0, Math.min(100, ((y - rect.top) / rect.height) * 100));
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const angle = (Math.atan2(y - cy, x - cx) * 180) / Math.PI + 90;
+  const nx = Math.max(-1, Math.min(1, (x - cx) / (rect.width / 2)));
+  const ny = Math.max(-1, Math.min(1, (y - cy) / (rect.height / 2)));
+  return { px, py, angle, nx, ny };
+}
+
 export function installLiquidSpecular(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return () => {};
@@ -27,18 +74,245 @@ export function installLiquidSpecular(): () => void {
 
   const isTouchOnly = window.matchMedia('(hover: none), (pointer: coarse)').matches;
 
-  // Shared ultra-lightweight Liquid Glass tap/click ripple (zero scroll interference)
+  // Versioned DOMRect cache — eliminates forced layout reflows during rapid pointer/touch moves
+  let rectVersion = 0;
+  const rectCache = new WeakMap<HTMLElement, { rect: DOMRect; ver: number }>();
+
+  const invalidateRects = () => {
+    rectVersion += 1;
+  };
+
+  const getCachedRect = (el: HTMLElement): DOMRect => {
+    const hit = rectCache.get(el);
+    if (hit && hit.ver === rectVersion) return hit.rect;
+    const rect = el.getBoundingClientRect();
+    rectCache.set(el, { rect, ver: rectVersion });
+    return rect;
+  };
+
+  // Spring maps & single unified auto-pausing rAF loop
+  const liquidMap = new Map<HTMLElement, LiquidState>();
+  const tiltMap = new Map<HTMLElement, TiltState>();
+  const magMap = new Map<HTMLElement, MagState>();
+  let rafId = 0;
+  let lastFrameMs = 0;
+
+  const setLiquidTarget = (el: HTMLElement, lx: number, ly: number, la: number) => {
+    let s = liquidMap.get(el);
+    if (!s) {
+      s = { lx, ly, la, tlx: lx, tly: ly, tla: la, active: true };
+      liquidMap.set(el, s);
+      el.style.setProperty('--lx', `${lx.toFixed(2)}%`);
+      el.style.setProperty('--ly', `${ly.toFixed(2)}%`);
+      el.style.setProperty('--la', `${la.toFixed(2)}deg`);
+    } else {
+      s.tlx = lx;
+      s.tly = ly;
+      s.tla = la;
+      s.active = true;
+    }
+    el.classList.add('is-liquid-hover');
+    wakeLoop();
+  };
+
+  const releaseLiquid = (el: HTMLElement) => {
+    const s = liquidMap.get(el);
+    if (!s) return;
+    s.active = false;
+    el.classList.remove('is-liquid-hover');
+    wakeLoop();
+  };
+
+  const setTiltTarget = (el: HTMLElement, trx: number, try_: number, tpx: number, tpy: number) => {
+    let s = tiltMap.get(el);
+    if (!s) {
+      s = { rx: 0, ry: 0, px: 0, py: 0, trx, try_, tpx, tpy, active: true };
+      tiltMap.set(el, s);
+    } else {
+      s.trx = trx;
+      s.try_ = try_;
+      s.tpx = tpx;
+      s.tpy = tpy;
+      s.active = true;
+    }
+    el.classList.add('is-tilting');
+    wakeLoop();
+  };
+
+  const releaseTilt = (el: HTMLElement) => {
+    const s = tiltMap.get(el);
+    if (!s) return;
+    s.trx = 0;
+    s.try_ = 0;
+    s.tpx = 0;
+    s.tpy = 0;
+    s.active = false;
+    wakeLoop();
+  };
+
+  const setMagTarget = (el: HTMLElement, tmx: number, tmy: number) => {
+    let s = magMap.get(el);
+    if (!s) {
+      s = { mx: 0, my: 0, tmx, tmy, active: true };
+      magMap.set(el, s);
+    } else {
+      s.tmx = tmx;
+      s.tmy = tmy;
+      s.active = true;
+    }
+    el.classList.add('is-magnetic-active');
+    wakeLoop();
+  };
+
+  const releaseMag = (el: HTMLElement) => {
+    const s = magMap.get(el);
+    if (!s) return;
+    s.tmx = 0;
+    s.tmy = 0;
+    s.active = false;
+    wakeLoop();
+  };
+
+  const step = (nowMs: number) => {
+    const rawDt = lastFrameMs ? (nowMs - lastFrameMs) / 1000 : 1 / 60;
+    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    lastFrameMs = nowMs;
+
+    let keepRunning = false;
+
+    // 1. Liquid specular / shortest-arc conic rim
+    if (liquidMap.size > 0) {
+      const k = 1 - Math.exp(-18 * dt);
+      for (const [el, s] of liquidMap) {
+        if (!el.isConnected) {
+          liquidMap.delete(el);
+          continue;
+        }
+        const dlx = s.tlx - s.lx;
+        const dly = s.tly - s.ly;
+        const dla = shortestAngleDelta(s.la, s.tla);
+        if (Math.abs(dlx) < 0.03 && Math.abs(dly) < 0.03 && Math.abs(dla) < 0.08) {
+          s.lx = s.tlx;
+          s.ly = s.tly;
+          s.la = s.tla;
+          if (!s.active) {
+            liquidMap.delete(el);
+          }
+        } else {
+          s.lx += dlx * k;
+          s.ly += dly * k;
+          s.la += dla * k;
+          keepRunning = true;
+        }
+        el.style.setProperty('--lx', `${s.lx.toFixed(2)}%`);
+        el.style.setProperty('--ly', `${s.ly.toFixed(2)}%`);
+        el.style.setProperty('--la', `${s.la.toFixed(2)}deg`);
+      }
+    }
+
+    // 2. 3D Tilt + Parallax (smoothly eases back to exact 0 before releasing GPU layer)
+    if (tiltMap.size > 0) {
+      for (const [el, s] of tiltMap) {
+        if (!el.isConnected) {
+          tiltMap.delete(el);
+          continue;
+        }
+        const k = 1 - Math.exp(-(s.active ? 16 : 9) * dt);
+        const drx = s.trx - s.rx;
+        const dry = s.try_ - s.ry;
+        const dpx = s.tpx - s.px;
+        const dpy = s.tpy - s.py;
+        if (
+          Math.abs(drx) < 0.015 &&
+          Math.abs(dry) < 0.015 &&
+          Math.abs(dpx) < 0.002 &&
+          Math.abs(dpy) < 0.002
+        ) {
+          s.rx = s.trx;
+          s.ry = s.try_;
+          s.px = s.tpx;
+          s.py = s.tpy;
+          el.style.setProperty('--rx', `${s.rx.toFixed(2)}deg`);
+          el.style.setProperty('--ry', `${s.ry.toFixed(2)}deg`);
+          el.style.setProperty('--px', s.px.toFixed(3));
+          el.style.setProperty('--py', s.py.toFixed(3));
+          if (!s.active) {
+            el.classList.remove('is-tilting');
+            tiltMap.delete(el);
+          }
+        } else {
+          s.rx += drx * k;
+          s.ry += dry * k;
+          s.px += dpx * k;
+          s.py += dpy * k;
+          el.style.setProperty('--rx', `${s.rx.toFixed(2)}deg`);
+          el.style.setProperty('--ry', `${s.ry.toFixed(2)}deg`);
+          el.style.setProperty('--px', s.px.toFixed(3));
+          el.style.setProperty('--py', s.py.toFixed(3));
+          keepRunning = true;
+        }
+      }
+    }
+
+    // 3. Magnetic button pull
+    if (magMap.size > 0) {
+      for (const [el, s] of magMap) {
+        if (!el.isConnected) {
+          magMap.delete(el);
+          continue;
+        }
+        const k = 1 - Math.exp(-(s.active ? 18 : 11) * dt);
+        const dmx = s.tmx - s.mx;
+        const dmy = s.tmy - s.my;
+        if (Math.abs(dmx) < 0.015 && Math.abs(dmy) < 0.015) {
+          s.mx = s.tmx;
+          s.my = s.tmy;
+          el.style.setProperty('--mx', `${s.mx.toFixed(2)}px`);
+          el.style.setProperty('--my', `${s.my.toFixed(2)}px`);
+          if (!s.active) {
+            el.classList.remove('is-magnetic-active');
+            magMap.delete(el);
+          }
+        } else {
+          s.mx += dmx * k;
+          s.my += dmy * k;
+          el.style.setProperty('--mx', `${s.mx.toFixed(2)}px`);
+          el.style.setProperty('--my', `${s.my.toFixed(2)}px`);
+          keepRunning = true;
+        }
+      }
+    }
+
+    if (keepRunning) {
+      rafId = window.requestAnimationFrame(step);
+    } else {
+      rafId = 0;
+      lastFrameMs = 0;
+    }
+  };
+
+  function wakeLoop() {
+    if (!rafId) {
+      lastFrameMs = 0;
+      rafId = window.requestAnimationFrame(step);
+    }
+  }
+
+  // Ultra-lightweight Liquid Glass tap/click ripple (getComputedStyle cached once per element)
   const onPointerDown = (e: PointerEvent) => {
     const raw = e.target;
     if (!(raw instanceof Element)) return;
     const host = raw.closest<HTMLElement>(RIPPLE_SELECTOR);
     if (!host || host.hasAttribute('disabled')) return;
-    const rect = host.getBoundingClientRect();
+    const rect = getCachedRect(host);
     if (rect.width < 12 || rect.height < 12) return;
 
-    const cs = window.getComputedStyle(host);
-    if (cs.position === 'static') host.style.position = 'relative';
-    if (cs.overflow === 'visible') host.style.overflow = 'hidden';
+    if (!host.dataset.rippleReady) {
+      const cs = window.getComputedStyle(host);
+      if (cs.position === 'static') host.style.position = 'relative';
+      if (cs.overflow === 'visible') host.style.overflow = 'hidden';
+      host.dataset.rippleReady = '1';
+    }
 
     const size = Math.max(rect.width, rect.height) * 1.15;
     const ripple = document.createElement('span');
@@ -54,32 +328,29 @@ export function installLiquidSpecular(): () => void {
     window.setTimeout(cleanup, 620);
   };
 
-  // On mobile / touch devices: tap ripple + zero-reflow 3D tilt/glare/rim ONLY on the big Hero showcase photo!
+  window.addEventListener('scroll', invalidateRects, { passive: true });
+  window.addEventListener('resize', invalidateRects, { passive: true });
+
+  // Mobile / touch mode: tap ripple + silky damped 3D tilt/glare/rim strictly on the Hero showcase photo
   if (isTouchOnly) {
     let heroEl: HTMLElement | null = null;
     let heroRect: DOMRect | null = null;
-    let heroRaf = 0;
-    let hx = 0;
-    let hy = 0;
+    let startScrollY = 0;
 
-    const applyHeroTouch = () => {
-      heroRaf = 0;
+    const releaseHero = () => {
+      if (!heroEl) return;
+      releaseLiquid(heroEl);
+      releaseTilt(heroEl);
+      heroEl = null;
+      heroRect = null;
+    };
+
+    const updateHeroFromTouch = (x: number, y: number) => {
       if (!heroEl || !heroRect || heroRect.width <= 0 || heroRect.height <= 0) return;
-      const px = Math.max(0, Math.min(100, ((hx - heroRect.left) / heroRect.width) * 100));
-      const py = Math.max(0, Math.min(100, ((hy - heroRect.top) / heroRect.height) * 100));
-      const cx = heroRect.left + heroRect.width / 2;
-      const cy = heroRect.top + heroRect.height / 2;
-      const angle = (Math.atan2(hy - cy, hx - cx) * 180) / Math.PI + 90;
+      const m = computePointerMetrics(heroRect, x, y);
       const maxDeg = 7.2;
-      const clampedX = Math.max(-1, Math.min(1, (hx - cx) / (heroRect.width / 2)));
-      const clampedY = Math.max(-1, Math.min(1, (hy - cy) / (heroRect.height / 2)));
-      heroEl.style.setProperty('--lx', `${px.toFixed(1)}%`);
-      heroEl.style.setProperty('--ly', `${py.toFixed(1)}%`);
-      heroEl.style.setProperty('--la', `${angle.toFixed(1)}deg`);
-      heroEl.style.setProperty('--rx', `${(-clampedY * maxDeg).toFixed(2)}deg`);
-      heroEl.style.setProperty('--ry', `${(clampedX * maxDeg).toFixed(2)}deg`);
-      heroEl.style.setProperty('--px', clampedX.toFixed(3));
-      heroEl.style.setProperty('--py', clampedY.toFixed(3));
+      setLiquidTarget(heroEl, m.px, m.py, m.angle);
+      setTiltTarget(heroEl, -m.ny * maxDeg, m.nx * maxDeg, m.nx, m.ny);
     };
 
     const onHeroTouchStart = (e: TouchEvent) => {
@@ -89,187 +360,103 @@ export function installLiquidSpecular(): () => void {
       const t = e.touches[0];
       heroEl = target;
       heroRect = target.getBoundingClientRect();
-      target.classList.add('is-tilting', 'is-liquid-hover');
-      hx = t.clientX;
-      hy = t.clientY;
-      applyHeroTouch();
+      startScrollY = window.scrollY;
+      updateHeroFromTouch(t.clientX, t.clientY);
     };
 
     const onHeroTouchMove = (e: TouchEvent) => {
       if (!heroEl || !heroRect || e.touches.length !== 1) return;
+      // Smoothly yield if the user is scrolling past the Hero photo
+      if (Math.abs(window.scrollY - startScrollY) > 18) {
+        releaseHero();
+        return;
+      }
       const t = e.touches[0];
-      hx = t.clientX;
-      hy = t.clientY;
-      if (!heroRaf) heroRaf = window.requestAnimationFrame(applyHeroTouch);
-    };
-
-    const resetHeroTouch = () => {
-      if (heroRaf) {
-        window.cancelAnimationFrame(heroRaf);
-        heroRaf = 0;
-      }
-      if (heroEl) {
-        heroEl.classList.remove('is-tilting', 'is-liquid-hover');
-        heroEl.style.setProperty('--rx', '0deg');
-        heroEl.style.setProperty('--ry', '0deg');
-        heroEl.style.setProperty('--px', '0');
-        heroEl.style.setProperty('--py', '0');
-        heroEl = null;
-      }
-      heroRect = null;
+      updateHeroFromTouch(t.clientX, t.clientY);
     };
 
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('touchstart', onHeroTouchStart, { passive: true });
     document.addEventListener('touchmove', onHeroTouchMove, { passive: true });
-    document.addEventListener('touchend', resetHeroTouch, { passive: true });
-    document.addEventListener('touchcancel', resetHeroTouch, { passive: true });
+    document.addEventListener('touchend', releaseHero, { passive: true });
+    document.addEventListener('touchcancel', releaseHero, { passive: true });
+
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('touchstart', onHeroTouchStart);
       document.removeEventListener('touchmove', onHeroTouchMove);
-      document.removeEventListener('touchend', resetHeroTouch);
-      document.removeEventListener('touchcancel', resetHeroTouch);
-      resetHeroTouch();
+      document.removeEventListener('touchend', releaseHero);
+      document.removeEventListener('touchcancel', releaseHero);
+      window.removeEventListener('scroll', invalidateRects);
+      window.removeEventListener('resize', invalidateRects);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      releaseHero();
     };
   }
 
-  let rafId = 0;
+  // Desktop mode: silky 60–120fps damped spring physics for Liquid rim, 3D tilt & magnetic pull
   let lastLiquidEl: HTMLElement | null = null;
   let lastTiltEl: HTMLElement | null = null;
-  let lastMagneticEl: HTMLElement | null = null;
-  let pendingX = 0;
-  let pendingY = 0;
-  let pendingLiquid: HTMLElement | null = null;
-  let pendingTilt: HTMLElement | null = null;
-  let pendingMagnetic: HTMLElement | null = null;
+  let lastMagEl: HTMLElement | null = null;
 
-  const resetTilt = (el: HTMLElement) => {
-    el.classList.remove('is-tilting');
-    el.style.setProperty('--rx', '0deg');
-    el.style.setProperty('--ry', '0deg');
-    el.style.setProperty('--px', '0');
-    el.style.setProperty('--py', '0');
-  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    const el = e.target instanceof Element ? e.target : null;
+    const liquidEl = el ? el.closest<HTMLElement>(LIQUID_SELECTOR) : null;
+    const tiltEl = el ? el.closest<HTMLElement>(TILT_SELECTOR) : null;
+    const magEl = el ? el.closest<HTMLElement>(MAGNETIC_SELECTOR) : null;
 
-  const resetMagnetic = (el: HTMLElement) => {
-    el.classList.remove('is-magnetic-active');
-    el.style.setProperty('--mx', '0px');
-    el.style.setProperty('--my', '0px');
-  };
-
-  const flush = () => {
-    rafId = 0;
-
-    // 1. Prismatic specular & conic rim angle on all Liquid surfaces
-    const el = pendingLiquid;
-    if (lastLiquidEl && lastLiquidEl !== el) {
-      lastLiquidEl.classList.remove('is-liquid-hover');
-    }
-    if (el) {
-      const rect = el.getBoundingClientRect();
+    if (lastLiquidEl && lastLiquidEl !== liquidEl) releaseLiquid(lastLiquidEl);
+    if (liquidEl) {
+      const rect = getCachedRect(liquidEl);
       if (rect.width > 0 && rect.height > 0) {
-        const px = Math.max(0, Math.min(100, ((pendingX - rect.left) / rect.width) * 100));
-        const py = Math.max(0, Math.min(100, ((pendingY - rect.top) / rect.height) * 100));
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const angle = (Math.atan2(pendingY - cy, pendingX - cx) * 180) / Math.PI + 90;
-        el.style.setProperty('--lx', `${px.toFixed(1)}%`);
-        el.style.setProperty('--ly', `${py.toFixed(1)}%`);
-        el.style.setProperty('--la', `${angle.toFixed(1)}deg`);
+        const m = computePointerMetrics(rect, e.clientX, e.clientY);
+        setLiquidTarget(liquidEl, m.px, m.py, m.angle);
       }
-      if (lastLiquidEl !== el) {
-        el.classList.add('is-liquid-hover');
-        lastLiquidEl = el;
-      }
-    } else {
-      lastLiquidEl = null;
     }
+    lastLiquidEl = liquidEl;
 
-    // 2. Vivid 3D perspective tilt + normalized parallax coords
-    const tiltEl = pendingTilt;
-    if (lastTiltEl && lastTiltEl !== tiltEl) {
-      resetTilt(lastTiltEl);
-    }
+    if (lastTiltEl && lastTiltEl !== tiltEl) releaseTilt(lastTiltEl);
     if (tiltEl) {
-      const rect = tiltEl.getBoundingClientRect();
+      const rect = getCachedRect(tiltEl);
       if (rect.width > 0 && rect.height > 0) {
         const isHeroLike =
           tiltEl.getAttribute('data-tilt') === 'hero' ||
           tiltEl.classList.contains('story-canvas-preview');
         const maxDeg = isHeroLike ? 7.2 : 4.4;
-        const nx = (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2);
-        const ny = (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2);
-        const clampedX = Math.max(-1, Math.min(1, nx));
-        const clampedY = Math.max(-1, Math.min(1, ny));
-        tiltEl.style.setProperty('--rx', `${(-clampedY * maxDeg).toFixed(2)}deg`);
-        tiltEl.style.setProperty('--ry', `${(clampedX * maxDeg).toFixed(2)}deg`);
-        tiltEl.style.setProperty('--px', clampedX.toFixed(3));
-        tiltEl.style.setProperty('--py', clampedY.toFixed(3));
+        const m = computePointerMetrics(rect, e.clientX, e.clientY);
+        setTiltTarget(tiltEl, -m.ny * maxDeg, m.nx * maxDeg, m.nx, m.ny);
       }
-      if (lastTiltEl !== tiltEl) {
-        tiltEl.classList.add('is-tilting');
-        lastTiltEl = tiltEl;
-      }
-    } else {
-      lastTiltEl = null;
     }
+    lastTiltEl = tiltEl;
 
-    // 3. Auto-magnetic pull on all CTAs, header icons, badges, footer button & back-to-top
-    const magEl = pendingMagnetic;
-    if (lastMagneticEl && lastMagneticEl !== magEl) {
-      resetMagnetic(lastMagneticEl);
-    }
+    if (lastMagEl && lastMagEl !== magEl) releaseMag(lastMagEl);
     if (magEl) {
-      const rect = magEl.getBoundingClientRect();
+      const rect = getCachedRect(magEl);
       if (rect.width > 0 && rect.height > 0) {
-        const nx = Math.max(-1, Math.min(1, (pendingX - (rect.left + rect.width / 2)) / (rect.width / 2)));
-        const ny = Math.max(-1, Math.min(1, (pendingY - (rect.top + rect.height / 2)) / (rect.height / 2)));
+        const m = computePointerMetrics(rect, e.clientX, e.clientY);
         const strength =
           magEl.classList.contains('macos-menubar-icon') || magEl.classList.contains('back-to-top-btn')
             ? 3.5
             : 5.0;
-        magEl.style.setProperty('--mx', `${(nx * strength).toFixed(2)}px`);
-        magEl.style.setProperty('--my', `${(ny * Math.min(3.5, strength)).toFixed(2)}px`);
+        setMagTarget(magEl, m.nx * strength, m.ny * Math.min(3.5, strength));
       }
-      if (lastMagneticEl !== magEl) {
-        magEl.classList.add('is-magnetic-active');
-        lastMagneticEl = magEl;
-      }
-    } else {
-      lastMagneticEl = null;
     }
-  };
-
-  const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') return;
-    const rawTarget = e.target;
-    const el = rawTarget instanceof Element ? rawTarget : null;
-    pendingLiquid = el ? el.closest<HTMLElement>(LIQUID_SELECTOR) : null;
-    pendingTilt = el ? el.closest<HTMLElement>(TILT_SELECTOR) : null;
-    pendingMagnetic = el ? el.closest<HTMLElement>(MAGNETIC_SELECTOR) : null;
-    pendingX = e.clientX;
-    pendingY = e.clientY;
-    if (!rafId) {
-      rafId = window.requestAnimationFrame(flush);
-    }
+    lastMagEl = magEl;
   };
 
   const resetAll = () => {
-    pendingLiquid = null;
-    pendingTilt = null;
-    pendingMagnetic = null;
     if (lastLiquidEl) {
-      lastLiquidEl.classList.remove('is-liquid-hover');
+      releaseLiquid(lastLiquidEl);
       lastLiquidEl = null;
     }
     if (lastTiltEl) {
-      resetTilt(lastTiltEl);
+      releaseTilt(lastTiltEl);
       lastTiltEl = null;
     }
-    if (lastMagneticEl) {
-      resetMagnetic(lastMagneticEl);
-      lastMagneticEl = null;
+    if (lastMagEl) {
+      releaseMag(lastMagEl);
+      lastMagEl = null;
     }
   };
 
@@ -283,6 +470,8 @@ export function installLiquidSpecular(): () => void {
     document.removeEventListener('pointerdown', onPointerDown);
     document.removeEventListener('pointerleave', resetAll);
     window.removeEventListener('blur', resetAll);
+    window.removeEventListener('scroll', invalidateRects);
+    window.removeEventListener('resize', invalidateRects);
     if (rafId) window.cancelAnimationFrame(rafId);
     resetAll();
   };

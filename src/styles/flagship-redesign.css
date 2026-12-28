@@ -141,36 +141,53 @@ select,
 .liquid-orb-bg {
   position: absolute;
   border-radius: 50%;
-  filter: blur(88px);
-  opacity: 0.56;
+  opacity: 0.62;
   will-change: transform;
 }
 
 .liquid-orb-bg.orb-rose {
-  width: 600px;
-  height: 600px;
-  top: -190px;
-  right: -90px;
-  background: radial-gradient(circle, rgba(235, 126, 152, 0.58) 0%, transparent 70%);
+  width: 740px;
+  height: 740px;
+  top: -260px;
+  right: -160px;
+  background: radial-gradient(
+    circle,
+    rgba(235, 126, 152, 0.52) 0%,
+    rgba(235, 126, 152, 0.28) 30%,
+    rgba(235, 126, 152, 0.09) 56%,
+    transparent 72%
+  );
   animation: ain-skylight-a 18s ease-in-out infinite;
 }
 
 .liquid-orb-bg.orb-champagne {
-  width: 540px;
-  height: 540px;
-  bottom: -170px;
-  left: -130px;
-  background: radial-gradient(circle, rgba(252, 198, 188, 0.58) 0%, transparent 70%);
+  width: 680px;
+  height: 680px;
+  bottom: -240px;
+  left: -200px;
+  background: radial-gradient(
+    circle,
+    rgba(252, 198, 188, 0.52) 0%,
+    rgba(252, 198, 188, 0.28) 30%,
+    rgba(252, 198, 188, 0.09) 56%,
+    transparent 72%
+  );
   animation: ain-skylight-b 22s ease-in-out infinite;
 }
 
 .liquid-orb-bg.orb-pearl {
   display: block;
-  width: 460px;
-  height: 460px;
-  top: 40%;
-  left: 36%;
-  background: radial-gradient(circle, rgba(255, 212, 224, 0.42) 0%, transparent 72%);
+  width: 580px;
+  height: 580px;
+  top: 34%;
+  left: 30%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 212, 224, 0.42) 0%,
+    rgba(255, 212, 224, 0.22) 30%,
+    rgba(255, 212, 224, 0.07) 56%,
+    transparent 72%
+  );
   animation: ain-skylight-a 26s ease-in-out infinite reverse;
 }
 
@@ -270,8 +287,8 @@ main {
 /* ================= TRUE macOS TAHOE CRYSTAL LIQUID GLASS ================= */
 .liquid-glass {
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 249, 251, 0.58) 100%);
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
   border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
     0 0 0 1px rgba(176, 20, 48, 0.055),
@@ -356,7 +373,7 @@ main {
 }
 
 [data-tilt].is-tilting {
-  transition: transform 0.08s linear, box-shadow 0.24s ease;
+  transition: box-shadow 0.24s ease;
   will-change: transform;
 }
 
@@ -963,7 +980,8 @@ main {
 }
 
 .macos-love-pill.is-magnetic-active {
-  transition: transform 0.08s linear, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  will-change: transform;
 }
 
 .macos-love-pill:hover,
@@ -1072,7 +1090,8 @@ main {
 }
 
 .macos-btn-primary.is-magnetic-active {
-  transition: transform 0.08s linear, filter 0.18s ease, box-shadow 0.22s ease;
+  transition: filter 0.18s ease, box-shadow 0.22s ease;
+  will-change: transform;
 }
 
 .macos-btn-sheen {
@@ -1137,7 +1156,8 @@ main {
 }
 
 .macos-btn-glass.is-magnetic-active {
-  transition: transform 0.08s linear, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  will-change: transform;
 }
 
 .macos-btn-glass svg {
@@ -1252,11 +1272,16 @@ main {
   will-change: transform;
 }
 
-.macos-showcase-frame.is-tilting .macos-showcase-photo,
+.macos-showcase-frame.is-tilting .macos-showcase-photo {
+  transform: scale(1.055) translate3d(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -8px), 0);
+  filter: saturate(1.06) brightness(1.03);
+  transition: filter 0.25s ease;
+  will-change: transform;
+}
+
 .macos-showcase-frame:hover .macos-showcase-photo {
   transform: scale(1.055) translate3d(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -8px), 0);
   filter: saturate(1.06) brightness(1.03);
-  transition: transform 0.12s linear, filter 0.25s ease;
 }
 
 .macos-showcase-glare {
@@ -1271,8 +1296,8 @@ main {
     rgba(255, 214, 226, 0.18) 38%,
     transparent 70%
   );
-  mix-blend-mode: soft-light;
   transition: opacity 0.28s ease;
+  will-change: opacity;
 }
 
 .macos-showcase-frame.is-tilting .macos-showcase-glare,
@@ -1291,8 +1316,8 @@ main {
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(255, 249, 251, 0.84);
-  backdrop-filter: blur(18px) saturate(185%);
-  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.92);
   color: var(--fl-accent);
   box-shadow:
@@ -1307,13 +1332,20 @@ main {
   transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.macos-showcase-frame.is-tilting .macos-love-seal,
+.macos-showcase-frame.is-tilting .macos-love-seal {
+  transform: translate3d(calc(var(--px, 0) * 10px), calc(var(--py, 0) * 7px - 2px), 0) scale(1.03);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 14px 26px -10px rgba(176, 20, 48, 0.38);
+  transition: box-shadow 0.22s ease;
+  will-change: transform;
+}
+
 .macos-showcase-frame:hover .macos-love-seal {
   transform: translate3d(calc(var(--px, 0) * 10px), calc(var(--py, 0) * 7px - 2px), 0) scale(1.03);
   box-shadow:
     inset 0 1px 0 #FFFFFF,
     0 14px 26px -10px rgba(176, 20, 48, 0.38);
-  transition: transform 0.12s linear, box-shadow 0.22s ease;
 }
 
 .macos-showcase-frame.is-tilting .macos-love-seal svg,
@@ -1348,20 +1380,28 @@ main {
   transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
 }
 
-.macos-showcase-frame.is-tilting .macos-glass-dock,
+.macos-showcase-frame.is-tilting .macos-glass-dock {
+  transform: translate3d(calc(-50% + var(--px, 0) * 9px), calc(var(--py, 0) * 4px - 3px), 0) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.99);
+  box-shadow:
+    inset 0 1px 0 #FFFFFF,
+    0 18px 34px -12px rgba(158, 22, 48, 0.38);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+  will-change: transform;
+}
+
 .macos-showcase-frame:hover .macos-glass-dock {
   transform: translate3d(calc(-50% + var(--px, 0) * 9px), calc(var(--py, 0) * 4px - 3px), 0) scale(1.02);
   border-color: rgba(255, 255, 255, 0.99);
   box-shadow:
     inset 0 1px 0 #FFFFFF,
     0 18px 34px -12px rgba(158, 22, 48, 0.38);
-  transition: transform 0.12s linear, box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
 .macos-glass-dock-warm {
   background: rgba(255, 249, 251, 0.84);
-  backdrop-filter: blur(22px) saturate(195%);
-  -webkit-backdrop-filter: blur(22px) saturate(195%);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.92);
   color: #2A1218;
   box-shadow:
@@ -5038,7 +5078,8 @@ main {
 
 .btn-primary.is-magnetic-active,
 .btn-zalo-card.is-magnetic-active {
-  transition: transform 0.08s linear, filter 0.18s ease, box-shadow 0.22s ease;
+  transition: filter 0.18s ease, box-shadow 0.22s ease;
+  will-change: transform;
 }
 
 .btn-primary::after,
@@ -5539,7 +5580,7 @@ main {
 }
 
 :is(.modal-related-card, .studio-picked-item, .analytics-kpi, .story-canvas-preview).is-tilting {
-  transition: transform 0.08s linear, box-shadow 0.22s ease, border-color 0.2s ease;
+  transition: box-shadow 0.22s ease, border-color 0.2s ease;
   will-change: transform;
 }
 
@@ -5550,7 +5591,8 @@ main {
 }
 
 .flagship-brand.is-magnetic-active {
-  transition: transform 0.08s linear;
+  transition: none;
+  will-change: transform;
 }
 
 .flagship-brand-logo {
@@ -5568,7 +5610,8 @@ main {
 }
 
 .macos-menubar-season.is-magnetic-active {
-  transition: transform 0.08s linear;
+  transition: none;
+  will-change: transform;
 }
 
 .macos-menubar-season:hover {
@@ -5597,7 +5640,8 @@ main {
 }
 
 .macos-menubar-icon.is-magnetic-active {
-  transition: transform 0.08s linear, background 0.2s ease;
+  transition: background 0.2s ease;
+  will-change: transform;
 }
 
 .macos-menubar-icon:hover {
@@ -5634,7 +5678,8 @@ main {
 
 .promo-banner-pill.is-magnetic-active,
 .cutoff-countdown-pill.is-magnetic-active {
-  transition: transform 0.08s linear, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
+  will-change: transform;
 }
 
 .promo-banner-pill:hover,
@@ -5911,7 +5956,8 @@ main {
 
 .macos-footer-admin-btn.is-magnetic-active,
 .back-to-top-btn.is-magnetic-active {
-  transition: transform 0.08s linear, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
+  will-change: transform;
 }
 
 .macos-footer-admin-btn:hover,
