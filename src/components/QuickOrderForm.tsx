@@ -32,6 +32,7 @@ interface QuickOrderFormProps {
   isAdmin?: boolean;
   onSelectedItemsChange?: (items: InquiryItem[]) => void;
   onPingSent?: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms' | 'disclaimer') => void;
   onToast: (msg: string) => void;
 }
 
@@ -43,12 +44,14 @@ export function QuickOrderForm({
   isAdmin = false,
   onSelectedItemsChange,
   onPingSent,
+  onOpenLegal,
   onToast,
 }: QuickOrderFormProps) {
   const [selectedItems, setSelectedItems] = useState<Array<{ product: Product; quantity: number }>>([]);
   const [dropdownProdId, setDropdownProdId] = useState('');
   const [localNote, setLocalNote] = useState('');
   const [showQr, setShowQr] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
 
   const igUsername = cleanHandle(shop.instagramHandle || shop.handle);
   const igDisplay = formatHandleDisplay(igUsername);
@@ -346,11 +349,39 @@ export function QuickOrderForm({
                 </pre>
               </div>
 
+              <label className="consent-check-row">
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(e) => setConsentChecked(e.target.checked)}
+                />
+                <span>
+                  Tôi đã đọc và đồng ý với{' '}
+                  <button
+                    type="button"
+                    className="consent-inline-link"
+                    onClick={() => onOpenLegal?.('privacy')}
+                  >
+                    Chính sách Bảo mật
+                  </button>{' '}
+                  &amp;{' '}
+                  <button
+                    type="button"
+                    className="consent-inline-link"
+                    onClick={() => onOpenLegal?.('terms')}
+                  >
+                    Điều khoản Sử dụng
+                  </button>{' '}
+                  (web chỉ soạn tin nhắn trên máy bạn, không lưu thông tin cá nhân).
+                </span>
+              </label>
+
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 <button
                   type="button"
                   className="btn-primary"
                   style={{ flex: 1, minWidth: '210px', justifyContent: 'center', minHeight: '44px' }}
+                  disabled={!consentChecked}
                   onClick={handleOpenIgOrder}
                 >
                   <Instagram size={16} />
@@ -360,6 +391,7 @@ export function QuickOrderForm({
                   type="button"
                   className="btn-pick-card"
                   style={{ minHeight: '44px' }}
+                  disabled={!consentChecked}
                   onClick={handleCopyOnly}
                   title="Sao chép nội dung tin nhắn"
                 >
@@ -370,6 +402,7 @@ export function QuickOrderForm({
                   type="button"
                   className="btn-pick-card"
                   style={{ minHeight: '44px' }}
+                  disabled={!consentChecked}
                   onClick={() => setShowQr((v) => !v)}
                   aria-expanded={showQr}
                 >

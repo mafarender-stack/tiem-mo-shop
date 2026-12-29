@@ -17,7 +17,7 @@ interface HeroProps {
 const CARE_PROMISES = [
   {
     icon: Receipt,
-    title: '100% Bill store gốc',
+    title: 'Bill store gốc Seoul',
     note: 'Ảnh mua lẻ từng món tại Seoul',
   },
   {

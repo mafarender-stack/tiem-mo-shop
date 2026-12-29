@@ -274,7 +274,7 @@ export function AdminStoryStudio({
       ctx.font = '500 24px "Be Vietnam Pro", sans-serif';
       ctx.fillText(
         isFixed
-          ? 'Giá cố định · Dịch vụ mua hộ chuẩn Hàn 100%'
+          ? 'Giá cố định · Dịch vụ mua hộ tại store Hàn có bill'
           : '*Giá mang tính chất tham khảo · Dịch vụ mua hộ chuẩn Hàn',
         W / 2,
         cursorY,

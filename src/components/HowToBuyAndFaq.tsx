@@ -48,7 +48,7 @@ export function HowToBuyAndFaq({
     },
     {
       q: '3. Chính sách hỗ trợ khách hàng như thế nào?',
-      a: `${shopName} hỗ trợ khách hàng liên tục: Ngày thường từ 9h – 2h sáng, Cuối tuần từ 9h – 3h sáng. Shop luôn kiểm tra hàng, chụp ảnh thực tế trước khi gói quà hoặc giao đi để bạn yên tâm tuyệt đối.`,
+      a: `${shopName} hỗ trợ khách hàng liên tục: Ngày thường từ 9h – 2h sáng, Cuối tuần từ 9h – 3h sáng. Shop luôn kiểm tra hàng, chụp ảnh thực tế trước khi gói quà hoặc giao đi để bạn an tâm kiểm tra trước khi nhận.`,
     },
     {
       q: '4. Có thể lấy bill của store được không?',

@@ -77,6 +77,7 @@ interface FloatingChatZaloProps {
   hideLauncher?: boolean;
   onPingSent?: () => void;
   onOpenAdminChat?: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms' | 'disclaimer') => void;
   onToast: (msg: string) => void;
 }
 
@@ -143,9 +144,17 @@ export function FloatingChatZalo({
   hideLauncher = false,
   onPingSent,
   onOpenAdminChat,
+  onOpenLegal,
   onToast,
 }: FloatingChatZaloProps) {
   const [showQr, setShowQr] = useState(false);
+  const [liveConsent, setLiveConsent] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('ain_live_consent_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const [liveRoomId, setLiveRoomId] = useState<string>(() => getOrCreateLiveRoomId());
   const [liveMessages, setLiveMessages] = useState<LiveChatMessage[]>([]);
@@ -785,26 +794,56 @@ export function FloatingChatZalo({
               </div>
             </div>
 
+            <label className="consent-check-row is-compact">
+              <input
+                type="checkbox"
+                checked={liveConsent}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setLiveConsent(next);
+                  try {
+                    if (next) sessionStorage.setItem('ain_live_consent_v1', '1');
+                    else sessionStorage.removeItem('ain_live_consent_v1');
+                  } catch {
+                    // ignore
+                  }
+                }}
+              />
+              <span>
+                Đồng ý{' '}
+                <button type="button" className="consent-inline-link" onClick={() => onOpenLegal?.('privacy')}>
+                  Chính sách Bảo mật
+                </button>{' '}
+                &amp;{' '}
+                <button type="button" className="consent-inline-link" onClick={() => onOpenLegal?.('terms')}>
+                  Điều khoản
+                </button>{' '}
+                (chat ẩn danh, giữ tạm 2h).
+              </span>
+            </label>
+
             <form
               className="ai-chat-form"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (!liveConsent) return;
                 sendLiveMessage(liveInput);
               }}
             >
               <input
                 type="text"
                 className="chat-input"
-                placeholder="Nhắn trực tiếp cho chủ shop (không ghi SĐT)..."
+                placeholder={liveConsent ? 'Nhắn trực tiếp cho chủ shop (không ghi SĐT)...' : 'Tích đồng ý ở trên để bắt đầu nhắn...'}
                 value={liveInput}
                 onChange={(e) => setLiveInput(e.target.value)}
+                disabled={!liveConsent}
                 aria-label="Nhập tin nhắn trực tiếp cho shop"
               />
               <button
                 type="submit"
                 className="btn-primary"
                 style={{ padding: '10px 14px', borderRadius: '13px' }}
-                disabled={liveSending || !liveInput.trim()}
+                disabled={!liveConsent || liveSending || !liveInput.trim()}
                 aria-label="Gửi tin nhắn cho shop"
               >
                 <Send size={15} />

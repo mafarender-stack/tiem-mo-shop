@@ -1260,7 +1260,7 @@ export function OwnerSettingsModal({
     setFormDescription('');
     setFormDetailsText(
       forCreate
-        ? 'Hàng chính hãng 100% kèm ảnh bill store Hàn Quốc\nHỗ trợ đóng gói quà & viết thiệp theo yêu cầu'
+        ? 'Mua trực tiếp tại store Hàn kèm ảnh bill gốc\nHỗ trợ đóng gói quà & viết thiệp theo yêu cầu'
         : '',
     );
     setFormTagsText('');
@@ -4080,7 +4080,7 @@ export function OwnerSettingsModal({
                       style={{ marginTop: '4px' }}
                       value={tagline}
                       onChange={(e) => setTagline(e.target.value)}
-                      placeholder="From Korea, with love · Pick đồ theo yêu cầu chính hãng 100%"
+                      placeholder="From Korea, with love · Mua hộ tại store Hàn kèm ảnh bill gốc"
                     />
                   </label>
 
@@ -4103,7 +4103,7 @@ export function OwnerSettingsModal({
                         style={{ marginTop: '4px' }}
                         value={location}
                         onChange={(e) => setLocation(e.target.value)}
-                        placeholder="Chính hãng 100% · Có bill store"
+                        placeholder="Mua tại store Hàn · Có bill gốc"
                       />
                     </label>
                   </div>

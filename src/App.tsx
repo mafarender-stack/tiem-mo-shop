@@ -4,11 +4,13 @@ import { AiGiftStudio } from './components/AiGiftStudio';
 import { CartDrawer } from './components/CartDrawer';
 import { CatalogSection, type BudgetFilter, type SortOption, type StoreFilter } from './components/CatalogSection';
 import { ComboShowcaseSection } from './components/ComboShowcaseSection';
+import { ConsentBanner } from './components/ConsentBanner';
 import { FloatingChatZalo, type ChatTab } from './components/FloatingChatZalo';
 import { GreetingCardModal } from './components/GreetingCardModal';
 import { Hero } from './components/Hero';
 import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { KrwCalculatorSection } from './components/KrwCalculatorSection';
+import { LegalModal, type LegalDocTab } from './components/LegalModal';
 import { MacOSSpotlight } from './components/MacOSSpotlight';
 import { Navbar } from './components/Navbar';
 import { NewYearCelebration } from './components/NewYearCelebration';
@@ -50,13 +52,13 @@ const DEFAULT_SHOP: ShopInfo = {
   logoImage: '/images/ain-logo.jpg?v=da4',
   avatarImage: '/images/ain-avatar.jpg',
   tagline:
-    'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo chính hãng 100%',
+    'From Korea, with love 🇰🇷 – 🇻🇳 · Pick đồ theo yêu cầu: đồ ăn vặt, mỹ phẩm, đồ trang trí, đồ lưu niệm, quần áo mua trực tiếp tại store Hàn kèm ảnh bill gốc',
   zaloPhone: '0900000000',
   zaloDisplay: '@ain2026_',
   hours: 'Ngày thường 9h–2h · Cuối tuần 9h–3h',
   hoursWeekday: '9h – 2h',
   hoursWeekend: '9h – 3h',
-  location: 'Pick trực tiếp từ Hàn Quốc · Chính hãng 100% có bill store',
+  location: 'Mua hộ trực tiếp từ Hàn Quốc · Kèm ảnh bill store gốc',
   contactNote: '',
   greeting: 'Chào AIN (@ain2026_), mình muốn hỏi mua / nhờ pick đồ Hàn qua Instagram nhé!',
 };
@@ -140,6 +142,7 @@ export function App() {
   });
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalDocTab | null>(null);
   const [activeZone, setActiveZone] = useState<StoreZone>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('khu');
@@ -215,7 +218,7 @@ export function App() {
   }, []);
 
   function closeAllOverlays(
-    except?: 'product' | 'cart' | 'chat' | 'card' | 'settings' | 'spotlight',
+    except?: 'product' | 'cart' | 'chat' | 'card' | 'settings' | 'spotlight' | 'legal',
   ) {
     if (except !== 'product') setInspectProduct(null);
     if (except !== 'cart') setCartOpen(false);
@@ -223,6 +226,7 @@ export function App() {
     if (except !== 'card') setCardModalOpen(false);
     if (except !== 'settings') setSettingsOpen(false);
     if (except !== 'spotlight') setSpotlightOpen(false);
+    if (except !== 'legal') setLegalTab(null);
   }
 
   useEffect(() => {
@@ -244,7 +248,8 @@ export function App() {
           chatOpen ||
           cardModalOpen ||
           settingsOpen ||
-          spotlightOpen;
+          spotlightOpen ||
+          Boolean(legalTab);
         if (hasOverlay) {
           e.preventDefault();
           closeAllOverlays();
@@ -253,7 +258,7 @@ export function App() {
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [inspectProduct, cartOpen, chatOpen, cardModalOpen, settingsOpen, spotlightOpen]);
+  }, [inspectProduct, cartOpen, chatOpen, cardModalOpen, settingsOpen, spotlightOpen, legalTab]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
@@ -1026,6 +1031,10 @@ export function App() {
                 isAdmin={isAdmin}
                 onSelectedItemsChange={setQuickOrderItems}
                 onPingSent={() => refreshAdminAlerts(false)}
+                onOpenLegal={(t) => {
+                  closeAllOverlays('legal');
+                  setLegalTab(t);
+                }}
                 onToast={showToast}
               />
 
@@ -1087,6 +1096,36 @@ export function App() {
                 <strong>Mô hình trưng bày &amp; tư vấn (không giao dịch trên web):</strong> Website không có chức năng thanh toán trực tuyến và không tạo đơn hàng ràng buộc; giỏ chọn món chỉ giúp khách gom danh sách sản phẩm tham khảo để nhắn hỏi trực tiếp qua Instagram.{' '}
                 <strong>Chính sách bảo vệ dữ liệu Zero-PII:</strong> Không yêu cầu tài khoản khách, không thu thập hay lưu tên, SĐT, email hoặc địa chỉ khách lên cơ sở dữ liệu; tin nhắn hỏi đáp chỉ giữ tạm trên RAM tối đa 2 giờ và tự động che SĐT/Email nếu khách lỡ nhập.
               </p>
+
+              <div className="footer-legal-links" aria-label="Văn bản pháp lý">
+                <button type="button" onClick={() => { closeAllOverlays('legal'); setLegalTab('privacy'); }}>
+                  Chính sách Bảo mật (NĐ 13/2023)
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" onClick={() => { closeAllOverlays('legal'); setLegalTab('terms'); }}>
+                  Điều khoản Sử dụng
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" onClick={() => { closeAllOverlays('legal'); setLegalTab('disclaimer'); }}>
+                  Miễn trừ Trách nhiệm
+                </button>
+              </div>
+
+              {/*
+                [FUTURE E-COMMERCE REGISTRATION PLACEHOLDER — Bộ Công Thương / online.gov.vn]
+                If direct online checkout/payment is ever enabled on this website:
+                1. Register / notify the site at https://online.gov.vn
+                2. Fill in official Business Registration / Tax Code (GPKD / MST), owner address & hotline below
+                3. Uncomment the verified "Đã thông báo Bộ Công Thương" badge image link
+              */}
+              <div className="footer-business-meta">
+                <span>
+                  Đơn vị vận hành dịch vụ mua hộ: <strong>{shopData.shop.name} ({shopData.shop.handle || '@ain2026_'})</strong> · Kênh xác nhận duy nhất: Instagram DM.
+                </span>
+                <span className="footer-bct-placeholder">
+                  Trang trưng bày &amp; tư vấn (không thu thanh toán online — chưa thuộc diện bắt buộc online.gov.vn)
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -1155,6 +1194,10 @@ export function App() {
           closeAllOverlays('settings');
           setAdminInitialTab('chat');
           setSettingsOpen(true);
+        }}
+        onOpenLegal={(t) => {
+          closeAllOverlays('legal');
+          setLegalTab(t);
         }}
         onToast={showToast}
       />
@@ -1229,6 +1272,21 @@ export function App() {
         }}
         onOpenCustomPick={handleOpenCustomPick}
         onToggleDarkMode={() => setDarkMode((d) => !d)}
+      />
+
+      <LegalModal
+        open={Boolean(legalTab)}
+        initialTab={legalTab || 'privacy'}
+        shop={shopData.shop}
+        onClose={() => setLegalTab(null)}
+        onToast={showToast}
+      />
+
+      <ConsentBanner
+        onOpenPrivacy={() => {
+          closeAllOverlays('legal');
+          setLegalTab('privacy');
+        }}
       />
 
       {comicSfx && (

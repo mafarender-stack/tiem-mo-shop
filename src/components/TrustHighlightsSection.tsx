@@ -8,7 +8,7 @@ const PROMISES = [
   {
     icon: Receipt,
     title: 'Đủ bill store Hàn Quốc',
-    desc: 'Cam kết 100% hàng chính hãng tại Olive Young, Daiso, Musinsa, Lotte Mart… kèm ảnh bill gốc.',
+    desc: 'Mua trực tiếp tại Olive Young, Daiso, Musinsa, Lotte Mart… kèm ảnh bill store gốc để kiểm tra.',
   },
   {
     icon: Gift,

@@ -549,7 +549,7 @@ async function ensureSchemaAndSeed() {
           id: 'combo-desk-cozy-seoul',
           name: 'Combo Góc Bàn Học Xinh Xắn Seoul',
           tagline: 'Tông kem pastel ấm áp, tặng bạn thân hay decor góc học tập cực cưng',
-          description: `Phối sẵn ${decorItem.name} cùng ${souvItem.name}, có bill store Hàn chính hãng 100%.`,
+          description: `Phối sẵn ${decorItem.name} cùng ${souvItem.name}, mua trực tiếp tại store Hàn kèm ảnh bill gốc.`,
           productIds: [decorItem.id, souvItem.id],
           originalPrice: orig2,
           comboPriceMin: min2,
@@ -1348,7 +1348,7 @@ export async function createProduct(input) {
     Array.isArray(input.details) && input.details.length > 0
       ? input.details
       : [
-          'Hàng chính hãng 100%, hỗ trợ gửi ảnh bill store Hàn Quốc',
+          'Mua trực tiếp tại store Hàn Quốc, hỗ trợ gửi ảnh bill gốc',
           'Nhắn Instagram @ain2026_ để kiểm tra mẫu thực tế & báo phí ship',
         ];
   const tags =
