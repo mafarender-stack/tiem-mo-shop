@@ -11,6 +11,7 @@ import { HowToBuyAndFaq } from './components/HowToBuyAndFaq';
 import { KrwCalculatorSection } from './components/KrwCalculatorSection';
 import { MacOSSpotlight } from './components/MacOSSpotlight';
 import { Navbar } from './components/Navbar';
+import { NewYearCelebration } from './components/NewYearCelebration';
 import { OwnerSettingsModal, type AdminTab } from './components/OwnerSettingsModal';
 import { ProductModal } from './components/ProductModal';
 import { ProofGallerySection } from './components/ProofGallerySection';
@@ -797,7 +798,7 @@ export function App() {
         }}
         seasonEmoji={SEASON_META[resolvedSeason].emoji}
         seasonLabel={SEASON_META[resolvedSeason].shortLabel}
-        seasonTitle={`Tự động nhận biết theo ngày Việt Nam: ${SEASON_META[resolvedSeason].name} (${SEASON_META[resolvedSeason].dateRangeVi}) · ${SEASON_META[resolvedSeason].effectLabel}`}
+        seasonTitle={`Tự động nhận biết theo giờ địa phương: ${SEASON_META[resolvedSeason].name} (${SEASON_META[resolvedSeason].dateRangeVi}) · ${SEASON_META[resolvedSeason].effectLabel}`}
         cartCount={cartTotalQty}
         onOpenCart={() => {
           closeAllOverlays('cart');
@@ -807,6 +808,15 @@ export function App() {
           closeAllOverlays('cart');
           setCartOpen(true);
         }}
+      />
+
+      <NewYearCelebration
+        shop={shopData.shop}
+        onOpenGreetingCard={() => {
+          closeAllOverlays('card');
+          setCardModalOpen(true);
+        }}
+        onToast={showToast}
       />
 
       <main>

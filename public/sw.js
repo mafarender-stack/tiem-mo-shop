@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'ain-korea-shell-v16';
+const SHELL_CACHE = 'ain-korea-shell-v17';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

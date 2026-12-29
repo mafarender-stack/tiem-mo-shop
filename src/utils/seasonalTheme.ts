@@ -60,23 +60,32 @@ export const SEASON_ORDER: SeasonId[] = [
   'autumn',
 ];
 
+export function getLocalDateParts(now = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  return {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    day: now.getDate(),
+  };
+}
+
+/**
+ * Kept as alias for backwards compatibility — now automatically uses each
+ * visitor's local country/device timezone (Korea, Vietnam, Japan, US, etc.).
+ */
 export function getVietnamDateParts(now = new Date()): {
   year: number;
   month: number;
   day: number;
 } {
-  const formatted = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-  const [y, m, d] = formatted.split('-').map((n) => parseInt(n, 10));
-  return { year: y, month: m, day: d };
+  return getLocalDateParts(now);
 }
 
 /**
- * Automatic seasonal schedule (Asia/Ho_Chi_Minh):
+ * Automatic seasonal schedule (visitor's local country/device timezone):
  * - Dec 1 .. Dec 28: christmas (automatically stops 3 days after Dec 25 -> Dec 29)
  * - Dec 29 .. Jan 14: new_year
  * - Jan 15 .. Mar 31: spring
@@ -84,7 +93,7 @@ export function getVietnamDateParts(now = new Date()): {
  * - Sep 1 .. Nov 30: autumn
  */
 export function getAutoSeason(now = new Date()): SeasonId {
-  const { month, day } = getVietnamDateParts(now);
+  const { month, day } = getLocalDateParts(now);
   if (month === 12 && day <= 28) return 'christmas';
   if ((month === 12 && day >= 29) || (month === 1 && day <= 14)) return 'new_year';
   if ((month === 1 && day >= 15) || month === 2 || month === 3) return 'spring';
@@ -93,7 +102,7 @@ export function getAutoSeason(now = new Date()): SeasonId {
 }
 
 export function getSeasonBannerText(season: SeasonId, now = new Date()): string {
-  const { month, day } = getVietnamDateParts(now);
+  const { month, day } = getLocalDateParts(now);
 
   if (season === 'christmas') {
     if (month === 12 && day < 25) {
