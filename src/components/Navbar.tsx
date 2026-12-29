@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bell, Download, Heart, Lock, Moon, Search, ShoppingBag, Sun } from 'lucide-react';
 import type { StoreZone } from '../types';
 
@@ -83,17 +83,49 @@ export function Navbar({
   onOpenZalo: _onOpenZalo,
 }: NavbarProps) {
   const [seoulTime, setSeoulTime] = useState<string>(() => getSeoulTime());
+  const [scrolled, setScrolled] = useState(false);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const desktopTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [desktopLens, setDesktopLens] = useState({ x: 0, w: 0, ready: false });
+  const [mobileLens, setMobileLens] = useState({ x: 0, w: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const syncLenses = () => {
+      const dBtn = desktopTabRefs.current[activeZone];
+      if (dBtn && dBtn.offsetWidth > 0) {
+        setDesktopLens({ x: dBtn.offsetLeft, w: dBtn.offsetWidth, ready: true });
+      }
+      const mBtn = mobileTabRefs.current[activeZone];
+      if (mBtn && mBtn.offsetWidth > 0) {
+        setMobileLens({ x: mBtn.offsetLeft, w: mBtn.offsetWidth, ready: true });
+      }
+    };
+    syncLenses();
+    window.addEventListener('resize', syncLenses, { passive: true });
+    return () => window.removeEventListener('resize', syncLenses);
+  }, [activeZone, combosCount]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
       setSeoulTime(getSeoulTime());
     }, 30000);
-    return () => window.clearInterval(id);
+    const onScroll = () => {
+      const next = window.scrollY > 18;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   return (
     <>
-      <header className="macos-menubar" aria-label="Thanh trạng thái macOS">
+      <header className={`macos-menubar ${scrolled ? 'is-scrolled' : ''}`} aria-label="Thanh trạng thái macOS">
         <div className="macos-menubar-inner">
           <div className="macos-menubar-left">
             <a
@@ -114,10 +146,26 @@ export function Navbar({
             </a>
           </div>
 
-          <nav className="macos-menubar-nav" aria-label="Điều hướng khu vực">
+          <nav
+            ref={desktopNavRef}
+            className={`macos-menubar-nav ${desktopLens.ready ? 'has-lens' : ''}`}
+            aria-label="Điều hướng khu vực"
+          >
+            <span
+              className="macos-menubar-lens"
+              aria-hidden="true"
+              style={{
+                width: `${desktopLens.w}px`,
+                transform: `translate3d(${desktopLens.x}px, 0, 0)`,
+                opacity: desktopLens.ready ? 1 : 0,
+              }}
+            />
             {ZONE_TABS.map((z) => (
               <button
                 key={z.id}
+                ref={(el) => {
+                  desktopTabRefs.current[z.id] = el;
+                }}
                 type="button"
                 className={`macos-menubar-tab ${activeZone === z.id ? 'is-active' : ''}`}
                 aria-current={activeZone === z.id ? 'page' : undefined}
@@ -174,6 +222,7 @@ export function Navbar({
               <button
                 type="button"
                 className="macos-menubar-icon"
+                data-cart-target="true"
                 onClick={onOpenCart}
                 title="Túi chọn món"
                 aria-label={`Túi chọn (${cartCount} món)`}
@@ -254,10 +303,25 @@ export function Navbar({
 
       <div className="container flagship-mobile-nav">
         <div className="flagship-mobile-pill liquid-glass" role="tablist" aria-label="Chọn khu vực">
-          <div className="flagship-mobile-scroll">
+          <div
+            ref={mobileScrollRef}
+            className={`flagship-mobile-scroll ${mobileLens.ready ? 'has-lens' : ''}`}
+          >
+            <span
+              className="flagship-mobile-lens"
+              aria-hidden="true"
+              style={{
+                width: `${mobileLens.w}px`,
+                transform: `translate3d(${mobileLens.x}px, 0, 0)`,
+                opacity: mobileLens.ready ? 1 : 0,
+              }}
+            />
             {ZONE_TABS.map((z) => (
               <button
                 key={z.id}
+                ref={(el) => {
+                  mobileTabRefs.current[z.id] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={activeZone === z.id}

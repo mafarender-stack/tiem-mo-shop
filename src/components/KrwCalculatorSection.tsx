@@ -3,6 +3,7 @@ import { Calculator, Calendar, ChevronDown, ChevronUp, Instagram, Link2, Message
 import type { ShopInfo } from '../types';
 import { formatVnd } from '../utils/instagram';
 import { MacOSSegmentedControl } from './MacOSSegmentedControl';
+import { RollingPrice } from './RollingPrice';
 
 interface KrwCalculatorSectionProps {
   shop: ShopInfo;
@@ -522,9 +523,13 @@ export function KrwCalculatorSection({
             <div className="krw-result-top">
               <span className="krw-result-kicker">Ước tính về tay tham khảo</span>
               <div className="krw-result-range">
-                {calc.totalKrw > 0
-                  ? `~${formatVnd(calc.estMin)} – ${formatVnd(calc.estMax)}`
-                  : 'Nhập giá Won để tính'}
+                {calc.totalKrw > 0 ? (
+                  <>
+                    <RollingPrice value={calc.estMin} prefix="~" /> – <RollingPrice value={calc.estMax} />
+                  </>
+                ) : (
+                  'Nhập giá Won để tính'
+                )}
               </div>
               <span className="product-price-note">*Giá mang tính chất tham khảo (chưa gồm cân nặng đặc biệt nếu hàng cồng kềnh)</span>
             </div>
@@ -536,11 +541,11 @@ export function KrwCalculatorSection({
               </div>
               <div>
                 <span>Tiền hàng quy đổi ({calc.totalKrw.toLocaleString('en-US')} KRW):</span>
-                <strong>{formatVnd(calc.baseVnd)}</strong>
+                <strong><RollingPrice value={calc.baseVnd} /></strong>
               </div>
               <div>
                 <span>Công pick &amp; xử lý bill ({pickFeePercent}% + {formatVnd(pickFixedFee)}/món):</span>
-                <strong>{formatVnd(calc.serviceFee)}</strong>
+                <strong><RollingPrice value={calc.serviceFee} /></strong>
               </div>
             </div>
 

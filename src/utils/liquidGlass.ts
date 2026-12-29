@@ -54,6 +54,53 @@ function shortestAngleDelta(current: number, target: number): number {
   return ((target - current + 540) % 360) - 180;
 }
 
+/**
+ * Launches a lightweight glowing ruby-glass orb from a product card CTA
+ * arcing smoothly into the Menu Bar cart icon (Web Animations API, 0 reflows after start).
+ */
+export function launchFlyToBag(sourceEl: HTMLElement | null): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !sourceEl) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = document.querySelector<HTMLElement>('[data-cart-target="true"]');
+  if (!target) return;
+
+  const sRect = sourceEl.getBoundingClientRect();
+  const tRect = target.getBoundingClientRect();
+  if (sRect.width === 0 || tRect.width === 0) return;
+
+  const sx = sRect.left + sRect.width / 2;
+  const sy = sRect.top + sRect.height / 2;
+  const tx = tRect.left + tRect.width / 2;
+  const ty = tRect.top + tRect.height / 2;
+  const midX = (sx + tx) * 0.5;
+  const midY = Math.min(sy, ty) - 72;
+
+  const orb = document.createElement('span');
+  orb.className = 'ain-fly-orb';
+  orb.style.left = `${sx - 8}px`;
+  orb.style.top = `${sy - 8}px`;
+  document.body.appendChild(orb);
+
+  const anim = orb.animate(
+    [
+      { transform: 'translate3d(0, 0, 0) scale(0.9)', opacity: 1 },
+      { transform: `translate3d(${(midX - sx).toFixed(1)}px, ${(midY - sy).toFixed(1)}px, 0) scale(1.18)`, opacity: 0.95, offset: 0.45 },
+      { transform: `translate3d(${(tx - sx).toFixed(1)}px, ${(ty - sy).toFixed(1)}px, 0) scale(0.45)`, opacity: 0.2 },
+    ],
+    { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  );
+
+  const done = () => {
+    orb.remove();
+    target.classList.remove('is-bag-pop');
+    void target.offsetWidth;
+    target.classList.add('is-bag-pop');
+    window.setTimeout(() => target.classList.remove('is-bag-pop'), 440);
+  };
+  anim.onfinish = done;
+  anim.oncancel = () => orb.remove();
+}
+
 function computePointerMetrics(rect: DOMRect, x: number, y: number) {
   const px = Math.max(0, Math.min(100, ((x - rect.left) / rect.width) * 100));
   const py = Math.max(0, Math.min(100, ((y - rect.top) / rect.height) * 100));

@@ -462,7 +462,7 @@ export function SeasonalCanvas({ season, enabled }: SeasonalCanvasProps) {
           ctx.rotate(p.spin);
           const scaleX = Math.max(0.22, Math.abs(Math.cos(p.flip)));
           ctx.scale(scaleX, 1);
-          ctx.globalAlpha = p.alpha * (isDark ? 0.92 : 0.78);
+          ctx.globalAlpha = p.alpha * (isDark ? 0.86 : 0.58);
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.size * 0.72, -p.size * 0.28, p.size * 1.44, p.size * 0.56);
         } else if (season === 'spring') {

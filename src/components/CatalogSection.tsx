@@ -26,6 +26,7 @@ import {
 } from '../utils/instagram';
 import { getStoreMeta, PRESET_STORES } from '../utils/stores';
 import { getProductStockDisplay } from '../utils/productSpecs';
+import { launchFlyToBag } from '../utils/liquidGlass';
 
 const PAGE_SIZE = 9;
 
@@ -605,6 +606,9 @@ export function CatalogSection({
               const stockMeta = getProductStockDisplay(product);
               const photoFlag = product.isRealPhoto ?? 0;
               const variantsCount = Array.isArray(product.variants) ? product.variants.length : 0;
+              const altImg = Array.isArray(product.images)
+                ? product.images.find((u) => u && u !== product.image)
+                : undefined;
 
               return (
                 <article
@@ -623,6 +627,15 @@ export function CatalogSection({
                     >
                       <div className="product-thumb-frame">
                         <img src={product.image} alt={product.name} loading="lazy" />
+                        {altImg && (
+                          <img
+                            src={altImg}
+                            alt=""
+                            aria-hidden="true"
+                            loading="lazy"
+                            className="product-thumb-alt"
+                          />
+                        )}
                         {stockMeta.isOutOfStock && (
                           <span className="product-soldout-ribbon">Hết hàng</span>
                         )}
@@ -743,7 +756,10 @@ export function CatalogSection({
                       <button
                         type="button"
                         className={`btn-pick-card ${isPicked ? 'picked' : ''}`}
-                        onClick={() => onTogglePick(product)}
+                        onClick={(e) => {
+                          if (!isPicked) launchFlyToBag(e.currentTarget);
+                          onTogglePick(product);
+                        }}
                         disabled={stockMeta.isOutOfStock}
                         aria-pressed={isPicked}
                       >

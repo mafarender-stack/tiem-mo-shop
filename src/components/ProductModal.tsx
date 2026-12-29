@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
   Camera,
@@ -64,6 +64,9 @@ export function ProductModal({
   const [zoomed, setZoomed] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
 
   const variants: ProductVariant[] = Array.isArray(product?.variants) ? product!.variants : [];
   const hasSizeVariants = product ? productHasSizePricing(product) : false;
@@ -167,7 +170,38 @@ export function ProductModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card">
+      <div
+        className={`modal-card ${dragging ? 'is-sheet-dragging' : ''}`}
+        style={dragY > 0 ? { transform: `translate3d(0, ${dragY}px, 0)` } : undefined}
+      >
+        <div
+          className="modal-drag-handle"
+          aria-hidden="true"
+          onTouchStart={(e) => {
+            if (e.touches.length !== 1) return;
+            dragStartYRef.current = e.touches[0].clientY;
+            setDragging(true);
+          }}
+          onTouchMove={(e) => {
+            if (dragStartYRef.current === null || e.touches.length !== 1) return;
+            const dy = Math.max(0, e.touches[0].clientY - dragStartYRef.current);
+            setDragY(dy);
+          }}
+          onTouchEnd={() => {
+            const shouldClose = dragY > 90;
+            dragStartYRef.current = null;
+            setDragging(false);
+            setDragY(0);
+            if (shouldClose) onClose();
+          }}
+          onTouchCancel={() => {
+            dragStartYRef.current = null;
+            setDragging(false);
+            setDragY(0);
+          }}
+        >
+          <span />
+        </div>
         <button type="button" className="modal-close" onClick={onClose} aria-label="Đóng cửa sổ">
           <X size={18} />
         </button>
