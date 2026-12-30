@@ -1615,6 +1615,128 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
   return { ok: true, username: nextUsername, previousUsername, passwordChanged, usernameChanged, rotatedToken };
 }
 
+export async function findOwnerAccountForReset(username = '') {
+  await initDb();
+  const cleanUser = String(username || '').trim().toLowerCase();
+  if (cleanUser) {
+    const row = await queryOne(
+      'SELECT id, username, display_name, role FROM admin_users WHERE LOWER(username) = ?',
+      [cleanUser],
+    );
+    if (!row) {
+      throw new Error(
+        'Không tìm thấy tài khoản Chủ shop tương ứng. Hãy để trống ô tài khoản hoặc nhập đúng tên đăng nhập Admin.',
+      );
+    }
+    if (String(row.role || 'owner') !== 'owner') {
+      throw new Error(
+        'Tài khoản nhân viên (CTV) không tự khôi phục qua Gmail. Vui lòng liên hệ Chủ shop để cấp lại mật khẩu.',
+      );
+    }
+    return {
+      id: Number(row.id),
+      username: String(row.username),
+      displayName: String(row.display_name || 'Chủ shop AIN'),
+      role: 'owner',
+    };
+  }
+  const owner = await queryOne(
+    `SELECT id, username, display_name, role FROM admin_users
+     WHERE COALESCE(role, 'owner') = 'owner'
+     ORDER BY id ASC LIMIT 1`,
+  );
+  if (!owner) {
+    throw new Error('Không tìm thấy tài khoản Chủ shop (Owner) trong cơ sở dữ liệu.');
+  }
+  return {
+    id: Number(owner.id),
+    username: String(owner.username),
+    displayName: String(owner.display_name || 'Chủ shop AIN'),
+    role: 'owner',
+  };
+}
+
+export async function resetAdminPasswordByRecovery(userId, newPassword) {
+  await initDb();
+  const user = await queryOne('SELECT * FROM admin_users WHERE id = ?', [Number(userId)]);
+  if (!user || String(user.role || 'owner') !== 'owner') {
+    throw new Error('Không tìm thấy tài khoản Chủ shop hợp lệ.');
+  }
+  const cleanNewPass = String(newPassword || '').trim();
+  if (cleanNewPass.length < 6) {
+    throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
+  }
+  if (verifyPasswordFlexible(cleanNewPass, user.password_hash)) {
+    throw new Error('Mật khẩu mới không được trùng với mật khẩu cũ. Vui lòng chọn mật khẩu khác.');
+  }
+
+  const nextHash = hashPassword(cleanNewPass);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  await exec('UPDATE admin_users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+    nextHash,
+    nowIso,
+    Number(user.id),
+  ]);
+
+  const persisted = await queryOne('SELECT password_hash FROM admin_users WHERE id = ?', [
+    Number(user.id),
+  ]);
+  if (!persisted || !verifyPassword(cleanNewPass, persisted.password_hash)) {
+    throw new Error('Chưa xác nhận được mật khẩu mới trong cơ sở dữ liệu. Vui lòng thử lại.');
+  }
+
+  await exec('DELETE FROM admin_sessions WHERE user_id = ?', [Number(user.id)]);
+  const expiresAt = new Date(now.getTime() + 14 * 86_400_000).toISOString();
+  const token = crypto.randomBytes(32).toString('hex');
+  await exec(
+    `INSERT INTO admin_sessions (token, user_id, username, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [token, Number(user.id), String(user.username), expiresAt, nowIso],
+  );
+
+  return {
+    token,
+    expiresAt,
+    user: {
+      id: Number(user.id),
+      username: String(user.username),
+      displayName: String(user.display_name || 'Chủ shop AIN'),
+      role: 'owner',
+    },
+  };
+}
+
+export async function createAdminSessionByUserId(userId) {
+  await initDb();
+  const user = await queryOne(
+    'SELECT id, username, display_name, role FROM admin_users WHERE id = ?',
+    [Number(userId)],
+  );
+  if (!user || String(user.role || 'owner') !== 'owner') {
+    throw new Error('Không tìm thấy tài khoản Chủ shop hợp lệ.');
+  }
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 14 * 86_400_000).toISOString();
+  const token = crypto.randomBytes(32).toString('hex');
+  await exec('DELETE FROM admin_sessions WHERE expires_at < ?', [now.toISOString()]);
+  await exec(
+    `INSERT INTO admin_sessions (token, user_id, username, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [token, Number(user.id), String(user.username), expiresAt, now.toISOString()],
+  );
+  return {
+    token,
+    expiresAt,
+    user: {
+      id: Number(user.id),
+      username: String(user.username),
+      displayName: String(user.display_name || 'Chủ shop AIN'),
+      role: 'owner',
+    },
+  };
+}
+
 export async function saveUploadedImage({ mimeType, dataBase64 }) {
   await initDb();
   const allowed = ['image/jpeg', 'image/png', 'image/webp'];

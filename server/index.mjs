@@ -12,6 +12,7 @@ import {
   authenticateAdmin,
   bulkUpdateProducts,
   changeAdminPassword,
+  createAdminSessionByUserId,
   createCombo,
   createConfirmedSale,
   createProduct,
@@ -20,6 +21,7 @@ import {
   deleteConfirmedSale,
   deleteProduct,
   deleteStaffUser,
+  findOwnerAccountForReset,
   getAdminSession,
   getAdminShopSecrets,
   getDataHealthSummary,
@@ -36,6 +38,7 @@ import {
   listCombosAdmin,
   listConfirmedSales,
   recordAdminAudit,
+  resetAdminPasswordByRecovery,
   resetProductViewCounts,
   restoreBackupSnapshot,
   revokeAdminSession,
@@ -46,7 +49,12 @@ import {
   updateProofGallery,
   updateShopSettings,
 } from './db.mjs';
-import { getEmailNotifierStats, sendZeroPiiAlertEmail } from './emailNotifier.mjs';
+import {
+  getEmailNotifierStats,
+  maskEmailAddress,
+  sendAdminRecoveryOtpEmail,
+  sendZeroPiiAlertEmail,
+} from './emailNotifier.mjs';
 import {
   clearAllRooms,
   deleteRoom,
@@ -82,12 +90,43 @@ const chatRateMap = new Map();
 const emailRateMap = new Map();
 const viewRateMap = new Map();
 const loginAttemptMap = new Map();
+const passwordResetOtpMap = new Map();
+const passwordResetTicketMap = new Map();
+const resetRequestRateMap = new Map();
 const emailGlobalSentTimestamps = [];
 const EMAIL_ALERT_COOLDOWN_MS = 15_000;
 const MAX_EMAILS_PER_HOUR = 25;
 const VIEW_THROTTLE_MS = 10 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
+const RESET_OTP_TTL_MS = 10 * 60 * 1000;
+const RESET_OTP_COOLDOWN_MS = 60 * 1000;
+const RESET_OTP_MAX_ATTEMPTS = 5;
+const RESET_TICKET_TTL_MS = 10 * 60 * 1000;
+const RESET_REQ_WINDOW_MS = 30 * 60 * 1000;
+const RESET_REQ_MAX_PER_WINDOW = 5;
+
+function hashOtp(otp, salt) {
+  return crypto.createHmac('sha256', String(salt)).update(String(otp)).digest('hex');
+}
+
+function verifyOtpHash(otp, salt, expectedHex) {
+  const actual = Buffer.from(hashOtp(otp, salt), 'hex');
+  const expected = Buffer.from(String(expectedHex || ''), 'hex');
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+function pruneResetMaps() {
+  const now = Date.now();
+  for (const [k, v] of passwordResetOtpMap.entries()) {
+    if (!v || now > Number(v.expiresAt || 0) + 60_000) passwordResetOtpMap.delete(k);
+  }
+  for (const [k, v] of passwordResetTicketMap.entries()) {
+    if (!v || now > Number(v.expiresAt || 0)) passwordResetTicketMap.delete(k);
+  }
+  pruneTimedMap(resetRequestRateMap, RESET_REQ_WINDOW_MS, 500);
+}
 
 function getTrustedClientIp(req) {
   return String(req?.ip || req?.socket?.remoteAddress || 'anon').trim() || 'anon';
@@ -2431,6 +2470,247 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không cập nhật được tài khoản.' });
+  }
+});
+
+app.post('/api/admin/forgot-password/request', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  pruneResetMaps();
+  const ip = getTrustedClientIp(req);
+  const now = Date.now();
+  const rateRec = resetRequestRateMap.get(ip);
+  if (rateRec && now - rateRec.windowStart <= RESET_REQ_WINDOW_MS && rateRec.count >= RESET_REQ_MAX_PER_WINDOW) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Bạn đã yêu cầu gửi mã OTP quá nhiều lần. Vui lòng thử lại sau 30 phút.',
+    });
+  }
+  try {
+    const owner = await findOwnerAccountForReset(req.body?.username);
+    const existingOtp = passwordResetOtpMap.get(owner.id);
+    if (existingOtp && now < existingOtp.cooldownUntil) {
+      const retryAfterSec = Math.max(1, Math.ceil((existingOtp.cooldownUntil - now) / 1000));
+      return res.status(429).json({
+        ok: false,
+        retryAfterSec,
+        error: `Vui lòng chờ ${retryAfterSec} giây nữa trước khi gửi lại mã OTP mới.`,
+      });
+    }
+
+    const [emailCfg, { bundle }] = await Promise.all([
+      getEmailAlertConfig(),
+      getCachedShopBundle(getShopBundle),
+    ]);
+    const hasDeliveryChannel =
+      Boolean(String(process.env.EMAIL_WEBHOOK_TEST_URL || '').trim()) ||
+      emailCfg.activeChannel !== 'none';
+    if (!emailCfg.notifyEmail || !hasDeliveryChannel) {
+      return res.status(400).json({
+        ok: false,
+        error:
+          'Chưa cấu hình kênh gửi Gmail (Brevo / Resend / Gmail App Password) trong Cài đặt shop nên chưa thể gửi mã OTP.',
+      });
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const salt = crypto.randomBytes(16).toString('hex');
+    const otpHash = hashOtp(otpCode, salt);
+
+    const mailRes = await sendAdminRecoveryOtpEmail({
+      config: emailCfg,
+      shop: bundle.shop,
+      username: owner.username,
+      otpCode,
+      expiresMinutes: 10,
+    });
+    if (!mailRes.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: `Chưa gửi được mã OTP về Gmail: ${mailRes.error || 'Lỗi máy chủ gửi mail.'}`,
+      });
+    }
+
+    passwordResetOtpMap.set(owner.id, {
+      userId: owner.id,
+      username: owner.username,
+      salt,
+      otpHash,
+      expiresAt: now + RESET_OTP_TTL_MS,
+      cooldownUntil: now + RESET_OTP_COOLDOWN_MS,
+      attempts: 0,
+      createdAt: now,
+    });
+
+    const prevRate =
+      rateRec && now - rateRec.windowStart <= RESET_REQ_WINDOW_MS
+        ? rateRec
+        : { windowStart: now, count: 0 };
+    resetRequestRateMap.set(ip, {
+      windowStart: prevRate.windowStart,
+      count: prevRate.count + 1,
+      lastAt: now,
+    });
+
+    void recordAdminAudit({
+      actor: owner.username,
+      role: 'owner',
+      action: 'PASSWORD_RESET_REQUESTED',
+      target: owner.username,
+      detail: `Gửi mã OTP 6 số qua ${mailRes.channel} về ${maskEmailAddress(emailCfg.notifyEmail)}`,
+    });
+
+    res.json({
+      ok: true,
+      username: owner.username,
+      maskedEmail: maskEmailAddress(emailCfg.notifyEmail),
+      expiresInSec: Math.round(RESET_OTP_TTL_MS / 1000),
+      cooldownSec: Math.round(RESET_OTP_COOLDOWN_MS / 1000),
+      channel: mailRes.channel,
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không thể gửi mã OTP khôi phục.',
+    });
+  }
+});
+
+app.post('/api/admin/forgot-password/verify', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  pruneResetMaps();
+  const ip = getTrustedClientIp(req);
+  const now = Date.now();
+  try {
+    const otp = String(req.body?.otp || '').replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Mã OTP phải gồm đúng 6 chữ số.',
+      });
+    }
+    const owner = await findOwnerAccountForReset(req.body?.username);
+    const rec = passwordResetOtpMap.get(owner.id);
+    if (!rec || now > rec.expiresAt) {
+      if (rec) passwordResetOtpMap.delete(owner.id);
+      return res.status(400).json({
+        ok: false,
+        error: 'Mã OTP không tồn tại hoặc đã hết hạn. Vui lòng yêu cầu gửi mã mới.',
+      });
+    }
+
+    if (!verifyOtpHash(otp, rec.salt, rec.otpHash)) {
+      rec.attempts += 1;
+      if (rec.attempts >= RESET_OTP_MAX_ATTEMPTS) {
+        passwordResetOtpMap.delete(owner.id);
+        return res.status(400).json({
+          ok: false,
+          error: 'Bạn đã nhập sai mã OTP quá 5 lần. Mã đã bị hủy, vui lòng yêu cầu gửi mã mới.',
+        });
+      }
+      const left = RESET_OTP_MAX_ATTEMPTS - rec.attempts;
+      return res.status(400).json({
+        ok: false,
+        error: `Mã OTP chưa đúng. Bạn còn ${left} lần thử.`,
+      });
+    }
+
+    // Consume OTP immediately (single-use)
+    passwordResetOtpMap.delete(owner.id);
+    const resetTicket = crypto.randomBytes(32).toString('hex');
+    passwordResetTicketMap.set(resetTicket, {
+      userId: owner.id,
+      username: owner.username,
+      ip,
+      expiresAt: now + RESET_TICKET_TTL_MS,
+    });
+
+    void recordAdminAudit({
+      actor: owner.username,
+      role: 'owner',
+      action: 'PASSWORD_RESET_OTP_VERIFIED',
+      target: owner.username,
+      detail: 'Xác minh thành công mã OTP 6 số từ Gmail',
+    });
+
+    res.json({
+      ok: true,
+      resetTicket,
+      username: owner.username,
+      expiresInSec: Math.round(RESET_TICKET_TTL_MS / 1000),
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không xác minh được mã OTP.',
+    });
+  }
+});
+
+app.post('/api/admin/forgot-password/complete', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  pruneResetMaps();
+  const ip = getTrustedClientIp(req);
+  const now = Date.now();
+  try {
+    const resetTicket = String(req.body?.resetTicket || '').trim();
+    const mode = req.body?.mode === 'login_defer' ? 'login_defer' : 'reset_password';
+    const rec = passwordResetTicketMap.get(resetTicket);
+    if (!rec || now > rec.expiresAt || rec.ip !== ip) {
+      if (rec && now > rec.expiresAt) passwordResetTicketMap.delete(resetTicket);
+      return res.status(400).json({
+        ok: false,
+        error: 'Phiên xác minh OTP đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu lại mã mới.',
+      });
+    }
+
+    if (mode === 'login_defer') {
+      passwordResetTicketMap.delete(resetTicket);
+      const auth = await createAdminSessionByUserId(rec.userId);
+      loginAttemptMap.delete(`${ip}|${auth.user.username.toLowerCase()}`);
+      setAdminSessionCookie(req, res, auth.token);
+      const secrets = await getAdminShopSecrets();
+      void recordAdminAudit({
+        actor: auth.user.username,
+        role: 'owner',
+        action: 'PASSWORD_RESET_DEFERRED_LOGIN',
+        target: auth.user.username,
+        detail: 'Đăng nhập bằng mã OTP Gmail (tạm hoãn đổi mật khẩu)',
+      });
+      return res.json({
+        ok: true,
+        mode: 'login_defer',
+        deferredPasswordReset: true,
+        user: auth.user,
+        expiresAt: auth.expiresAt,
+        secrets,
+      });
+    }
+
+    const newPassword = String(req.body?.newPassword || '');
+    const auth = await resetAdminPasswordByRecovery(rec.userId, newPassword);
+    passwordResetTicketMap.delete(resetTicket);
+    loginAttemptMap.delete(`${ip}|${auth.user.username.toLowerCase()}`);
+    setAdminSessionCookie(req, res, auth.token);
+    const secrets = await getAdminShopSecrets();
+    void recordAdminAudit({
+      actor: auth.user.username,
+      role: 'owner',
+      action: 'PASSWORD_RESET_COMPLETED',
+      target: auth.user.username,
+      detail: 'Đặt lại mật khẩu mới qua OTP Gmail & thu hồi toàn bộ phiên cũ',
+    });
+    res.json({
+      ok: true,
+      mode: 'reset_password',
+      user: auth.user,
+      expiresAt: auth.expiresAt,
+      secrets,
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Không hoàn tất được khôi phục mật khẩu.',
+    });
   }
 });
 

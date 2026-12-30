@@ -298,3 +298,181 @@ export async function sendZeroPiiAlertEmail({
     error: finalError,
   };
 }
+
+export function maskEmailAddress(email) {
+  const clean = String(email || '').trim();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 0) return '***';
+  const local = clean.slice(0, atIdx);
+  const domain = clean.slice(atIdx + 1);
+  let maskedLocal = '*';
+  if (local.length === 1) {
+    maskedLocal = '*';
+  } else if (local.length <= 3) {
+    maskedLocal = `${local[0]}${'*'.repeat(local.length - 1)}`;
+  } else {
+    const keepStart = 2;
+    const keepEnd = local.length >= 6 ? 2 : 1;
+    const starCount = Math.max(3, local.length - keepStart - keepEnd);
+    maskedLocal = `${local.slice(0, keepStart)}${'*'.repeat(starCount)}${local.slice(-keepEnd)}`;
+  }
+  return `${maskedLocal}@${domain}`;
+}
+
+function buildRecoveryOtpEmailContent({ shop, username, otpCode, expiresMinutes = 10 }) {
+  const shopName = String(shop?.name || 'AIN Korea').trim();
+  const handle = String(shop?.handle || '@ain2026_').trim();
+  const cleanUser = String(username || 'admin').trim();
+  const timeStr = formatVietnamTime();
+  const exp = Math.max(1, Number(expiresMinutes) || 10);
+
+  const subject = `[${shopName}] Mã OTP khôi phục mật khẩu Admin: ${otpCode}`;
+
+  const text = [
+    `KHÔI PHỤC MẬT KHẨU QUẢN TRỊ — ${shopName}`,
+    `• Tài khoản Chủ shop: @${cleanUser}`,
+    `• Mã OTP xác minh (6 số): ${otpCode}`,
+    `• Thời hạn hiệu lực: ${exp} phút (chỉ dùng 1 lần)`,
+    `• Thời gian yêu cầu (VN): ${timeStr}`,
+    '',
+    `Lưu ý bảo mật: Tuyệt đối không chia sẻ mã OTP này cho bất kỳ ai. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.`,
+  ].join('\n');
+
+  const html = `
+  <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:520px;margin:0 auto;padding:22px;background:#fdf7f8;border:1px solid #f0cfd6;border-radius:16px;color:#2a1216;">
+    <div style="font-size:12px;font-weight:700;color:#8f1526;letter-spacing:0.6px;text-transform:uppercase;">
+      Bảo mật Quản trị · Khôi phục tài khoản
+    </div>
+    <h2 style="margin:6px 0 10px;font-size:20px;color:#620d19;">
+      Mã OTP đặt lại mật khẩu ${escapeHtml(shopName)}
+    </h2>
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:#4a262c;">
+      Có yêu cầu khôi phục mật khẩu cho tài khoản Chủ shop <strong>@${escapeHtml(cleanUser)}</strong> (${escapeHtml(handle)}).
+      Nhập mã 6 số dưới đây để xác minh:
+    </p>
+    <div style="background:#ffffff;border:2px dashed #c9384f;border-radius:14px;padding:18px 16px;text-align:center;margin:14px 0;">
+      <div style="font-family:'Consolas','Courier New',monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#8f1526;">
+        ${escapeHtml(otpCode)}
+      </div>
+      <div style="margin-top:8px;font-size:12.5px;color:#6d474e;">
+        Hiệu lực trong <strong>${exp} phút</strong> · Chỉ sử dụng <strong>1 lần</strong>
+      </div>
+    </div>
+    <div style="background:#ffffff;border:1px solid #f2dce0;border-radius:10px;padding:10px 14px;font-size:12.5px;line-height:1.6;color:#5a3339;">
+      <div><strong>Thời gian yêu cầu (VN):</strong> ${escapeHtml(timeStr)}</div>
+      <div><strong>Cảnh báo bảo mật:</strong> Không gửi mã này cho bất kỳ ai. Nếu không phải bạn thao tác, hãy bỏ qua email — mật khẩu hiện tại vẫn an toàn.</div>
+    </div>
+  </div>`;
+
+  return { subject, text, html };
+}
+
+export async function sendAdminRecoveryOtpEmail({
+  config,
+  shop,
+  username,
+  otpCode,
+  expiresMinutes = 10,
+}) {
+  const startedAt = Date.now();
+  stats.lastAttemptAt = new Date(startedAt).toISOString();
+
+  const toEmail = String(config?.notifyEmail || '').trim();
+  if (!toEmail) {
+    const err = 'Chưa có Gmail chủ shop nhận thông báo trong Cài đặt.';
+    stats.lastError = err;
+    return { ok: false, channel: 'none', to: '', latencyMs: 0, error: err };
+  }
+
+  const { subject, html, text } = buildRecoveryOtpEmailContent({
+    shop,
+    username,
+    otpCode,
+    expiresMinutes,
+  });
+
+  const testWebhookUrl = String(process.env.EMAIL_WEBHOOK_TEST_URL || '').trim();
+  if (testWebhookUrl) {
+    try {
+      const resp = await fetchWithTimeout(testWebhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          to: toEmail,
+          subject,
+          type: 'admin_recovery_otp',
+          username,
+          otpCode,
+          expiresMinutes,
+          text,
+          html,
+        }),
+      }, 4000);
+      if (!resp.ok) throw new Error(`Test webhook HTTP ${resp.status}`);
+      return recordSendSuccess('test_webhook', toEmail, startedAt);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Test webhook error';
+      stats.failCount += 1;
+      stats.lastError = msg;
+      return { ok: false, channel: 'test_webhook', to: toEmail, latencyMs: Date.now() - startedAt, error: msg };
+    }
+  }
+
+  const senderName = String(shop?.name || 'AIN Korea').trim();
+  const attempts = [];
+  if (config?.brevoApiKey) {
+    attempts.push(() =>
+      sendViaBrevo({
+        apiKey: config.brevoApiKey,
+        senderEmail: config.smtpUser || toEmail,
+        senderName,
+        toEmail,
+        subject,
+        html,
+        text,
+      }),
+    );
+  }
+  if (config?.resendApiKey) {
+    attempts.push(() =>
+      sendViaResend({ apiKey: config.resendApiKey, toEmail, subject, html, text }),
+    );
+  }
+  if (config?.smtpUser && config?.smtpPass) {
+    attempts.push(() =>
+      sendViaGmailSmtp({
+        smtpUser: config.smtpUser,
+        smtpPass: config.smtpPass,
+        toEmail,
+        senderName,
+        subject,
+        html,
+        text,
+      }),
+    );
+  }
+
+  const errors = [];
+  for (const sendFn of attempts) {
+    try {
+      const channel = await sendFn();
+      return recordSendSuccess(channel, toEmail, startedAt);
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : 'Email send error');
+    }
+  }
+
+  const finalError =
+    errors.length > 0
+      ? errors.join(' | ')
+      : 'Chưa cấu hình kênh gửi Gmail (Brevo / Resend / Gmail App Password) trong Cài đặt shop.';
+  stats.failCount += 1;
+  stats.lastError = finalError;
+  return {
+    ok: false,
+    channel: config?.activeChannel || 'none',
+    to: toEmail,
+    latencyMs: Date.now() - startedAt,
+    error: finalError,
+  };
+}

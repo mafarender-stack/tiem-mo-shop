@@ -409,6 +409,22 @@ export function OwnerSettingsModal({
   const [loginPassword, setLoginPassword] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
+  // Forgot-password Gmail 6-digit OTP recovery state (Owner only)
+  const [recoveryStep, setRecoveryStep] = useState<'off' | 'request' | 'verify' | 'complete'>('off');
+  const [recoveryUsername, setRecoveryUsername] = useState('');
+  const [recoveryMaskedEmail, setRecoveryMaskedEmail] = useState('');
+  const [recoveryOtp, setRecoveryOtp] = useState('');
+  const [recoveryTicket, setRecoveryTicket] = useState('');
+  const [recoveryNewPwd, setRecoveryNewPwd] = useState('');
+  const [recoveryConfirmPwd, setRecoveryConfirmPwd] = useState('');
+  const [showRecNewPwd, setShowRecNewPwd] = useState(false);
+  const [showRecConfirmPwd, setShowRecConfirmPwd] = useState(false);
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [recoveryInfo, setRecoveryInfo] = useState('');
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
+  const [deferredResetReminder, setDeferredResetReminder] = useState(false);
+
   const [tab, setTab] = useState<AdminTab>('products');
   const [dbStatus, setDbStatus] = useState<DbStatusInfo | null>(null);
   const [error, setError] = useState('');
@@ -844,9 +860,198 @@ export function OwnerSettingsModal({
     setSelectedRoomId('');
     setSales([]);
     setSalesSummary({ totalOrders: 0, totalItems: 0, totalRevenue: 0, byProvince: [] });
+    setDeferredResetReminder(false);
+    setRecoveryStep('off');
+    setRecoveryError('');
+    setRecoveryInfo('');
     onAlertsUpdated?.(0, []);
     onAdminAuthChange?.(false);
     onToast('Đã đăng xuất tài khoản Quản trị.');
+  }
+
+  useEffect(() => {
+    if (recoveryCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setRecoveryCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recoveryCooldown]);
+
+  function resetRecoveryFlow(nextStep: 'off' | 'request' = 'off') {
+    setRecoveryStep(nextStep);
+    setRecoveryError('');
+    setRecoveryInfo('');
+    setRecoveryOtp('');
+    setRecoveryTicket('');
+    setRecoveryNewPwd('');
+    setRecoveryConfirmPwd('');
+    setShowRecNewPwd(false);
+    setShowRecConfirmPwd(false);
+    if (nextStep === 'request') {
+      setRecoveryUsername(loginUsername.trim());
+    }
+  }
+
+  async function handleRequestRecoveryOtp(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    setRecoveryError('');
+    setRecoveryInfo('');
+    setRecoveryLoading(true);
+    try {
+      const resp = await fetch('/api/admin/forgot-password/request', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: recoveryUsername.trim() }),
+      });
+      const rawText = await resp.text();
+      let data: {
+        ok?: boolean;
+        username?: string;
+        maskedEmail?: string;
+        cooldownSec?: number;
+        retryAfterSec?: number;
+        error?: string;
+      } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error('Máy chủ phản hồi không hợp lệ, vui lòng thử lại.');
+      }
+      if (resp.status === 429 && data.retryAfterSec) {
+        setRecoveryCooldown(data.retryAfterSec);
+      }
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Chưa gửi được mã OTP về Gmail.');
+      }
+      if (data.username) setRecoveryUsername(data.username);
+      setRecoveryMaskedEmail(data.maskedEmail || 'Gmail đã đăng ký');
+      setRecoveryCooldown(data.cooldownSec || 60);
+      setRecoveryOtp('');
+      setRecoveryStep('verify');
+      const msg = `Đã gửi mã OTP 6 số về ${data.maskedEmail || 'Gmail chủ shop'}. Mã có hiệu lực trong 10 phút.`;
+      setRecoveryInfo(msg);
+      onToast(msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi gửi mã OTP.';
+      setRecoveryError(msg);
+      onToast(msg);
+    } finally {
+      setRecoveryLoading(false);
+    }
+  }
+
+  async function handleVerifyRecoveryOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setRecoveryError('');
+    setRecoveryInfo('');
+    const cleanOtp = recoveryOtp.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setRecoveryError('Vui lòng nhập đủ 6 chữ số OTP trong Gmail.');
+      return;
+    }
+    setRecoveryLoading(true);
+    try {
+      const resp = await fetch('/api/admin/forgot-password/verify', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: recoveryUsername.trim(), otp: cleanOtp }),
+      });
+      const rawText = await resp.text();
+      let data: { ok?: boolean; resetTicket?: string; username?: string; error?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error('Máy chủ phản hồi không hợp lệ, vui lòng thử lại.');
+      }
+      if (!resp.ok || !data.ok || !data.resetTicket) {
+        throw new Error(data.error || 'Mã OTP chưa đúng hoặc đã hết hạn.');
+      }
+      setRecoveryTicket(data.resetTicket);
+      if (data.username) setRecoveryUsername(data.username);
+      setRecoveryStep('complete');
+      setRecoveryInfo(
+        'Xác minh OTP thành công! Bạn có thể đặt mật khẩu mới ngay bên dưới, hoặc chọn vào Admin ngay và đổi sau.',
+      );
+    } catch (err) {
+      setRecoveryError(err instanceof Error ? err.message : 'Lỗi xác minh mã OTP.');
+    } finally {
+      setRecoveryLoading(false);
+    }
+  }
+
+  async function handleCompleteRecovery(mode: 'reset_password' | 'login_defer', e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    setRecoveryError('');
+    setRecoveryInfo('');
+
+    const nextPass = recoveryNewPwd.trim();
+    const nextConfirm = recoveryConfirmPwd.trim();
+    if (mode === 'reset_password') {
+      if (nextPass.length < 6) {
+        setRecoveryError('Mật khẩu mới cần tối thiểu 6 ký tự.');
+        return;
+      }
+      if (nextPass !== nextConfirm) {
+        setRecoveryError('Mật khẩu mới nhập lại chưa khớp. Hãy bấm biểu tượng con mắt để kiểm tra lại nhé.');
+        return;
+      }
+    }
+
+    setRecoveryLoading(true);
+    try {
+      const resp = await fetch('/api/admin/forgot-password/complete', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resetTicket: recoveryTicket,
+          mode,
+          ...(mode === 'reset_password' ? { newPassword: nextPass } : {}),
+        }),
+      });
+      const rawText = await resp.text();
+      let data: {
+        ok?: boolean;
+        mode?: string;
+        deferredPasswordReset?: boolean;
+        user?: AdminUser;
+        secrets?: Parameters<typeof applyAdminSecrets>[0];
+        error?: string;
+      } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error('Máy chủ phản hồi không hợp lệ, vui lòng thử lại.');
+      }
+      if (!resp.ok || !data.ok || !data.user) {
+        throw new Error(data.error || 'Chưa hoàn tất được khôi phục tài khoản.');
+      }
+
+      setAdminUser(data.user);
+      setLoginUsername(data.user.username);
+      setLoginPassword('');
+      setNewUsernameInput('');
+      setShowLoginPwd(false);
+      onAdminAuthChange?.(true);
+      applyAdminSecrets(data.secrets);
+      resetRecoveryFlow('off');
+
+      if (mode === 'login_defer') {
+        setDeferredResetReminder(true);
+        setTab('settings');
+        onToast('Đã đăng nhập bằng mã OTP Gmail! Bạn có thể đổi mật khẩu mới ngay trong tab Cài đặt hoặc để sau.');
+      } else {
+        setDeferredResetReminder(false);
+        onToast('Đã đặt mật khẩu Admin mới và đăng nhập thành công! Các phiên cũ đã được đăng xuất.');
+      }
+      await loadProtectedAdminData();
+    } catch (err) {
+      setRecoveryError(err instanceof Error ? err.message : 'Lỗi hoàn tất khôi phục mật khẩu.');
+    } finally {
+      setRecoveryLoading(false);
+    }
   }
 
   function handleAddSaleProduct() {
@@ -2066,6 +2271,7 @@ export function OwnerSettingsModal({
           ? `Đã đổi tài khoản sang @${finalUsername} và cập nhật mật khẩu thành công! Các phiên cũ trên thiết bị khác đã được đăng xuất.`
           : `Đã đổi mật khẩu Admin (@${finalUsername}) thành công! Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.`
         : `Đã đổi tên đăng nhập Admin sang @${finalUsername} thành công!`;
+      if (data.passwordChanged) setDeferredResetReminder(false);
       setPwdSuccess(msg);
       onToast(msg);
     } catch (err) {
@@ -2136,58 +2342,253 @@ export function OwnerSettingsModal({
               id="owner-settings-title"
               style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
             >
-              Đăng nhập Quản trị {shop.name}
+              {recoveryStep === 'off'
+                ? `Đăng nhập Quản trị ${shop.name}`
+                : `Khôi phục mật khẩu ${shop.name}`}
             </h3>
-            <p style={{ margin: '0 0 18px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
-              Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, quản lý kho ảnh &amp; cài đặt cửa hàng.
+            <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
+              {recoveryStep === 'off'
+                ? 'Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, quản lý kho ảnh & cài đặt cửa hàng.'
+                : 'Hệ thống sẽ gửi mã OTP 6 số về Gmail Chủ shop đã cấu hình trong phần Cài đặt.'}
             </p>
 
-            <form className="admin-login-form" onSubmit={handleAdminLogin}>
-              <label className="quick-field" style={{ textAlign: 'left' }}>
-                <span>Tài khoản Admin</span>
-                <input
-                  type="text"
-                  className="chat-input"
-                  placeholder="Nhập tên tài khoản"
-                  value={loginUsername}
-                  onChange={(e) => setLoginUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                />
-              </label>
-              <label className="quick-field" style={{ textAlign: 'left' }}>
-                <span>Mật khẩu</span>
-                <div className="admin-pwd-input-wrap">
+            {recoveryStep === 'off' ? (
+              <form className="admin-login-form" onSubmit={handleAdminLogin}>
+                <label className="quick-field" style={{ textAlign: 'left' }}>
+                  <span>Tài khoản Admin</span>
                   <input
-                    type={showLoginPwd ? 'text' : 'password'}
+                    type="text"
                     className="chat-input"
-                    placeholder="Nhập mật khẩu quản trị"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    autoComplete="current-password"
+                    placeholder="Nhập tên tài khoản"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    autoComplete="username"
                     required
                   />
-                  <button
-                    type="button"
-                    className="admin-pwd-eye-btn"
-                    onClick={() => setShowLoginPwd((v) => !v)}
-                    aria-label={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    title={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  >
-                    {showLoginPwd ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
+                </label>
+                <label className="quick-field" style={{ textAlign: 'left' }}>
+                  <span>Mật khẩu</span>
+                  <div className="admin-pwd-input-wrap">
+                    <input
+                      type={showLoginPwd ? 'text' : 'password'}
+                      className="chat-input"
+                      placeholder="Nhập mật khẩu quản trị"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="admin-pwd-eye-btn"
+                      onClick={() => setShowLoginPwd((v) => !v)}
+                      aria-label={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                      title={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    >
+                      {showLoginPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </label>
+
+                {error && (
+                  <div className="admin-pwd-feedback is-error" role="alert" style={{ textAlign: 'left' }}>
+                    {error}
+                  </div>
+                )}
+
+                <button type="submit" className="btn-primary" disabled={loggingIn}>
+                  <Lock size={15} />
+                  <span>{loggingIn ? 'Đang xác thực...' : 'Đăng nhập vào trang Quản trị'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="admin-forgot-link"
+                  onClick={() => {
+                    setError('');
+                    resetRecoveryFlow('request');
+                  }}
+                >
+                  <Mail size={14} />
+                  <span>Quên mật khẩu? Khôi phục bằng mã Gmail</span>
+                </button>
+              </form>
+            ) : (
+              <div className="admin-login-form" style={{ textAlign: 'left' }}>
+                <div className="admin-recovery-steps" aria-label="Tiến trình khôi phục mật khẩu">
+                  <span className={`admin-recovery-step-pill ${recoveryStep === 'request' ? 'is-active' : 'is-done'}`}>
+                    1. Gửi mã
+                  </span>
+                  <span className={`admin-recovery-step-pill ${recoveryStep === 'verify' ? 'is-active' : recoveryStep === 'complete' ? 'is-done' : ''}`}>
+                    2. Nhập OTP
+                  </span>
+                  <span className={`admin-recovery-step-pill ${recoveryStep === 'complete' ? 'is-active' : ''}`}>
+                    3. Đặt lại
+                  </span>
                 </div>
-              </label>
 
-              {error && (
-                <div style={{ color: 'var(--color-danger-ink)', fontSize: '13px', fontWeight: 500 }}>{error}</div>
-              )}
+                {recoveryStep === 'request' && (
+                  <form onSubmit={handleRequestRecoveryOtp} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <label className="quick-field" style={{ textAlign: 'left' }}>
+                      <span>Tên đăng nhập Chủ shop (để trống nếu không nhớ)</span>
+                      <input
+                        type="text"
+                        className="chat-input"
+                        placeholder="Ví dụ: admin"
+                        autoComplete="off"
+                        value={recoveryUsername}
+                        onChange={(e) => {
+                          setRecoveryUsername(e.target.value);
+                          if (recoveryError) setRecoveryError('');
+                        }}
+                      />
+                    </label>
+                    <p style={{ margin: 0, fontSize: '12px', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
+                      Vì lý do bảo mật, mã OTP chỉ gửi về đúng Gmail Chủ shop đã cấu hình sẵn (chỉ hỗ trợ tài khoản Chủ shop / Owner).
+                    </p>
+                    {recoveryError && (
+                      <div className="admin-pwd-feedback is-error" role="alert">{recoveryError}</div>
+                    )}
+                    <button type="submit" className="btn-primary" disabled={recoveryLoading || recoveryCooldown > 0}>
+                      <Mail size={15} />
+                      <span>
+                        {recoveryLoading
+                          ? 'Đang gửi mã về Gmail...'
+                          : recoveryCooldown > 0
+                            ? `Gửi lại sau ${recoveryCooldown}s`
+                            : 'Gửi mã OTP 6 số về Gmail'}
+                      </span>
+                    </button>
+                  </form>
+                )}
 
-              <button type="submit" className="btn-primary" disabled={loggingIn}>
-                <Lock size={15} />
-                <span>{loggingIn ? 'Đang xác thực...' : 'Đăng nhập vào trang Quản trị'}</span>
-              </button>
-            </form>
+                {recoveryStep === 'verify' && (
+                  <form onSubmit={handleVerifyRecoveryOtp} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {recoveryInfo && (
+                      <div className="admin-pwd-feedback is-ok" role="status">{recoveryInfo}</div>
+                    )}
+                    <label className="quick-field" style={{ textAlign: 'left' }}>
+                      <span>Nhập mã OTP 6 số đã gửi tới <strong>{recoveryMaskedEmail}</strong></span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        className="chat-input admin-otp-input"
+                        placeholder="• • • • • •"
+                        autoComplete="one-time-code"
+                        value={recoveryOtp}
+                        onChange={(e) => {
+                          setRecoveryOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          if (recoveryError) setRecoveryError('');
+                        }}
+                        required
+                      />
+                    </label>
+                    {recoveryError && (
+                      <div className="admin-pwd-feedback is-error" role="alert">{recoveryError}</div>
+                    )}
+                    <button type="submit" className="btn-primary" disabled={recoveryLoading || recoveryOtp.length < 6}>
+                      <ShieldCheck size={15} />
+                      <span>{recoveryLoading ? 'Đang kiểm tra mã...' : 'Xác minh mã OTP'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ justifyContent: 'center', fontSize: '12.5px' }}
+                      disabled={recoveryLoading || recoveryCooldown > 0}
+                      onClick={() => void handleRequestRecoveryOtp()}
+                    >
+                      <RefreshCw size={13} />
+                      <span>
+                        {recoveryCooldown > 0 ? `Gửi lại mã sau ${recoveryCooldown}s` : 'Gửi lại mã OTP mới'}
+                      </span>
+                    </button>
+                  </form>
+                )}
+
+                {recoveryStep === 'complete' && (
+                  <form onSubmit={(e) => void handleCompleteRecovery('reset_password', e)} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} autoComplete="off">
+                    {recoveryInfo && (
+                      <div className="admin-pwd-feedback is-ok" role="status">{recoveryInfo}</div>
+                    )}
+                    <label className="quick-field" style={{ textAlign: 'left' }}>
+                      <span>Mật khẩu mới cho @{recoveryUsername || 'admin'} (tối thiểu 6 ký tự)</span>
+                      <div className="admin-pwd-input-wrap">
+                        <input
+                          type={showRecNewPwd ? 'text' : 'password'}
+                          name="ain_recovery_new_password"
+                          className="chat-input"
+                          placeholder="Nhập mật khẩu mới (khác mật khẩu cũ)"
+                          autoComplete="new-password"
+                          value={recoveryNewPwd}
+                          onChange={(e) => {
+                            setRecoveryNewPwd(e.target.value);
+                            if (recoveryError) setRecoveryError('');
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="admin-pwd-eye-btn"
+                          onClick={() => setShowRecNewPwd((v) => !v)}
+                          aria-label={showRecNewPwd ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
+                        >
+                          {showRecNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </label>
+                    <label className="quick-field" style={{ textAlign: 'left' }}>
+                      <span>Nhập lại mật khẩu mới</span>
+                      <div className="admin-pwd-input-wrap">
+                        <input
+                          type={showRecConfirmPwd ? 'text' : 'password'}
+                          name="ain_recovery_confirm_password"
+                          className="chat-input"
+                          placeholder="Nhập lại cho khớp"
+                          autoComplete="new-password"
+                          value={recoveryConfirmPwd}
+                          onChange={(e) => {
+                            setRecoveryConfirmPwd(e.target.value);
+                            if (recoveryError) setRecoveryError('');
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="admin-pwd-eye-btn"
+                          onClick={() => setShowRecConfirmPwd((v) => !v)}
+                          aria-label={showRecConfirmPwd ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
+                        >
+                          {showRecConfirmPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </label>
+                    {recoveryError && (
+                      <div className="admin-pwd-feedback is-error" role="alert">{recoveryError}</div>
+                    )}
+                    <button type="submit" className="btn-primary" disabled={recoveryLoading}>
+                      <KeyRound size={15} />
+                      <span>{recoveryLoading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu mới & Vào Admin'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ justifyContent: 'center', fontSize: '12.5px' }}
+                      disabled={recoveryLoading}
+                      onClick={() => void handleCompleteRecovery('login_defer')}
+                    >
+                      <span>Vào Admin ngay, đổi mật khẩu sau</span>
+                    </button>
+                  </form>
+                )}
+
+                <button
+                  type="button"
+                  className="admin-forgot-link"
+                  onClick={() => resetRecoveryFlow('off')}
+                >
+                  <span>← Quay lại đăng nhập bằng mật khẩu</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -3822,6 +4223,22 @@ export function OwnerSettingsModal({
                     <span style={{ color: 'var(--color-success-ink)', fontWeight: 600 }}>Tự cập nhật link DM &amp; mã QR động</span>
                   </div>
                 </div>
+
+                {deferredResetReminder && (
+                  <div className="admin-recovery-defer-banner" role="status">
+                    <span>
+                      Bạn vừa đăng nhập bằng mã OTP Gmail và đang tạm hoãn đổi mật khẩu. Nên cập nhật mật khẩu mới ngay bên dưới để lần sau đăng nhập dễ nhớ hơn nhé!
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-pick-card"
+                      style={{ padding: '4px 9px', fontSize: '11.5px', flexShrink: 0 }}
+                      onClick={() => setDeferredResetReminder(false)}
+                    >
+                      Đã hiểu
+                    </button>
+                  </div>
+                )}
 
                 <form onSubmit={handleChangePassword} className="admin-pwd-card" autoComplete="off">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>

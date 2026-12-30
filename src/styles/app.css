@@ -2801,6 +2801,84 @@ a {
   color: var(--color-success-ink);
 }
 
+.admin-forgot-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ain-burgundy);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.admin-forgot-link:hover {
+  background: rgba(143, 21, 38, 0.08);
+  text-decoration: underline;
+}
+
+.admin-recovery-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.admin-recovery-step-pill {
+  flex: 1;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--surface-cream);
+  color: var(--ink-muted);
+  border: 1px solid var(--border-warm);
+}
+
+.admin-recovery-step-pill.is-active {
+  background: var(--ain-burgundy);
+  color: #fff;
+  border-color: var(--ain-burgundy);
+}
+
+.admin-recovery-step-pill.is-done {
+  background: #eefbf4;
+  color: var(--color-success-ink);
+  border-color: rgba(22, 134, 83, 0.32);
+}
+
+.admin-otp-input {
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 24px !important;
+  font-weight: 800;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em !important;
+}
+
+.admin-recovery-defer-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff8eb;
+  border: 1px solid rgba(196, 128, 22, 0.38);
+  color: #7a4b00;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .order-catalog-picker {
   display: flex;
   gap: 8px;
@@ -4465,6 +4543,38 @@ a {
   background: rgba(22, 134, 83, 0.22);
   border-color: rgba(102, 224, 164, 0.4);
   color: #cdf8e2;
+}
+
+:root[data-theme='dark'] .admin-forgot-link {
+  color: #ffb8ca;
+}
+
+:root[data-theme='dark'] .admin-forgot-link:hover {
+  background: rgba(255, 168, 192, 0.12);
+}
+
+:root[data-theme='dark'] .admin-recovery-step-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ccb3ba;
+  border-color: rgba(255, 200, 214, 0.18);
+}
+
+:root[data-theme='dark'] .admin-recovery-step-pill.is-active {
+  background: #c92647;
+  color: #fff;
+  border-color: #c92647;
+}
+
+:root[data-theme='dark'] .admin-recovery-step-pill.is-done {
+  background: rgba(22, 134, 83, 0.22);
+  color: #cdf8e2;
+  border-color: rgba(102, 224, 164, 0.4);
+}
+
+:root[data-theme='dark'] .admin-recovery-defer-banner {
+  background: rgba(180, 118, 18, 0.22);
+  border-color: rgba(244, 188, 78, 0.45);
+  color: #ffe3a8;
 }
 
 :root[data-theme='dark'] .krw-calc-result,
