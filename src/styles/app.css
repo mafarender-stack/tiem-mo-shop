@@ -2729,13 +2729,76 @@ a {
 }
 
 .admin-pwd-card {
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
   background: var(--surface-cream);
   border: 1px solid var(--border-warm);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.admin-pwd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-cocoa);
+}
+
+.admin-pwd-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.admin-pwd-input-wrap .chat-input {
+  padding-right: 38px;
+}
+
+.admin-pwd-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.admin-pwd-eye-btn:hover {
+  background: rgba(143, 21, 38, 0.08);
+  color: var(--ain-burgundy);
+}
+
+.admin-pwd-feedback {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.admin-pwd-feedback.is-error {
+  background: #fff1f3;
+  border: 1px solid rgba(201, 56, 79, 0.35);
+  color: var(--color-danger-ink);
+}
+
+.admin-pwd-feedback.is-ok {
+  background: #eefbf4;
+  border: 1px solid rgba(22, 134, 83, 0.32);
+  color: var(--color-success-ink);
 }
 
 .order-catalog-picker {
@@ -4363,6 +4426,7 @@ a {
 :root[data-theme='dark'] .chatbox-panel,
 :root[data-theme='dark'] .sys-section-card,
 :root[data-theme='dark'] .admin-hero-card,
+:root[data-theme='dark'] .admin-pwd-card,
 :root[data-theme='dark'] .admin-notif-row,
 :root[data-theme='dark'] .admin-chat-room-btn,
 :root[data-theme='dark'] .admin-chat-messages,
@@ -4384,6 +4448,23 @@ a {
   background: var(--surface-cloud);
   color: var(--ink-cocoa);
   border-color: var(--border-soft);
+}
+
+:root[data-theme='dark'] .admin-pwd-eye-btn:hover {
+  background: rgba(255, 168, 192, 0.14);
+  color: #ffe2ea;
+}
+
+:root[data-theme='dark'] .admin-pwd-feedback.is-error {
+  background: rgba(190, 32, 62, 0.22);
+  border-color: rgba(255, 128, 152, 0.42);
+  color: #ffd5dd;
+}
+
+:root[data-theme='dark'] .admin-pwd-feedback.is-ok {
+  background: rgba(22, 134, 83, 0.22);
+  border-color: rgba(102, 224, 164, 0.4);
+  color: #cdf8e2;
 }
 
 :root[data-theme='dark'] .krw-calc-result,

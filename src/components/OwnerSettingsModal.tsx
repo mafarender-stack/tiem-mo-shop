@@ -494,6 +494,12 @@ export function OwnerSettingsModal({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSuccess, setPwdSuccess] = useState('');
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
+  const [showCurPwd, setShowCurPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
   // Full Product Studio (Create + Edit + Hide/Show)
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
@@ -686,7 +692,7 @@ export function OwnerSettingsModal({
       if (res?.authenticated && res.user) {
         setAdminUser(res.user);
         onAdminAuthChange?.(true);
-        setNewUsernameInput(res.user.username);
+        setNewUsernameInput('');
         applyAdminSecrets(res.secrets);
         await loadProtectedAdminData();
       } else {
@@ -813,9 +819,10 @@ export function OwnerSettingsModal({
       }
       setAdminUser(data.user);
       onAdminAuthChange?.(true);
-      setNewUsernameInput(data.user.username);
+      setNewUsernameInput('');
       applyAdminSecrets(data.secrets);
       setLoginPassword('');
+      setShowLoginPwd(false);
       onToast(`Chào mừng ${data.user.displayName} đã đăng nhập!`);
       await loadProtectedAdminData();
     } catch (err) {
@@ -1958,33 +1965,107 @@ export function OwnerSettingsModal({
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
-    if (newPassword && newPassword !== confirmPassword) {
-      setError('Mật khẩu mới nhập lại chưa khớp.');
+    setPwdError('');
+    setPwdSuccess('');
+    setError('');
+
+    if (!curPassword.trim()) {
+      const msg = 'Vui lòng nhập mật khẩu hiện tại.';
+      setPwdError(msg);
+      onToast(msg);
       return;
     }
+
+    const nextUser = newUsernameInput.trim();
+    const nextPass = newPassword.trim();
+    const confirmTrimmed = confirmPassword.trim();
+    const currentUserLower = String(adminUser?.username || '').toLowerCase();
+    const isSameUser = !nextUser || nextUser.toLowerCase() === currentUserLower;
+
+    if (!nextPass && isSameUser) {
+      const msg = 'Vui lòng nhập Mật khẩu mới (hoặc Tên đăng nhập mới khác hiện tại).';
+      setPwdError(msg);
+      onToast(msg);
+      return;
+    }
+    if ((nextPass || confirmTrimmed) && nextPass !== confirmTrimmed) {
+      const msg = 'Mật khẩu mới nhập lại chưa khớp. Hãy bấm biểu tượng con mắt để kiểm tra lại nhé.';
+      setPwdError(msg);
+      onToast(msg);
+      return;
+    }
+    if (nextPass && nextPass.length < 6) {
+      const msg = 'Mật khẩu mới cần tối thiểu 6 ký tự.';
+      setPwdError(msg);
+      onToast(msg);
+      return;
+    }
+
     setChangingPwd(true);
-    setError('');
     try {
       const resp = await fetch('/api/admin/change-password', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           currentPassword: curPassword,
-          newUsername: newUsernameInput.trim(),
-          newPassword,
+          newUsername: nextUser,
+          newPassword: nextPass,
         }),
       });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || 'Không cập nhật được tài khoản.');
+      const rawText = await resp.text();
+      let data: {
+        ok?: boolean;
+        username?: string;
+        passwordChanged?: boolean;
+        usernameChanged?: boolean;
+        error?: string;
+      } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error('Máy chủ phản hồi không hợp lệ, vui lòng thử lại sau giây lát.');
+      }
+
+      if (resp.status === 401) {
+        const msg = 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.';
+        setPwdError(msg);
+        setError(msg);
+        setAdminUser(null);
+        onAdminAuthChange?.(false);
+        onToast(msg);
+        return;
+      }
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Không cập nhật được tài khoản.');
+      }
+
+      const finalUsername = data.username || adminUser?.username || '';
       if (data.username && adminUser) {
         setAdminUser({ ...adminUser, username: data.username });
+      }
+      if (data.usernameChanged && data.username) {
+        setLoginUsername(data.username);
       }
       setCurPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      onToast(`Đã cập nhật tài khoản Admin (@${data.username || adminUser?.username}) thành công!`);
+      setNewUsernameInput('');
+      setShowCurPwd(false);
+      setShowNewPwd(false);
+      setShowConfirmPwd(false);
+
+      const msg = data.passwordChanged
+        ? data.usernameChanged
+          ? `Đã đổi tài khoản sang @${finalUsername} và cập nhật mật khẩu thành công! Các phiên cũ trên thiết bị khác đã được đăng xuất.`
+          : `Đã đổi mật khẩu Admin (@${finalUsername}) thành công! Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.`
+        : `Đã đổi tên đăng nhập Admin sang @${finalUsername} thành công!`;
+      setPwdSuccess(msg);
+      onToast(msg);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lỗi cập nhật tài khoản.');
+      const msg = err instanceof Error ? err.message : 'Lỗi cập nhật tài khoản.';
+      setPwdError(msg);
+      onToast(msg);
     } finally {
       setChangingPwd(false);
     }
@@ -2070,15 +2151,26 @@ export function OwnerSettingsModal({
               </label>
               <label className="quick-field" style={{ textAlign: 'left' }}>
                 <span>Mật khẩu</span>
-                <input
-                  type="password"
-                  className="chat-input"
-                  placeholder="Nhập mật khẩu quản trị"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
+                <div className="admin-pwd-input-wrap">
+                  <input
+                    type={showLoginPwd ? 'text' : 'password'}
+                    className="chat-input"
+                    placeholder="Nhập mật khẩu quản trị"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="admin-pwd-eye-btn"
+                    onClick={() => setShowLoginPwd((v) => !v)}
+                    aria-label={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    title={showLoginPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  >
+                    {showLoginPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </label>
 
               {error && (
@@ -3725,6 +3817,133 @@ export function OwnerSettingsModal({
                   </div>
                 </div>
 
+                <form onSubmit={handleChangePassword} className="admin-pwd-card" autoComplete="off">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                    <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <KeyRound size={15} />
+                      <span>Đổi Tài khoản / Mật khẩu Admin (@{adminUser.username})</span>
+                    </strong>
+                    <span style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+                      Đổi xong sẽ tự đăng xuất các phiên cũ trên máy khác
+                    </span>
+                  </div>
+                  <div className="admin-form-grid">
+                    <label className="admin-pwd-field">
+                      <span>Mật khẩu hiện tại *</span>
+                      <div className="admin-pwd-input-wrap">
+                        <input
+                          type={showCurPwd ? 'text' : 'password'}
+                          name="ain_current_password"
+                          className="chat-input"
+                          placeholder="Nhập mật khẩu đang dùng"
+                          autoComplete="current-password"
+                          value={curPassword}
+                          onChange={(e) => {
+                            setCurPassword(e.target.value);
+                            if (pwdError) setPwdError('');
+                            if (pwdSuccess) setPwdSuccess('');
+                          }}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="admin-pwd-eye-btn"
+                          onClick={() => setShowCurPwd((v) => !v)}
+                          aria-label={showCurPwd ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'}
+                          title={showCurPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        >
+                          {showCurPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </label>
+                    <label className="admin-pwd-field">
+                      <span>Tên đăng nhập mới (để trống nếu giữ nguyên @{adminUser.username})</span>
+                      <input
+                        type="text"
+                        name="ain_new_username"
+                        className="chat-input"
+                        placeholder="Ví dụ: ain_owner (tùy chọn)"
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={newUsernameInput}
+                        onChange={(e) => {
+                          setNewUsernameInput(e.target.value);
+                          if (pwdError) setPwdError('');
+                          if (pwdSuccess) setPwdSuccess('');
+                        }}
+                      />
+                    </label>
+                    <label className="admin-pwd-field">
+                      <span>Mật khẩu mới (tối thiểu 6 ký tự)</span>
+                      <div className="admin-pwd-input-wrap">
+                        <input
+                          type={showNewPwd ? 'text' : 'password'}
+                          name="ain_new_password"
+                          className="chat-input"
+                          placeholder="Nhập mật khẩu mới"
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={(e) => {
+                            setNewPassword(e.target.value);
+                            if (pwdError) setPwdError('');
+                            if (pwdSuccess) setPwdSuccess('');
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="admin-pwd-eye-btn"
+                          onClick={() => setShowNewPwd((v) => !v)}
+                          aria-label={showNewPwd ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
+                          title={showNewPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        >
+                          {showNewPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </label>
+                    <label className="admin-pwd-field">
+                      <span>Nhập lại mật khẩu mới</span>
+                      <div className="admin-pwd-input-wrap">
+                        <input
+                          type={showConfirmPwd ? 'text' : 'password'}
+                          name="ain_confirm_password"
+                          className="chat-input"
+                          placeholder="Nhập lại cho khớp"
+                          autoComplete="new-password"
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (pwdError) setPwdError('');
+                            if (pwdSuccess) setPwdSuccess('');
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="admin-pwd-eye-btn"
+                          onClick={() => setShowConfirmPwd((v) => !v)}
+                          aria-label={showConfirmPwd ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
+                          title={showConfirmPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        >
+                          {showConfirmPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </label>
+                  </div>
+                  {pwdError && (
+                    <div className="admin-pwd-feedback is-error" role="alert">
+                      {pwdError}
+                    </div>
+                  )}
+                  {pwdSuccess && (
+                    <div className="admin-pwd-feedback is-ok" role="status">
+                      {pwdSuccess}
+                    </div>
+                  )}
+                  <button type="submit" className="btn-pick-card" disabled={changingPwd} style={{ alignSelf: 'flex-start' }}>
+                    <KeyRound size={14} />
+                    <span>{changingPwd ? 'Đang cập nhật...' : 'Cập nhật tài khoản Admin'}</span>
+                  </button>
+                </form>
+
                 <div className="sys-section-card hero-admin-manager">
                   <div className="hero-admin-head">
                     <div>
@@ -4215,6 +4434,7 @@ export function OwnerSettingsModal({
                         )}
                         <input
                           type="password"
+                          autoComplete="new-password"
                           className="chat-input"
                           style={{ marginTop: '4px' }}
                           value={smtpPassInput}
@@ -4236,6 +4456,7 @@ export function OwnerSettingsModal({
                         )}
                         <input
                           type="password"
+                          autoComplete="new-password"
                           className="chat-input"
                           style={{ marginTop: '4px' }}
                           value={brevoApiKeyInput}
@@ -4258,6 +4479,7 @@ export function OwnerSettingsModal({
                       )}
                       <input
                         type="password"
+                        autoComplete="new-password"
                         className="chat-input"
                         style={{ marginTop: '4px' }}
                         value={resendApiKeyInput}
@@ -4562,48 +4784,6 @@ export function OwnerSettingsModal({
                       <span>Tải sao lưu kho JSON (1 chạm)</span>
                     </a>
                   </div>
-                </form>
-
-                <form onSubmit={handleChangePassword} className="admin-pwd-card">
-                  <strong style={{ fontSize: '14px', color: 'var(--ain-burgundy)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <KeyRound size={15} />
-                    <span>Đổi Tài khoản / Mật khẩu Admin (@{adminUser.username})</span>
-                  </strong>
-                  <div className="admin-form-grid">
-                    <input
-                      type="text"
-                      className="chat-input"
-                      placeholder="Tên đăng nhập mới (để trống nếu giữ nguyên)"
-                      value={newUsernameInput}
-                      onChange={(e) => setNewUsernameInput(e.target.value)}
-                    />
-                    <input
-                      type="password"
-                      className="chat-input"
-                      placeholder="Mật khẩu hiện tại *"
-                      value={curPassword}
-                      onChange={(e) => setCurPassword(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="password"
-                      className="chat-input"
-                      placeholder="Mật khẩu mới (>= 6 ký tự, tùy chọn)"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
-                    <input
-                      type="password"
-                      className="chat-input"
-                      placeholder="Nhập lại mật khẩu mới"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                    />
-                  </div>
-                  <button type="submit" className="btn-pick-card" disabled={changingPwd} style={{ alignSelf: 'flex-start' }}>
-                    <KeyRound size={14} />
-                    <span>{changingPwd ? 'Đang cập nhật...' : 'Cập nhật tài khoản Admin'}</span>
-                  </button>
                 </form>
               </div>
             )}

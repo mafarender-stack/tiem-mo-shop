@@ -2401,7 +2401,32 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
       newUsername,
       currentToken,
     );
-    res.json({ ok: true, username: out.username });
+    const ip = getTrustedClientIp(req);
+    if (out.previousUsername) {
+      loginAttemptMap.delete(`${ip}|${out.previousUsername.toLowerCase()}`);
+    }
+    if (out.username) {
+      loginAttemptMap.delete(`${ip}|${out.username.toLowerCase()}`);
+    }
+    if (currentToken) {
+      setAdminSessionCookie(req, res, currentToken);
+    }
+    const detailParts = [];
+    if (out.passwordChanged) detailParts.push('Đổi mật khẩu (đã đăng xuất phiên cũ khác)');
+    if (out.usernameChanged) detailParts.push(`Đổi tên đăng nhập từ @${out.previousUsername} sang @${out.username}`);
+    void recordAdminAudit({
+      actor: out.username,
+      role: req.adminUser?.role || 'owner',
+      action: out.passwordChanged ? 'CHANGE_PASSWORD' : 'CHANGE_USERNAME',
+      target: out.username,
+      detail: detailParts.join(' · ') || 'Cập nhật tài khoản Admin',
+    });
+    res.json({
+      ok: true,
+      username: out.username,
+      passwordChanged: out.passwordChanged,
+      usernameChanged: out.usernameChanged,
+    });
   } catch (err) {
     res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Không cập nhật được tài khoản.' });
   }

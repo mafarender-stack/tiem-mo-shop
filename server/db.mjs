@@ -381,6 +381,7 @@ async function ensureSchemaAndSeed() {
     'ALTER TABLE shop_settings ADD COLUMN perk_threshold INTEGER NOT NULL DEFAULT 500000',
     'ALTER TABLE shop_settings ADD COLUMN perk_label TEXT',
     "ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner'",
+    'ALTER TABLE admin_users ADD COLUMN updated_at TEXT',
   ]) {
     try {
       await exec(colSql);
@@ -603,6 +604,17 @@ function verifyPassword(password, storedHash) {
   const expected = Buffer.from(hexHash, 'hex');
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
+}
+
+function verifyPasswordFlexible(rawPassword, storedHash) {
+  const raw = String(rawPassword || '');
+  if (!raw) return false;
+  if (verifyPassword(raw, storedHash)) return true;
+  const trimmed = raw.trim();
+  if (trimmed && trimmed !== raw) {
+    return verifyPassword(trimmed, storedHash);
+  }
+  return false;
 }
 
 export async function initDb() {
@@ -1477,7 +1489,7 @@ export async function authenticateAdmin(username, password) {
     throw new Error('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
   }
   const user = await queryOne('SELECT * FROM admin_users WHERE LOWER(username) = ?', [cleanUser]);
-  if (!user || !verifyPassword(cleanPass, user.password_hash)) {
+  if (!user || !verifyPasswordFlexible(cleanPass, user.password_hash)) {
     throw new Error('Sai tài khoản hoặc mật khẩu Quản trị.');
   }
 
@@ -1537,11 +1549,12 @@ export async function revokeAdminSession(token) {
 export async function changeAdminPassword(userId, currentPassword, newPassword, newUsername, currentToken = '') {
   await initDb();
   const user = await queryOne('SELECT * FROM admin_users WHERE id = ?', [Number(userId)]);
-  if (!user || !verifyPassword(String(currentPassword || ''), user.password_hash)) {
+  if (!user || !verifyPasswordFlexible(currentPassword, user.password_hash)) {
     throw new Error('Mật khẩu hiện tại không đúng.');
   }
 
-  let nextUsername = String(user.username);
+  const previousUsername = String(user.username);
+  let nextUsername = previousUsername;
   if (typeof newUsername === 'string' && newUsername.trim()) {
     const candidate = newUsername
       .trim()
@@ -1561,20 +1574,22 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
   }
 
   const cleanNewPass = String(newPassword || '').trim();
-  if (!cleanNewPass && nextUsername === String(user.username)) {
+  const usernameChanged = nextUsername !== previousUsername;
+  const passwordChanged = Boolean(cleanNewPass);
+  if (!passwordChanged && !usernameChanged) {
     throw new Error('Vui lòng nhập Tên đăng nhập mới hoặc Mật khẩu mới.');
   }
-  if (cleanNewPass && cleanNewPass.length < 6) {
+  if (passwordChanged && cleanNewPass.length < 6) {
     throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
   }
 
-  const nextHash = cleanNewPass ? hashPassword(cleanNewPass) : user.password_hash;
+  const nextHash = passwordChanged ? hashPassword(cleanNewPass) : user.password_hash;
   const now = new Date().toISOString();
   await exec(
     'UPDATE admin_users SET username = ?, password_hash = ?, updated_at = ? WHERE id = ?',
     [nextUsername, nextHash, now, Number(userId)],
   );
-  if (cleanNewPass) {
+  if (passwordChanged) {
     if (currentToken) {
       await exec('DELETE FROM admin_sessions WHERE user_id = ? AND token != ?', [
         Number(userId),
@@ -1588,7 +1603,7 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
     nextUsername,
     Number(userId),
   ]);
-  return { ok: true, username: nextUsername };
+  return { ok: true, username: nextUsername, previousUsername, passwordChanged, usernameChanged };
 }
 
 export async function saveUploadedImage({ mimeType, dataBase64 }) {
