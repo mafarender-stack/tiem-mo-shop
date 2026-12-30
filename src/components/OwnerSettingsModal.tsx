@@ -2338,6 +2338,10 @@ export function OwnerSettingsModal({
         ) : !adminUser ? (
           <div className="admin-login-card">
             <img src={shop.logoImage || '/images/ain-logo.jpg?v=da4'} alt={`${shop.name} Logo`} className="admin-login-logo" />
+            <div className="admin-owner-only-badge">
+              <Lock size={12} />
+              <span>Chỉ dành cho Chủ shop / CTV</span>
+            </div>
             <h3
               id="owner-settings-title"
               style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: '22px' }}
@@ -2346,9 +2350,9 @@ export function OwnerSettingsModal({
                 ? `Đăng nhập Quản trị ${shop.name}`
                 : `Khôi phục mật khẩu ${shop.name}`}
             </h3>
-            <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--ink-muted)' }}>
+            <p style={{ margin: '0 0 16px', fontSize: '13.5px', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
               {recoveryStep === 'off'
-                ? 'Khu vực dành riêng cho chủ shop đăng mẫu sản phẩm mới, quản lý kho ảnh & cài đặt cửa hàng.'
+                ? `Nếu bạn là khách hàng, hãy quay lại trang chính để xem đồ & đặt qua IG @${instagramHandle || 'ain2026_'}. Mục này chỉ dành cho Chủ shop quản lý kho & cài đặt.`
                 : 'Hệ thống sẽ gửi mã OTP 6 số về Gmail Chủ shop đã cấu hình trong phần Cài đặt.'}
             </p>
 
@@ -2411,6 +2415,15 @@ export function OwnerSettingsModal({
                 >
                   <Mail size={14} />
                   <span>Quên mật khẩu? Khôi phục bằng mã Gmail</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-pick-card"
+                  style={{ justifyContent: 'center', fontSize: '12.5px', marginTop: '2px' }}
+                  onClick={onClose}
+                >
+                  <span>← Tôi là khách hàng, quay lại mua sắm</span>
                 </button>
               </form>
             ) : (

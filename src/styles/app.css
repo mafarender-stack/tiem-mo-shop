@@ -2801,6 +2801,22 @@ a {
   color: var(--color-success-ink);
 }
 
+.admin-owner-only-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0 auto 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff1f3;
+  border: 1px solid rgba(201, 56, 79, 0.32);
+  color: var(--ain-burgundy);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .admin-forgot-link {
   display: inline-flex;
   align-items: center;
@@ -4543,6 +4559,12 @@ a {
   background: rgba(22, 134, 83, 0.22);
   border-color: rgba(102, 224, 164, 0.4);
   color: #cdf8e2;
+}
+
+:root[data-theme='dark'] .admin-owner-only-badge {
+  background: rgba(201, 38, 71, 0.22);
+  border-color: rgba(255, 168, 192, 0.4);
+  color: #ffd6e0;
 }
 
 :root[data-theme='dark'] .admin-forgot-link {

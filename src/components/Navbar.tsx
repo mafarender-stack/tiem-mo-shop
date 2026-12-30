@@ -261,8 +261,8 @@ export function Navbar({
               type="button"
               className="macos-menubar-icon"
               onClick={onOpenAdmin}
-              title="Quản trị cửa hàng"
-              aria-label="Quản trị cửa hàng"
+              title="Chỉ dành cho Chủ shop (Đăng nhập Quản trị)"
+              aria-label="Chỉ dành cho Chủ shop (Đăng nhập Quản trị)"
             >
               <Lock size={13} />
             </button>
@@ -271,8 +271,8 @@ export function Navbar({
                 type="button"
                 className={`macos-menubar-icon ${unreadAlertsCount > 0 ? 'has-unread' : ''}`}
                 onClick={() => onOpenNotifications?.()}
-                title="Thông báo mới"
-                aria-label={`Thông báo (${unreadAlertsCount} chưa đọc)`}
+                title="Thông báo Chủ shop (Chỉ dành cho Admin)"
+                aria-label={`Thông báo Chủ shop (${unreadAlertsCount} chưa đọc)`}
               >
                 <Bell size={14} />
                 {unreadAlertsCount > 0 && (
