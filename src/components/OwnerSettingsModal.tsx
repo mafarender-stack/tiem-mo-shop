@@ -808,6 +808,14 @@ export function OwnerSettingsModal({
     return () => clearInterval(timer);
   }, [open, adminUser]);
 
+  useEffect(() => {
+    if (recoveryCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setRecoveryCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recoveryCooldown]);
+
   const displayProducts = useMemo(() => {
     const source = adminProducts.length > 0 ? adminProducts : products;
     const q = prodSearch.trim().toLowerCase();
@@ -868,14 +876,6 @@ export function OwnerSettingsModal({
     onAdminAuthChange?.(false);
     onToast('Đã đăng xuất tài khoản Quản trị.');
   }
-
-  useEffect(() => {
-    if (recoveryCooldown <= 0) return;
-    const timer = window.setInterval(() => {
-      setRecoveryCooldown((prev) => (prev > 1 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [recoveryCooldown]);
 
   function resetRecoveryFlow(nextStep: 'off' | 'request' = 'off') {
     setRecoveryStep(nextStep);
