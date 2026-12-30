@@ -2000,6 +2000,12 @@ export function OwnerSettingsModal({
       onToast(msg);
       return;
     }
+    if (nextPass && nextPass === curPassword.trim()) {
+      const msg = 'Mật khẩu mới không được trùng với mật khẩu cũ. Vui lòng chọn mật khẩu khác.';
+      setPwdError(msg);
+      onToast(msg);
+      return;
+    }
 
     setChangingPwd(true);
     try {
@@ -3934,8 +3940,17 @@ export function OwnerSettingsModal({
                     </div>
                   )}
                   {pwdSuccess && (
-                    <div className="admin-pwd-feedback is-ok" role="status">
-                      {pwdSuccess}
+                    <div className="admin-pwd-feedback is-ok" role="status" style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-start' }}>
+                      <span>{pwdSuccess}</span>
+                      <button
+                        type="button"
+                        className="btn-pick-card"
+                        style={{ padding: '5px 10px', fontSize: '12px' }}
+                        onClick={() => void handleAdminLogout()}
+                      >
+                        <LogOut size={13} />
+                        <span>Đăng xuất để thử mật khẩu mới</span>
+                      </button>
                     </div>
                   )}
                   <button type="submit" className="btn-pick-card" disabled={changingPwd} style={{ alignSelf: 'flex-start' }}>

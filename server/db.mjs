@@ -1582,6 +1582,9 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
   if (passwordChanged && cleanNewPass.length < 6) {
     throw new Error('Mật khẩu mới cần tối thiểu 6 ký tự.');
   }
+  if (passwordChanged && verifyPasswordFlexible(cleanNewPass, user.password_hash)) {
+    throw new Error('Mật khẩu mới không được trùng với mật khẩu cũ. Vui lòng chọn mật khẩu khác.');
+  }
 
   const nextHash = passwordChanged ? hashPassword(cleanNewPass) : user.password_hash;
   const now = new Date().toISOString();
@@ -1589,21 +1592,27 @@ export async function changeAdminPassword(userId, currentPassword, newPassword, 
     'UPDATE admin_users SET username = ?, password_hash = ?, updated_at = ? WHERE id = ?',
     [nextUsername, nextHash, now, Number(userId)],
   );
+  let rotatedToken = '';
   if (passwordChanged) {
-    if (currentToken) {
-      await exec('DELETE FROM admin_sessions WHERE user_id = ? AND token != ?', [
-        Number(userId),
-        String(currentToken),
-      ]);
-    } else {
-      await exec('DELETE FROM admin_sessions WHERE user_id = ?', [Number(userId)]);
+    const persisted = await queryOne('SELECT password_hash FROM admin_users WHERE id = ?', [Number(userId)]);
+    if (!persisted || !verifyPassword(cleanNewPass, persisted.password_hash)) {
+      throw new Error('Chưa xác nhận được mật khẩu mới trong cơ sở dữ liệu. Vui lòng thử lại.');
     }
+    await exec('DELETE FROM admin_sessions WHERE user_id = ?', [Number(userId)]);
+    rotatedToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    await exec(
+      `INSERT INTO admin_sessions (token, user_id, username, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [rotatedToken, Number(userId), nextUsername, expiresAt, now],
+    );
+  } else {
+    await exec('UPDATE admin_sessions SET username = ? WHERE user_id = ?', [
+      nextUsername,
+      Number(userId),
+    ]);
   }
-  await exec('UPDATE admin_sessions SET username = ? WHERE user_id = ?', [
-    nextUsername,
-    Number(userId),
-  ]);
-  return { ok: true, username: nextUsername, previousUsername, passwordChanged, usernameChanged };
+  return { ok: true, username: nextUsername, previousUsername, passwordChanged, usernameChanged, rotatedToken };
 }
 
 export async function saveUploadedImage({ mimeType, dataBase64 }) {

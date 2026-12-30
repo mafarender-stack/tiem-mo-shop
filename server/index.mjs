@@ -2391,6 +2391,7 @@ app.get('/api/admin/me', async (req, res) => {
 });
 
 app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const { currentPassword, newPassword, newUsername } = req.body || {};
     const currentToken = extractAdminToken(req);
@@ -2408,11 +2409,12 @@ app.post('/api/admin/change-password', requireAdmin, async (req, res) => {
     if (out.username) {
       loginAttemptMap.delete(`${ip}|${out.username.toLowerCase()}`);
     }
-    if (currentToken) {
-      setAdminSessionCookie(req, res, currentToken);
+    const activeToken = out.rotatedToken || currentToken;
+    if (activeToken) {
+      setAdminSessionCookie(req, res, activeToken);
     }
     const detailParts = [];
-    if (out.passwordChanged) detailParts.push('Đổi mật khẩu (đã đăng xuất phiên cũ khác)');
+    if (out.passwordChanged) detailParts.push('Đổi mật khẩu thành công (đã thu hồi toàn bộ phiên cũ & cấp phiên mới)');
     if (out.usernameChanged) detailParts.push(`Đổi tên đăng nhập từ @${out.previousUsername} sang @${out.username}`);
     void recordAdminAudit({
       actor: out.username,
