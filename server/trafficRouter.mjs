@@ -8,6 +8,8 @@
  *    and safely clearable on demand without touching any persistent Turso/SQLite data.
  */
 
+import { recordStrike, resolveClientIp } from './ddosShield.mjs';
+
 const STARTED_AT = Date.now();
 const CATALOG_CACHE_TTL_MS = 60_000;
 
@@ -82,7 +84,7 @@ const shopBundleCache = {
 };
 
 function getClientIp(req) {
-  return String(req.ip || req.socket?.remoteAddress || 'unknown').trim() || 'unknown';
+  return resolveClientIp(req);
 }
 
 function allowIpRate(st, ip, limit) {
@@ -153,6 +155,7 @@ export function laneMiddleware(laneName) {
     const ip = getClientIp(req);
     if (!allowIpRate(st, ip, spec.rpmPerIp)) {
       st.rateLimited += 1;
+      recordStrike(ip, 1, `lane_${spec.id}_429`);
       return res.status(429).json({
         ok: false,
         lane: spec.id,

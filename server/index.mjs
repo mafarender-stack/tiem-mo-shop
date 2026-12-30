@@ -67,6 +67,13 @@ import {
   postBuyerMessage,
 } from './liveChatStore.mjs';
 import {
+  ddosShieldMiddleware,
+  getDdosShieldStats,
+  originLockMiddleware,
+  recordStrike,
+  resolveClientIp,
+} from './ddosShield.mjs';
+import {
   getCachedShopBundle,
   getShopCacheStats,
   getTrafficMetrics,
@@ -129,7 +136,7 @@ function pruneResetMaps() {
 }
 
 function getTrustedClientIp(req) {
-  return String(req?.ip || req?.socket?.remoteAddress || 'anon').trim() || 'anon';
+  return resolveClientIp(req);
 }
 
 function pruneTimedMap(map, maxAgeMs, maxSize = 500) {
@@ -1040,7 +1047,10 @@ function stripProductTag(text) {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(originLockMiddleware);
+app.use(ddosShieldMiddleware);
 app.use((req, res, next) => {
   const host = String(req.headers.host || '').toLowerCase().split(':')[0];
   if (
@@ -1072,16 +1082,42 @@ app.use(
     },
   }),
 );
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
-app.use(express.json({ limit: '4mb' }));
+const defaultJsonParser = express.json({ limit: '100kb' });
+const largeJsonParser = express.json({ limit: '4mb' });
+const LARGE_BODY_PATHS = new Set(['/api/admin/upload-image', '/api/admin/backup-restore']);
+app.use((req, res, next) => {
+  if (LARGE_BODY_PATHS.has(req.path)) return next();
+  return defaultJsonParser(req, res, next);
+});
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    recordStrike(resolveClientIp(req), 2, 'payload_bomb');
+    return res.status(413).json({
+      ok: false,
+      error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.',
+    });
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Dữ liệu JSON không hợp lệ.',
+    });
+  }
+  return next(err);
+});
 
 const ADMIN_COOKIE_NAME = 'ain_admin_session';
 const imageMemoryCache = new Map();
@@ -1164,10 +1200,12 @@ function requireOwner(req, res, next) {
   });
 }
 
+const ordersLane = laneMiddleware('orders');
 const aiLane = laneMiddleware('ai');
 const catalogAdminLane = laneMiddleware('catalog_admin');
 const inspectLane = laneMiddleware('inspect');
 
+app.use(['/api/live-chat', '/api/ping-alert'], ordersLane);
 app.use('/api/ai', (req, res, next) =>
   req.path === '/status' ? catalogAdminLane(req, res, next) : aiLane(req, res, next),
 );
@@ -2384,6 +2422,7 @@ app.post('/api/admin/login', async (req, res) => {
   } catch (err) {
     const prev = record && now - record.windowStart <= LOGIN_WINDOW_MS ? record : { windowStart: now, count: 0 };
     loginAttemptMap.set(attemptKey, { windowStart: prev.windowStart, count: prev.count + 1, lastAt: now });
+    recordStrike(ip, 1, 'admin_login_fail');
     await new Promise((r) => setTimeout(r, 350));
     res.status(401).json({ ok: false, error: err instanceof Error ? err.message : 'Đăng nhập thất bại.' });
   }
@@ -2740,7 +2779,7 @@ function verifyImageMagicBytes(mimeType, buf) {
   return false;
 }
 
-app.post('/api/admin/upload-image', requireAdmin, async (req, res) => {
+app.post('/api/admin/upload-image', requireAdmin, largeJsonParser, async (req, res) => {
   try {
     const dataUrl = String(req.body?.dataUrl || '').trim();
     const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
@@ -3498,7 +3537,7 @@ app.get('/api/admin/backup-export', requireOwner, async (_req, res) => {
   }
 });
 
-app.post('/api/admin/backup-restore', requireOwner, async (req, res) => {
+app.post('/api/admin/backup-restore', requireOwner, largeJsonParser, async (req, res) => {
   try {
     const mode = req.body?.mode === 'overwrite' ? 'overwrite' : 'merge';
     const backupObj = req.body?.backup && typeof req.body.backup === 'object' ? req.body.backup : req.body;
@@ -3725,6 +3764,7 @@ app.get('/api/system/status', requireAdmin, async (_req, res) => {
       },
       keepAlive: { ...keepAliveState },
       emailNotifier: getEmailNotifierStats(),
+      ddosShield: getDdosShieldStats(),
       dataHealth,
     });
   } catch (err) {
@@ -4796,9 +4836,14 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
 
 await initDb();
 const bootStatus = await getDbStatus();
-app.listen(PORT, '0.0.0.0', () => {
+const httpServer = app.listen(PORT, '0.0.0.0', () => {
   startKeepAliveHeartbeat();
   console.log(
     `AIN Korea Shop listening on http://0.0.0.0:${PORT} | DB=${bootStatus.engine} (${bootStatus.counts.products} products)`,
   );
 });
+httpServer.headersTimeout = 10_000;
+httpServer.requestTimeout = 25_000;
+httpServer.keepAliveTimeout = 15_000;
+httpServer.maxHeadersCount = 64;
+httpServer.maxRequestsPerSocket = 100;
