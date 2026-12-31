@@ -376,8 +376,14 @@ export function App() {
     if (!isAdmin) return;
     refreshAdminAlerts(true);
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       refreshAdminAlerts(false);
-    }, 8000);
+    }, 15000);
+
+    const onVisible = () => {
+      if (!document.hidden) refreshAdminAlerts(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
 
     const requestPermOnFirstClick = () => {
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
@@ -388,6 +394,7 @@ export function App() {
 
     return () => {
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('click', requestPermOnFirstClick);
     };
   }, [isAdmin]);

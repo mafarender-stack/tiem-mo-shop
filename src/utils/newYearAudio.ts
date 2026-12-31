@@ -41,7 +41,7 @@ function getAudioElement(): HTMLAudioElement | null {
   if (!sharedAudio) {
     const audio = new Audio(MUSIC_URL);
     audio.loop = true;
-    audio.preload = 'auto';
+    audio.preload = 'none';
     audio.volume = 0;
     sharedAudio = audio;
   }

@@ -220,6 +220,7 @@ export function FloatingChatZalo({
     }
   }, [aiMessages, liveMessages, activeTab, open]);
 
+  const hasLiveHistory = liveMessages.length > 0;
   useEffect(() => {
     if (isAdmin) return;
     if (!liveRoomId) return;
@@ -227,6 +228,7 @@ export function FloatingChatZalo({
     const isViewingLive = open && activeTab === 'live';
 
     async function pollLiveMessages() {
+      if (typeof document !== 'undefined' && document.hidden && !isViewingLive) return;
       try {
         const res = await fetch(
           `/api/live-chat/messages?roomId=${encodeURIComponent(liveRoomId)}&markRead=${isViewingLive ? '1' : '0'}`,
@@ -247,13 +249,23 @@ export function FloatingChatZalo({
       }
     }
 
-    pollLiveMessages();
-    const timer = setInterval(pollLiveMessages, isViewingLive ? 2500 : 5000);
+    if (isViewingLive || hasLiveHistory) {
+      pollLiveMessages();
+    }
+    const intervalMs = isViewingLive ? 3000 : hasLiveHistory ? 12000 : 30000;
+    const timer = setInterval(pollLiveMessages, intervalMs);
+    const onVisible = () => {
+      if (!document.hidden && (isViewingLive || hasLiveHistory)) {
+        pollLiveMessages();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [isAdmin, liveRoomId, open, activeTab, shop.name, onToast]);
+  }, [isAdmin, liveRoomId, open, activeTab, hasLiveHistory, shop.name, onToast]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -265,6 +277,7 @@ export function FloatingChatZalo({
     const isViewingAdminLive = open && activeTab === 'live';
 
     async function pollAdminRooms() {
+      if (typeof document !== 'undefined' && document.hidden && !isViewingAdminLive) return;
       try {
         const res = await fetch('/api/admin/live-chat/rooms').then((r) => r.json());
         if (!active || !res?.ok) return;
@@ -281,10 +294,15 @@ export function FloatingChatZalo({
     }
 
     pollAdminRooms();
-    const timer = setInterval(pollAdminRooms, isViewingAdminLive ? 3000 : 8000);
+    const timer = setInterval(pollAdminRooms, isViewingAdminLive ? 3500 : 15000);
+    const onVisible = () => {
+      if (!document.hidden) pollAdminRooms();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [isAdmin, open, activeTab]);
 

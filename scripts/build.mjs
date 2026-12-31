@@ -1,6 +1,7 @@
 import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +50,22 @@ for (const file of requiredFiles) {
   if (!fs.existsSync(file)) {
     throw new Error(`Missing build output: ${file}`);
   }
+}
+
+// Pre-compress JS & CSS at maximum Brotli (11) / Gzip (9) for zero-CPU, minimum-bandwidth serving
+for (const assetName of ['app.js', 'app.css']) {
+  const fullPath = path.join(ASSETS_DIR, assetName);
+  const raw = fs.readFileSync(fullPath);
+  const br = zlib.brotliCompressSync(raw, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
+  });
+  const gz = zlib.gzipSync(raw, { level: 9 });
+  fs.writeFileSync(`${fullPath}.br`, br);
+  fs.writeFileSync(`${fullPath}.gz`, gz);
+  const rawKB = (raw.length / 1024).toFixed(1);
+  const brKB = (br.length / 1024).toFixed(1);
+  const gzKB = (gz.length / 1024).toFixed(1);
+  console.log(`  Compressed ${assetName}: ${rawKB} KB -> br ${brKB} KB | gz ${gzKB} KB`);
 }
 
 const imageCount = fs.existsSync(path.join(DIST_DIR, 'images'))

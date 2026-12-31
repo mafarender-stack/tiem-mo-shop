@@ -66,7 +66,7 @@ export function SeasonalMusicPlayer({ season }: SeasonalMusicPlayerProps) {
       src={src}
       loop
       autoPlay
-      preload="auto"
+      preload="none"
       aria-hidden="true"
       style={{ display: 'none' }}
     />

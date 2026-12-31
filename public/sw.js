@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'ain-korea-shell-v23';
+const SHELL_CACHE = 'ain-korea-shell-v24';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -18,9 +18,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const NO_CACHE_PATHS = new Set(['/sw.js', '/manifest.json', '/manifest.webmanifest']);
+const CACHE_FIRST_EXT_RE = /\.(js|css|jpg|jpeg|png|webp|svg|ico|woff2?)$/i;
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  if (req.headers.has('range')) return;
   let url;
   try {
     url = new URL(req.url);
@@ -29,23 +33,25 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (NO_CACHE_PATHS.has(url.pathname)) return;
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).catch(() => caches.match('/')),
     );
     return;
   }
-  if (/\.(js|css|jpg|jpeg|png|webp|svg|woff2)$/i.test(url.pathname)) {
+  if (CACHE_FIRST_EXT_RE.test(url.pathname)) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok && res.status === 200) {
             const copy = res.clone();
             caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(() => {});
           }
           return res;
-        })
-        .catch(() => caches.match(req)),
+        });
+      }),
     );
   }
 });
