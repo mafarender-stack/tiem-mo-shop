@@ -19,7 +19,6 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       RENDER_ORIGIN: bindings.text('https://ain-korea.onrender.com'),
-      CF_ORIGIN_SECRET: bindings.secret({ required: false }),
     },
   },
 });
