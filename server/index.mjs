@@ -1068,7 +1068,7 @@ app.use((req, res, next) => {
 const ALLOWED_CORS_ORIGINS = new Set([
   'https://ain-korea.onrender.com',
   'https://tiem-mo-shop.onrender.com',
-  'https://ain-korea.dot12062007.workers.dev',
+  'https://ain-korea.ain2026.workers.dev',
 ]);
 for (const raw of [
   process.env.PUBLIC_ORIGIN,
