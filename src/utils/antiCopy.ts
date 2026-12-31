@@ -5,6 +5,7 @@ function isAuthorizedHost(host: string): boolean {
   const h = host.toLowerCase().trim();
   if (!h || h === 'localhost' || h === '127.0.0.1' || h.endsWith('.local')) return true;
   if (h === 'ain-korea.onrender.com' || h.endsWith('.onrender.com')) return true;
+  if (/^ain-korea[a-z0-9-]*\.[a-z0-9-]+\.workers\.dev$/i.test(h)) return true;
   return false;
 }
 

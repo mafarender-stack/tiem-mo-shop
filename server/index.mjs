@@ -70,6 +70,7 @@ import { compressionMiddleware } from './compression.mjs';
 import {
   ddosShieldMiddleware,
   getDdosShieldStats,
+  isVerifiedCloudflareRequest,
   originLockMiddleware,
   recordStrike,
   resolveClientIp,
@@ -1068,20 +1069,31 @@ const ALLOWED_CORS_ORIGINS = new Set([
   'https://ain-korea.onrender.com',
   'https://tiem-mo-shop.onrender.com',
 ]);
-const configuredExternalOrigin = String(process.env.RENDER_EXTERNAL_URL || process.env.KEEP_ALIVE_URL || '').trim().replace(/\/+$/, '');
-if (/^https?:\/\//i.test(configuredExternalOrigin)) {
-  try { ALLOWED_CORS_ORIGINS.add(new URL(configuredExternalOrigin).origin); } catch { /* ignore */ }
+for (const raw of [
+  process.env.PUBLIC_ORIGIN,
+  process.env.RENDER_EXTERNAL_URL,
+  process.env.KEEP_ALIVE_URL,
+  ...String(process.env.CORS_ALLOWED_ORIGINS || '').split(','),
+]) {
+  const clean = String(raw || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(clean)) {
+    try { ALLOWED_CORS_ORIGINS.add(new URL(clean).origin); } catch { /* ignore */ }
+  }
 }
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (ALLOWED_CORS_ORIGINS.has(origin)) return callback(null, true);
-      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
-        return callback(null, true);
+  cors((req, callback) => {
+    const reqOrigin = String(req.headers.origin || '').trim();
+    if (!reqOrigin) return callback(null, { origin: true });
+    let allowed =
+      ALLOWED_CORS_ORIGINS.has(reqOrigin) ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqOrigin);
+    if (!allowed && isVerifiedCloudflareRequest(req)) {
+      const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+      if (/^[a-z0-9.-]+(?::\d+)?$/i.test(fwdHost) && reqOrigin === `https://${fwdHost}`) {
+        allowed = true;
       }
-      return callback(null, false);
-    },
+    }
+    return callback(null, allowed ? { origin: true, credentials: true } : { origin: false });
   }),
 );
 app.use((req, res, next) => {
@@ -3018,10 +3030,16 @@ app.delete('/api/admin/combos/:id', requireOwner, async (req, res) => {
 });
 
 function resolvePublicOrigin(req) {
+  const publicOverride = String(process.env.PUBLIC_ORIGIN || '').trim();
+  if (/^https?:\/\//i.test(publicOverride)) return publicOverride.replace(/\/+$/, '');
+  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  if (isVerifiedCloudflareRequest(req) && /^[a-z0-9.-]+(?::\d+)?$/i.test(fwdHost)) {
+    return `https://${fwdHost}`;
+  }
   const configured = String(process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
   if (/^https?:\/\//i.test(configured)) return configured.replace(/\/+$/, '');
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'ain-korea.onrender.com').split(',')[0].trim();
+  const host = String(fwdHost || req.get('host') || 'ain-korea.onrender.com').split(',')[0].trim();
   return `${proto}://${host}`;
 }
 
@@ -4850,8 +4868,16 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
     return res.sendFile(target);
   });
 
+  app.use((req, res, next) => {
+    if (req.path === '/_headers' || req.path === '/.assetsignore') {
+      return res.status(404).end();
+    }
+    return next();
+  });
+
   app.use(
     express.static(DIST_DIR, {
+      dotfiles: 'ignore',
       maxAge: '30d',
       etag: true,
       lastModified: true,

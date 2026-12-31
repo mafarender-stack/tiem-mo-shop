@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.cloudflare/
+.dev.vars*
+.secrets.json
 .env
 .env.local
 data/*.db
