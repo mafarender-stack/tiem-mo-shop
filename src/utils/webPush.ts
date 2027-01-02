@@ -187,7 +187,7 @@ export async function enableAdminWebPush(): Promise<{
       ok: true,
       mode: 'local',
       subscribedCount: 0,
-      note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.onrender.com bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
+      note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.ain2026.workers.dev bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
     };
   }
 
@@ -242,7 +242,7 @@ export async function enableAdminWebPush(): Promise<{
         ok: true,
         mode: 'local',
         subscribedCount: 0,
-        note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.onrender.com bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
+        note: 'Đã bật chuông + thông báo nổi! (Trình duyệt đang dùng không hỗ trợ Push nền — hãy mở https://ain-korea.ain2026.workers.dev bằng Chrome, Edge hoặc Safari trên điện thoại để nhận báo kể cả khi tắt hẳn tab.)',
       };
     }
     return {
